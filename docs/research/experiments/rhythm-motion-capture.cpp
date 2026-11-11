@@ -67,7 +67,7 @@ int wmain(int argc, wchar_t** argv)
         }
         const double scale = argc > 3 ? std::stod(argv[3]) : 1;
         for (auto& sample : audio.samples) sample = float(sample * scale);
-        const double seconds = argc > 4 ? std::clamp(std::stod(argv[4]), 0.1, 30.0) : 30;
+        const double seconds = argc > 4 ? std::clamp(std::stod(argv[4]), 0.1, 600.0) : 30;
         const auto limit = std::min(audio.frames(), std::size_t(audio.rate * seconds));
         if (argc > 5) exportWave(audio, limit, argv[5]);
         MotionControls c;

@@ -1,0 +1,29 @@
+{
+  "source": {
+    "source": "https://www.bilibili.com/video/BV1Wy4y1h74j/",
+    "bvid": "BV1Wy4y1h74j",
+    "cid": 311917765,
+    "title": "充满活力的音频频谱宣传介绍AE模板",
+    "author": "钱多多快快来",
+    "durationSeconds": 89.0,
+    "videoSha256": "9892019c5c6aa67b85d5acd708fdd935fc11a577492b44b8f277a6444c207b89",
+    "videoBytes": 7077172,
+    "quality": 64,
+    "format": "mp4720"
+  },
+  "analysedAudioSeconds": 88.9173333,
+  "frameCount": 3560,
+  "fps": 40,
+  "sourceSha256": {
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.cpp": "cad84637821b2861851fdc17aebd4f452d95189698abff23c02c7eb5dd31ffbf",
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.h": "adc0f38e214d37f4723ea1e84c690c7d14f464c438c374c26bc9fa496e5bf60a"
+  },
+  "meanClippedFraction": [
+    0.00020533303330333034,
+    0.00105010501050105,
+    0.0003919141914191419
+  ],
+  "allValuesFinite": true,
+  "playbackClock": "HTMLVideoElement.currentTime",
+  "otherCases": false
+}

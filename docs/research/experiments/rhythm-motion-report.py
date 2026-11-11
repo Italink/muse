@@ -1,151 +1,113 @@
-import base64
 import hashlib
-import io
+import html
 import json
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
-from scipy.io import wavfile
-from scipy.signal import find_peaks
 
 
 ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "build/research/rhythm-motion"
-MUSIC = ROOT / "build/research/rhythm-music"
-TRACKS = [
-    ("ae-reference-bv1nuUnBmEXx-0-6s", "AE 参考视频 · 前 6 秒（含讲解声）", 6),
-    ("admiralbob77_-_Choice_-_Drum-bass", "Admiral Bob · Choice（鼓与贝斯）", 12),
-    ("Kevin_MacLeod_-_Vibe_Ace", "Kevin MacLeod · Vibe Ace（Jazz）", 12),
-    ("Karissa_Hobbs_-_Lets_Go_Fishin", "Karissa Hobbs · Let's Go Fishin'（民谣人声）", 12),
-]
+VIDEO = ROOT / "build/research/video-BV1Wy4y1h74j"
+FPS = 40
 
+provenance = json.loads((VIDEO / "provenance.json").read_text(encoding="utf-8"))
+values = np.genfromtxt(CACHE / "video-BV1Wy4y1h74j.csv", delimiter=",", names=True)
+times = values["time"]
+duration = provenance["durationSeconds"]
+selected = np.searchsorted(times, np.arange(0, duration, 1 / FPS), side="right") - 1
+recorded = np.stack([
+    np.column_stack([values[f"r{row}b{i}"] for i in range(64)])[selected.clip(0, len(times) - 1)]
+    for row in range(3)
+], axis=1)
+recorded[selected < 0] = 0
+if not np.isfinite(recorded).all():
+    raise ValueError("Non-finite analyser output")
 
-def load(name):
-    return np.genfromtxt(CACHE / (name + ".csv"), delimiter=",", names=True)
+data = {"fps": FPS, "duration": duration, "frames": recorded.round(4).tolist()}
+result = {
+    "source": provenance,
+    "analysedAudioSeconds": float(times[-1]),
+    "frameCount": len(recorded),
+    "fps": FPS,
+    "sourceSha256": {
+        str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in [ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.cpp",
+                     ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.h"]
+    },
+    "meanClippedFraction": [float(values[f"clip{row}"].mean()) for row in range(3)],
+    "allValuesFinite": True,
+    "playbackClock": "HTMLVideoElement.currentTime",
+    "otherCases": False,
+}
+Path(__file__).with_name("video-motion-results.json").write_text(
+    json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-
-def bars(values, row):
-    return np.column_stack([values[f"r{row}b{i}"] for i in range(64)])
-
-
-def event_times(values):
-    counts = np.column_stack([values[f"events{i}"] for i in range(12)])
-    hits = values["time"][np.diff(counts, axis=0, prepend=counts[:1]).sum(1) > 0]
-    merged = []
-    for time in hits:
-        if not merged or time - merged[-1] > 0.06:
-            merged.append(float(time))
-    return merged
-
-
-results = {"date": "2026-11-11", "diagnostics": {}, "music": {}, "source_sha256": {}}
-for path in [ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.cpp",
-             ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.h"]:
-    results["source_sha256"][str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
-
-for name in ["silence", "sustain", "vibrato", "alternate", "alternate-quiet", "dense"]:
-    values = load(name)
-    times = values["time"]
-    results["diagnostics"][name] = {
-        "merged_event_times_60ms": event_times(values),
-        "steady_events_1_2_to_5_0": sum(1.2 < t < 5 for t in event_times(values)),
-        "steady_mean_height": [float(values[f"mean{i}"][(times > 2) & (times < 5)].mean()) for i in range(3)],
-        "maximum_after_6_5s": [float(values[f"max{i}"][times > 6.5].max()) for i in range(3)],
-        "all_values_finite": bool(all(np.isfinite(values[field]).all() for field in values.dtype.names)),
-    }
-    if name == "alternate":
-        leakage = []
-        for event, time in enumerate([0.8, 1.6, 2.4, 3.2, 4, 4.8]):
-            frame = bars(values, 1)[np.argmin(abs(times - time - 0.06))]
-            low, high = frame[:36].max(), frame[36:].max()
-            leakage.append(float(high / max(low, 1e-8) if event % 2 == 0 else low / max(high, 1e-8)))
-        results["diagnostics"][name]["opposite_frequency_half_peak_ratio"] = leakage
-    if name == "dense":
-        peaks = find_peaks(values["max1"], prominence=0.06, distance=8)[0]
-        results["diagnostics"][name]["output_peak_times"] = times[peaks].tolist()
-        results["diagnostics"][name]["minimum_release_ms"] = float(min(values[f"release{i}"].min() for i in range(12)))
-
-assets = []
-for name, label, preview_seconds in TRACKS:
-    values = load(name)
-    times = values["time"]
-    active = (times > 1) & (times < 20)
-    metrics = []
-    for row in range(3):
-        heights = values[f"mean{row}"][active]
-        speed = np.diff(heights) / np.diff(times[active])
-        metrics.append({
-            "mean_height": float(heights.mean()),
-            "p10_over_p90": float(np.quantile(heights, 0.1) / np.quantile(heights, 0.9)),
-            "normalized_rise_speed_p95_per_second": float(np.quantile(speed, 0.95) / heights.mean()),
-            "mean_clipped_fraction": float(values[f"clip{row}"].mean()),
-        })
-    results["music"][name] = {"label": label, "metrics": metrics,
-        "recorded_seconds": float(times[-1]),
-        "merged_event_count_60ms": len(event_times(values))}
-    rate, pcm = wavfile.read(MUSIC / (name + ".wav"))
-    duration = min(preview_seconds, len(pcm) / rate)
-    selected = np.searchsorted(times, np.arange(0, duration, 1 / 40), side="right") - 1
-    recorded = np.stack([bars(values, row)[selected.clip(0, len(times) - 1)] for row in range(3)], axis=1)
-    recorded[selected < 0] = 0
-    stream = io.BytesIO()
-    wavfile.write(stream, rate, pcm[:int(rate * duration)])
-    assets.append({"id": name, "name": label, "duration": duration,
-        "note": "原视频 0–6 秒的公开音轨，保留音乐与讲解声。" if name.startswith("ae-reference-") else "音乐节选，可循环播放并拖动重听。",
-        "audio": base64.b64encode(stream.getvalue()).decode(),
-        "credit": (MUSIC / (name + ".txt")).read_text(encoding="utf-8"),
-        "frames": recorded.round(4).tolist()})
-
-results["limits"] = [
-    "归一化速度与峰谷比例只衡量动作差别，不是主观节奏感评分或音乐 onset 准确率。",
-    "持续音硬切断会产生宽带瞬态，本版仍会触发局部响应；平稳与 vibrato 阶段未重复触发。",
-    "合成加速鼓击验证事件间隙；真实音乐没有人工标注的重音真值。",
-    "音频可以提前解码；特征与运动均由当前和过去的 hop 推进，没有读取未来特征。",
-]
-Path(__file__).with_name("rhythm-motion-results.json").write_text(
-    json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-fig, axes = plt.subplots(2, 1, figsize=(12, 6), layout="constrained")
-for axis, name, title, begin, end in [
-    (axes[0], "admiralbob77_-_Choice_-_Drum-bass", "Choice: actual musical input", 4, 12),
-    (axes[1], "dense", "Accelerating tone bursts: 0.5 s to 0.125 s spacing", 2, 5.8),
-]:
-    values = load(name)
-    mask = (values["time"] > begin) & (values["time"] < end)
-    for row, label in enumerate(["Spectrum following", "Local impulse", "Local elastic"]):
-        axis.plot(values["time"][mask], values[f"max{row}"][mask], label=label, lw=1.3)
-    axis.set(title=title, xlabel="Audio time (s)", ylabel="Maximum displayed height", ylim=(0, 1.05))
-    axis.grid(alpha=0.2)
-    axis.legend(loc="upper right", fontsize=8)
-fig.savefig(ROOT / "docs/research/figures/rhythm-motion-curves.png", dpi=150)
-plt.close(fig)
-
-template = r'''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<title>频谱节奏动作 · 同曲动态对比</title>
-<style>body{background:#0d1219;color:#e6edf6;font:15px "Microsoft YaHei UI",sans-serif;margin:30px auto;max-width:1100px;padding:0 20px}h1{font-size:24px}p,small{color:#9fb0c4;line-height:1.8}select{background:#1c2937;color:inherit;padding:10px;border:1px solid #334456;border-radius:6px;width:100%}audio{width:100%;margin:18px 0}canvas{display:block;width:100%;border-radius:8px;background:#131c27}pre{white-space:pre-wrap;font-size:12px;color:#8b9caf}details{margin-top:20px}</style>
-<h1>频谱节奏动作 · 同曲动态对比</h1>
-<p>先播放，听重音是否起得干脆、间隙是否收得下来。三行共用音频与显示尺度；第二、三行共用局部事件，分别比较短促动作和弹性回落。可切换素材、循环播放、拖动重听。</p>
-<select id="track" aria-label="选择音频素材"></select><p id="material-note"></p><audio id="audio" controls loop></audio>
-<canvas id="plot" width="1100" height="620" aria-label="三行频谱动态对比"></canvas>
-<p id="state"></p><small>实验录制来自 Qt 原型的同一分析代码，逐块计算；回放展示记录的柱高。Qt 中可选择系统声音或自己的文件继续试用。</small>
-<details><summary>素材来源</summary><pre id="credit"></pre></details>
+template = r'''<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>视频与频谱动作对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1219;color:#e6edf6;font:14px "Microsoft YaHei UI",sans-serif}
+main{max-width:1140px;margin:0 auto;padding:18px 20px 24px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:10px}
+h1{font-size:21px;margin:0 0 4px}p{margin:0;color:#9fb0c4;line-height:1.7}a{color:#71ddc6;text-decoration:none}a:hover{text-decoration:underline}
+.source{font-size:12px;max-width:40%;text-align:right}.player{background:#000;border:1px solid #253242;border-radius:8px;overflow:hidden}
+video{display:block;width:100%;height:min(42vh,430px);object-fit:contain;background:#000}
+.status{display:flex;justify-content:space-between;align-items:center;min-height:32px;color:#9fb0c4;font-size:12px}
+.schemes{display:grid;gap:8px}.scheme{display:grid;grid-template-columns:208px minmax(0,1fr);gap:14px;align-items:center;background:#131c27;border:1px solid #253242;border-radius:7px;padding:10px 14px}
+.scheme.preferred{border-left:3px solid #71ddc6}.scheme h2{font-size:15px;margin:0 0 6px}.scheme p{font-size:12px}.scheme output{font-size:11px;color:#8b9caf;display:block;margin-top:5px}
+.badge{font-size:10px;color:#71ddc6;font-weight:normal;margin-left:8px}canvas{display:block;width:100%;height:86px;min-width:0}
+details{color:#8b9caf;font-size:12px;margin-top:12px}details p{margin-top:8px;max-width:1000px}
+@media(max-width:660px){main{padding:12px}header{display:block}.source{max-width:none;text-align:left;margin-top:6px}h1{font-size:19px}video{height:32vh}.scheme{grid-template-columns:148px minmax(0,1fr);padding:9px;gap:8px}.scheme h2{font-size:13px}.scheme p{font-size:11px}canvas{height:90px}}
+</style>
+<main>
+<header><div><h1>视频与频谱动作对比</h1><p>播放上方视频，下方三种方案随同一音轨变化。</p></div>
+<a class="source" href="__SOURCE__" target="_blank" rel="noopener">__TITLE__<br>原作者：__AUTHOR__ · Bilibili</a></header>
+<div class="player"><video id="video" controls loop playsinline preload="auto" aria-label="参考视频"><source src="../video-BV1Wy4y1h74j/reference.mp4" type="video/mp4"></video></div>
+<div class="status"><span id="status">加载视频…</span><span>播放、暂停和拖动均以上方视频为准</span></div>
+<div class="schemes">
+<section class="scheme"><div><h2>频谱跟随</h2><p>持续能量直接跟随</p><output></output></div><canvas aria-label="频谱跟随"></canvas></section>
+<section class="scheme"><div><h2>局部重音 · 短促冲击</h2><p>局部起跳，密集时加快收落</p><output></output></div><canvas aria-label="短促冲击"></canvas></section>
+<section class="scheme preferred"><div><h2>局部重音 · 弹性回落<span class="badge">主候选</span></h2><p>保留速度与惯性，逐渐收落</p><output></output></div><canvas aria-label="弹性回落"></canvas></section>
+</div>
+<details><summary>关于本次对比</summary><p>使用 BV1Wy4y1h74j 的完整公开音轨，三种方案沿用当前 Qt 原型的算法和参数。分析按音频块顺序计算，页面根据视频当前时间回放对应柱高；原视频中的画面保留原样。素材只用于本地试听对比，原作品权利归原作者。</p></details>
+</main>
 <script>
-const tracks=__ASSETS__,select=document.querySelector('#track'),audio=document.querySelector('#audio'),canvas=document.querySelector('#plot'),ctx=canvas.getContext('2d');
-const labels=['频谱跟随','局部重音 · 短促冲击','局部重音 · 弹性回落'];
-const notes=['持续能量直接跟随','局部起跳，密集事件更快回落','同一局部事件，带速度的弹性响应'];
-for(let i=0;i<tracks.length;i++){const option=document.createElement('option');option.value=i;option.textContent=tracks[i].name;select.append(option);}
-function choose(){audio.pause();audio.src='data:audio/wav;base64,'+tracks[+select.value].audio;document.querySelector('#credit').textContent=tracks[+select.value].credit;document.querySelector('#material-note').textContent=tracks[+select.value].note;}
-select.onchange=choose;choose();
-function draw(){const data=tracks[+select.value],frame=data.frames[Math.min(data.frames.length-1,Math.floor(audio.currentTime*40))];ctx.clearRect(0,0,1100,620);
-for(let row=0;row<3;row++){const top=15+row*200,bottom=top+165,left=235,width=840;ctx.fillStyle='#e6edf6';ctx.font='bold 17px Microsoft YaHei UI';ctx.fillText(labels[row],18,top+26);ctx.font='12px Microsoft YaHei UI';ctx.fillStyle='#8b9caf';ctx.fillText(notes[row],18,top+53);
-for(const level of [0,.5,1]){ctx.strokeStyle='#253242';ctx.beginPath();ctx.moveTo(left,bottom-level*150);ctx.lineTo(left+width,bottom-level*150);ctx.stroke();}
-ctx.fillStyle='#71ddc6';for(let i=0;i<64;i++){const height=frame[row][i]*150;ctx.fillRect(left+i*width/64+2,bottom-height,width/64-4,height);}}
-document.querySelector('#state').textContent=data.name+' · '+audio.currentTime.toFixed(2)+' / '+data.duration.toFixed(2)+' s';requestAnimationFrame(draw);}
-draw();
-</script></html>'''
+const recording=__RECORDING__;
+const video=document.querySelector('#video'),status=document.querySelector('#status');
+const canvases=[...document.querySelectorAll('canvas')],outputs=[...document.querySelectorAll('output')];
+const contexts=canvases.map(canvas=>canvas.getContext('2d'));
+let lastFrame=-1;
+function clock(seconds){if(!Number.isFinite(seconds))return '--:--';return Math.floor(seconds/60).toString().padStart(2,'0')+':'+Math.floor(seconds%60).toString().padStart(2,'0');}
+function paint(force=false){
+ const index=Math.min(recording.frames.length-1,Math.max(0,Math.floor(video.currentTime*recording.fps)));
+ if(index===lastFrame&&!force)return;
+ lastFrame=index;
+ const frame=recording.frames[index],scale=window.devicePixelRatio||1;
+ canvases.forEach((canvas,row)=>{
+  const width=canvas.clientWidth,height=canvas.clientHeight,ctx=contexts[row];
+  if(canvas.width!==Math.round(width*scale)||canvas.height!==Math.round(height*scale)){canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);}
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,width,height);
+  const bottom=height-5,available=height-12;
+  ctx.strokeStyle='#253242';ctx.lineWidth=1;
+  for(const level of [0,.5,1]){ctx.beginPath();ctx.moveTo(0,bottom-level*available);ctx.lineTo(width,bottom-level*available);ctx.stroke();}
+  const slot=width/64;ctx.fillStyle='#71ddc6';
+  for(let band=0;band<64;band++){const value=frame[row][band]*available;ctx.fillRect((band+.16)*slot,bottom-value,Math.max(1,slot*.68),value);}
+  outputs[row].textContent='峰高 '+Math.max(...frame[row]).toFixed(2);
+ });
+ status.textContent=(video.seeking?'定位中':video.paused?'已暂停':'播放中')+' · '+clock(video.currentTime)+' / '+clock(video.duration);
+}
+function tick(){paint();requestAnimationFrame(tick);}
+for(const event of ['loadeddata','loadedmetadata','play','pause','seeked','seeking','ended','ratechange'])video.addEventListener(event,()=>paint(true));
+video.addEventListener('error',()=>{status.textContent='视频加载失败，请确认 reference.mp4 位于页面旁的 video-BV1Wy4y1h74j 缓存目录。';});
+window.addEventListener('resize',()=>paint(true));tick();
+</script>
+</html>'''
+page = (template.replace("__SOURCE__", html.escape(provenance["source"], quote=True))
+        .replace("__TITLE__", html.escape(provenance["title"]))
+        .replace("__AUTHOR__", html.escape(provenance["author"]))
+        .replace("__RECORDING__", json.dumps(data, separators=(",", ":"))))
 report = CACHE / "rhythm-comparison.html"
-report.write_text(template.replace("__ASSETS__", json.dumps(assets, ensure_ascii=False, separators=(",", ":"))), encoding="utf-8")
-print("Saved results, motion curves, and", report.relative_to(ROOT))
+report.write_text(page, encoding="utf-8")
+print(f"Saved single-video comparison: {len(recorded)} frames, {duration:g} seconds")

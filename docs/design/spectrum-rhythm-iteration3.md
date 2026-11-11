@@ -64,39 +64,29 @@
 .\Demo\SpectrumMotionPrototype\run.ps1
 ```
 
-播放系统音乐即可观察，或点击“打开音乐”。本机还生成了带三段音乐和指定视频前 6 秒音轨的[动态对比回放](../../build/research/rhythm-motion/rhythm-comparison.html)，双击 HTML、点击播放或切换素材即可。回放只读取相应播放时刻之前的已记录输出，不在浏览器重新实现检测器；Qt 中仍是逐块分析的实时路径。
+Qt 中播放系统音乐即可观察，或点击“打开音乐”。当前[网页对比](../../build/research/rhythm-motion/rhythm-comparison.html)按用户最新要求，仅使用 [BV1Wy4y1h74j](https://www.bilibili.com/video/BV1Wy4y1h74j/)：上方视频，下方当前三种方案；原先的素材选择和其他 case 已从页面移除。
 
-### 指定视频的前 6 秒音轨
+### 当前指定视频：BV1Wy4y1h74j
 
-用户要求将 [BV1nuUnBmEXx](https://www.bilibili.com/video/BV1nuUnBmEXx/) 前 0–6 秒的音频也作为比较素材。现已从之前保留的原视频缓存提取为 48 kHz、双声道、精确 6 秒的 PCM WAV，默认选中该素材，三种算法及其参数沿用当前版本。公开音轨中的音乐和讲解声一并保留，页面已注明。
+视频为钱多多快快来发布的《充满活力的音频频谱宣传介绍AE模板》，页面元数据时长约 89 秒；本机浏览器实际媒体时长为 88.917 秒。缓存的 720p MP4 同时包含画面与音轨，SHA-256 为 `9892019c5c6aa67b85d5acd708fdd935fc11a577492b44b8f277a6444c207b89`。
 
-音源 SHA-256 沿用[视频取证记录](../research/figures/ae-reference-bv1nuUnBmEXx-provenance.json)；派生 WAV 的哈希和时间范围保存在 ignored 的 `build/research/rhythm-music/manifest.json`。音频未提交到 Git。页面根据素材自身时长循环：这段 6 秒，原三段音乐各 12 秒。
+整段音轨按 hop 顺序送入当前 Qt `MotionAnalyser`，未改变算法和参数，也未针对视频谱形拟合。页面只播放一个 `HTMLVideoElement`，下方三行统一读取它的 `currentTime`，每 25 ms 选择当前时刻之前的已记录输出。因此暂停会冻结柱高，拖动会更新到对应位置，循环回到开头时也使用从头计算的状态。
 
-采集器编译后，可用以下命令同时截取音频并计算当前三种输出。导出的 16-bit PCM 与送入分析器的样本保持一致，分析仍逐 hop 推进：
+来源、源码 SHA-256、输出帧数和截顶比例见 [video-motion-results.json](../research/experiments/video-motion-results.json)。原视频及 Bilibili 返回的元数据留在 ignored 的 `build/research/video-BV1Wy4y1h74j/`，不提交音视频文件。
 
-```powershell
-& build/research/rhythm-motion/capture.exe build/research/ae-reference-bv1nuUnBmEXx/reference.mp4 build/research/rhythm-motion/ae-reference-bv1nuUnBmEXx-0-6s.csv 1 6 build/research/rhythm-music/ae-reference-bv1nuUnBmEXx-0-6s.wav
-```
+已在浏览器检查视频解码、播放推进、暂停冻结、3/47/85 秒拖动、回拖和末尾循环；无脚本异常。页面只有一个视频、三个频谱视图，没有独立音频播放器或素材选择器。
 
-已在浏览器检查默认素材、6 秒时长、1.5 秒位置拖动、实际播放推进、切回 12 秒音乐和脚本运行。每段素材均使用三个输出行；视频片段为 240 帧、40 fps，播放起点之前的分析空窗显示为零。
-
-复现采集与报告：
+复现当前页面：
 
 ```powershell
 . E:\Qt\qtbase-dev\enable-dev-env.ps1
 New-Item -ItemType Directory -Force build/research/rhythm-motion | Out-Null
 cl.exe /nologo /EHsc /std:c++17 /O2 /utf-8 /MD /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I Demo/SpectrumMotionPrototype /I 3rdparty/fftw3/api docs/research/experiments/rhythm-motion-capture.cpp Demo/SpectrumMotionPrototype/MotionAnalyser.cpp /Fo:build/research/rhythm-motion/ /Fe:build/research/rhythm-motion/capture.exe /link build/windows-msvc-release/3rdParty/fftw3/fftw3.lib ole32.lib uuid.lib propsys.lib winmm.lib mfplat.lib mfreadwrite.lib mfuuid.lib
-foreach ($case in @('silence','sustain','vibrato','alternate','dense')) {
-    & build/research/rhythm-motion/capture.exe $case "build/research/rhythm-motion/$case.csv"
-}
-& build/research/rhythm-motion/capture.exe alternate build/research/rhythm-motion/alternate-quiet.csv 0.1
-Get-ChildItem build/research/rhythm-music/*.wav | ForEach-Object {
-    & build/research/rhythm-motion/capture.exe $_.FullName ("build/research/rhythm-motion/" + $_.BaseName + '.csv')
-}
+& build/research/rhythm-motion/capture.exe build/research/video-BV1Wy4y1h74j/reference.mp4 build/research/rhythm-motion/video-BV1Wy4y1h74j.csv 1 89
 python docs/research/experiments/rhythm-motion-report.py
 ```
 
-音乐缓存来自 [librosa example data](https://librosa.org/doc/latest/recordings.html)，音源文件名与校验和见其[registry](https://github.com/librosa/librosa/blob/main/librosa/util/example_data/registry.txt)。本机转换为 PCM WAV 供 Media Foundation 解码，原音、CSV、带音频的 HTML 均留在 ignored 的 `build/`，不提交音频素材：
+先前检查的音乐来自 [librosa example data](https://librosa.org/doc/latest/recordings.html)，音源文件名与校验和见其[registry](https://github.com/librosa/librosa/blob/main/librosa/util/example_data/registry.txt)。这些仅保留为前述数值检查的历史来源，当前页面不再使用：
 
 - [Choice / Admiral Bob](http://dig.ccmixter.org/files/admiralbob77/61638)，本片为 Brian McFee 整理的鼓与贝斯节选；随附许可文本同时出现 BY-NC 3.0 与 BY-NC 4.0 链接，保留原文于缓存，未重新分发。
 - [Vibe Ace / Kevin MacLeod](https://freemusicarchive.org/music/Kevin_MacLeod/Jazz_Sampler/Vibe_Ace)，CC BY 3.0。
