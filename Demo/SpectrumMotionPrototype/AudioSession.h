@@ -7,7 +7,7 @@
 #include <thread>
 
 struct MotionPlayback {
-    MotionSource source = MotionSource::Demo;
+    MotionSource source = MotionSource::Clusters;
     std::wstring path;
     double begin = 0;
     double end = 0;
@@ -24,7 +24,7 @@ struct MotionStatus {
     bool ready = false;
     bool paused = false;
     bool ended = false;
-    MotionSource source = MotionSource::Demo;
+    MotionSource source = MotionSource::Clusters;
     unsigned generation = 0;
 };
 

@@ -304,7 +304,9 @@ void AudioSession::setPlayback(const MotionPlayback& value)
 void AudioSession::setControls(const MotionControls& value)
 {
     std::lock_guard<std::mutex> guard(mutex);
-    const bool rebuild = controls.fftSize != value.fftSize;
+    const bool rebuild = controls.fftSize != value.fftSize || controls.shapeStudy != value.shapeStudy ||
+        controls.bandCount != value.bandCount || controls.lowFrequency != value.lowFrequency ||
+        controls.highFrequency != value.highFrequency || controls.logFrequency != value.logFrequency;
     controls = value;
     if (rebuild) ++generation;
 }
@@ -372,7 +374,8 @@ void AudioSession::run()
                     const auto begin = std::min(std::size_t(std::max(0.0, request.begin) * audio.rate), audio.frames() - 1);
                     const auto end = request.end <= 0 ? audio.frames() :
                         std::min(audio.frames(), std::size_t(request.end * audio.rate));
-                    if (end <= begin + std::size_t(audio.rate / 10)) throw std::runtime_error("Clip end must be later than clip start");
+                    if (end <= begin + std::size_t(std::max(audio.rate / 10, settings.fftSize)))
+                        throw std::runtime_error("Clip must be longer than the analysis window; increase clip end or use a smaller FFT");
                     bool repeat = true;
                     while (!cancelled() && repeat) {
                         MotionAnalyser analyser(audio.rate, settings.fftSize);

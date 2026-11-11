@@ -45,10 +45,10 @@ Demo 使用枚举到的第一个音频输出设备进行 loopback 采集。运�
 
 ## 频谱运动对比原型
 
-[SpectrumMotionPrototype](Demo/SpectrumMotionPrototype/README.md) 提供七行实时同源对比，支持音乐文件、系统声音、合成诊断信号、片段重播、冻结观察及调参。在仓库根目录执行：
+[SpectrumMotionPrototype](Demo/SpectrumMotionPrototype/README.md) 提供两轮各七行的实时同源对比：默认“宽峰谱形”比较幅度标度、邻频平均、保峰包络与峰谷整形；“时间与联动”保留首轮回落/反弹实验。支持音乐文件、系统声音、诊断信号、片段重播、冻结观察及调参。在仓库根目录执行：
 
 ```powershell
 .\Demo\SpectrumMotionPrototype\run.ps1
 ```
 
-原型使用独立的正确频谱路径比较时间响应、柱间联动与轻微反弹。首轮可运行性和音频链路检查已完成，真实多风格音乐的视觉优胜方案仍待试用。
+原型以修正频谱为共同基础，第二轮参照用户指定的 AE 左上成簇宽峰画面。可运行性、音频链路及若干标度/峰宽数值检查已完成，真实多风格音乐的视觉优胜方案仍待试用。

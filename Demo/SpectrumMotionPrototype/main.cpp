@@ -14,6 +14,14 @@ const std::array<QString, MotionVariantCount> Names{
 const std::array<QString, MotionVariantCount> Notes{
     "共同基线 · 直接显示", "各频带独立起落", "借鉴 GLava · 下降限速", "借鉴 CAVA · 稳态增益已匹配", "在第 2 行上加入局部联动", "重音包络调制谱形", "与第 6 行使用同一目标值"
 };
+const std::array<QString, MotionVariantCount> ShapeNames{
+    "修正频谱 · dB", "频谱 · 线性幅度", "频谱 · 线性功率", "幅度 + 邻频平均", "幅度 + 保峰包络", "宽峰 + 峰谷整形", "宽峰 + 重音增益"
+};
+const std::array<QString, MotionVariantCount> ShapeNotes{
+    "同一满高参考 · 弱成分更显眼", "幅值直接映射 · 强弱差别", "同一满高参考 · 更强调强峰", "第 2 行的 Gaussian 加权平均", "第 2 行的 Gaussian 最大包络", "第 5 行加阈值与幂映射", "第 6 行乘共同重音尺度 · 候选"
+};
+const auto& rowNames(bool shape) { return shape ? ShapeNames : Names; }
+const auto& rowNotes(bool shape) { return shape ? ShapeNotes : Notes; }
 
 struct Trace {
     double time;
@@ -43,9 +51,11 @@ public:
         update();
     }
 
-    void setGroup(int group)
+    void setGroup(int group, bool shape)
     {
-        rows = group == 1 ? std::vector<int>{0, 1, 2, 3} : group == 2 ? std::vector<int>{1, 4, 5} :
+        if (shape) rows = group == 1 ? std::vector<int>{0, 1, 2} : group == 2 ? std::vector<int>{1, 3, 4} :
+            group == 3 ? std::vector<int>{4, 5} : group == 4 ? std::vector<int>{5, 6} : std::vector<int>{0, 1, 2, 3, 4, 5, 6};
+        else rows = group == 1 ? std::vector<int>{0, 1, 2, 3} : group == 2 ? std::vector<int>{1, 4, 5} :
             group == 3 ? std::vector<int>{5, 6} : std::vector<int>{0, 1, 2, 3, 4, 5, 6};
         if (std::find(rows.begin(), rows.end(), focus) == rows.end()) focus = rows.back();
         update();
@@ -75,19 +85,21 @@ protected:
             if (variant == focus) p.fillRect(QRectF(0, top + 2, 3, rh - 4), Accent);
             p.setFont(QFont("Microsoft YaHei UI", 10, QFont::DemiBold));
             p.setPen(Ink);
-            p.drawText(QRectF(16, top + 10, label - 24, 23), Qt::AlignVCenter, QString::number(variant + 1).rightJustified(2, '0') + "  " + Names[variant]);
+            p.drawText(QRectF(16, top + 10, label - 24, 23), Qt::AlignVCenter, QString::number(variant + 1).rightJustified(2, '0') + "  " + rowNames(frame.shapeStudy)[variant]);
             p.setFont(QFont("Microsoft YaHei UI", 8));
             p.setPen(Muted);
-            p.drawText(QRectF(16, top + 35, label - 24, 20), Qt::AlignVCenter, Notes[variant]);
-            p.drawText(QRectF(16, top + 55, label - 24, 17), Qt::AlignVCenter, QString("平均高度 %1").arg(frame.means[variant], 0, 'f', 3));
+            p.drawText(QRectF(16, top + 35, label - 24, 20), Qt::AlignVCenter, rowNotes(frame.shapeStudy)[variant]);
+            p.drawText(QRectF(16, top + 55, label - 24, 17), Qt::AlignVCenter, frame.shapeStudy ?
+                QString("峰高 %1 · 截顶 %2%").arg(frame.maxima[variant], 0, 'f', 2).arg(frame.clipped[variant] * 100, 0, 'f', 1) :
+                QString("平均高度 %1").arg(frame.means[variant], 0, 'f', 3));
             for (double level : {0.0, 0.5, 1.0}) {
                 p.setPen(QPen(Grid, 1, level == 0 ? Qt::SolidLine : Qt::DotLine));
                 p.drawLine(QPointF(label, bottom - level * maxHeight), QPointF(right, bottom - level * maxHeight));
             }
-            const double slot = plotWidth / MotionBandCount;
+            const double slot = plotWidth / frame.bandCount;
             if (lines) {
                 QPainterPath path;
-                for (int i = 0; i < MotionBandCount; ++i) {
+                for (int i = 0; i < frame.bandCount; ++i) {
                     const QPointF point(label + (i + 0.5) * slot, bottom - frame.bars[variant][i] * maxHeight);
                     if (i == 0) path.moveTo(point); else path.lineTo(point);
                 }
@@ -97,9 +109,9 @@ protected:
             } else {
                 p.setPen(Qt::NoPen);
                 p.setBrush(Accent);
-                for (int i = 0; i < MotionBandCount; ++i) {
+                for (int i = 0; i < frame.bandCount; ++i) {
                     const double h = frame.bars[variant][i] * maxHeight;
-                    if (h > 0.3) p.drawRoundedRect(QRectF(label + i * slot + 1, bottom - h, std::max(1.0, slot - 3), h), 1.5, 1.5);
+                    if (h > 0.3) p.drawRoundedRect(QRectF(label + (i + 0.22) * slot, bottom - h, std::max(1.0, slot * 0.56), h), 0.7, 0.7);
                 }
             }
         }
@@ -107,19 +119,28 @@ protected:
         p.setFont(QFont("Microsoft YaHei UI", 8));
         p.setPen(Muted);
         p.drawText(QRectF(16, axisTop, label - 24, 20), Qt::AlignVCenter, "点击一行查看运动曲线");
-        for (int freq : {40, 125, 500, 2000, 8000, 16000}) {
-            const double x = label + std::log(double(freq) / 40) / std::log(400.0) * plotWidth;
+        double lastLabel = -1000;
+        for (int freq : {20, 40, 125, 250, 500, 1000, 1500, 1900, 4000, 8000, 16000}) {
+            if (freq < frame.lowFrequency || freq > frame.highFrequency) continue;
+            if (!frame.logFrequency && frame.highFrequency > 4000 && freq < 1000 && freq != int(frame.lowFrequency)) continue;
+            if (frame.logFrequency && (freq == 1500 || freq == 1900 || freq == 1000)) continue;
+            const double position = frame.logFrequency ? std::log(freq / frame.lowFrequency) / std::log(frame.highFrequency / frame.lowFrequency) :
+                (freq - frame.lowFrequency) / (frame.highFrequency - frame.lowFrequency);
+            const double x = label + position * plotWidth;
+            if (x - lastLabel < 65) continue;
+            lastLabel = x;
             const QString text = freq < 1000 ? QString::number(freq) : QString::number(freq / 1000.0, 'g', 2) + "k";
             p.drawText(QRectF(x - 24, axisTop, 48, 20), Qt::AlignCenter, text);
         }
         const QRectF trace(label, axisTop + 30, plotWidth, 80);
         p.fillRect(trace, Panel);
         p.setPen(Muted);
-        p.drawText(QRectF(16, trace.top(), label - 24, 23), Qt::AlignVCenter, Names[focus]);
+        p.drawText(QRectF(16, trace.top(), label - 24, 23), Qt::AlignVCenter, rowNames(frame.shapeStudy)[focus]);
         p.setPen(Accent);
         p.drawText(QRectF(16, trace.top() + 24, label - 24, 20), Qt::AlignVCenter, "平均柱高");
         p.setPen(Warm);
-        p.drawText(QRectF(16, trace.top() + 45, label - 24, 20), Qt::AlignVCenter, "共同重音包络 · 最近 6 秒");
+        p.drawText(QRectF(16, trace.top() + 45, label - 24, 20), Qt::AlignVCenter,
+            frame.shapeStudy ? "重音包络 · 仅第 7 行驱动" : "共同重音包络 · 最近 6 秒");
         if (history.size() > 1) {
             const double now = history.back().time;
             for (int kind = 0; kind < 2; ++kind) {
@@ -141,6 +162,8 @@ protected:
 };
 
 struct Dial {
+    QWidget* container = nullptr;
+    QLabel* title = nullptr;
     QSlider* slider = nullptr;
     QLabel* value = nullptr;
 };
@@ -149,10 +172,11 @@ class PrototypeWindow : public QWidget {
 public:
     AudioSession session;
     SpectrumView* view;
-    QComboBox *source, *fft, *accentMode, *group, *drawing;
+    QComboBox *source, *fft, *accentMode, *group, *drawing, *study, *spacing, *bands;
     QCheckBox *audible, *loop, *adapt, *freeze;
-    QDoubleSpinBox *begin, *end, *gain;
-    QLabel *statusLabel, *metricsLabel;
+    QDoubleSpinBox *begin, *end, *gain, *lowFrequency, *highFrequency, *peakWidth, *contrast, *valleyFloor;
+    QLabel *statusLabel, *metricsLabel, *footer, *accentLabel;
+    QWidget *shapeControls, *referencePanel;
     QPushButton* play;
     Dial attack, release, coupling, rebound, sensitivity;
     QTimer timer;
@@ -176,12 +200,13 @@ public:
         auto* title = new QLabel("音乐频谱 · 运动实验  <span style='font-size:11px;color:#8b9caf'>PROTOTYPE</span>");
         title->setStyleSheet("font-size:22px;font-weight:600;");
         layout->addWidget(title);
-        auto* intro = new QLabel("同一音源，逐项比较柱体起落、频带联动与轻微反弹。合成信号用于诊断；真实音乐请打开文件或选择系统声音。");
+        auto* intro = new QLabel("参照左上成簇宽峰，比较幅度标度与频率方向峰形。合成信号用于诊断；真实音乐请打开文件或选择系统声音。");
         intro->setStyleSheet("color:#8b9caf;");
         layout->addWidget(intro);
 
         auto* input = new QHBoxLayout;
         source = new QComboBox;
+        source->addItem("诊断 · 多峰同击", int(MotionSource::Clusters));
         source->addItem("合成 · 密集鼓点", int(MotionSource::Demo));
         source->addItem("合成 · 鼓与弦音", int(MotionSource::Rock));
         source->addItem("合成 · 稀疏旋律", int(MotionSource::Sparse));
@@ -199,33 +224,66 @@ public:
         layout->addLayout(input);
 
         auto* options = new QHBoxLayout;
+        study = new QComboBox; study->addItems({"宽峰谱形 · 新一轮", "时间与联动 · 首轮"});
+        options->addWidget(new QLabel("实验")); options->addWidget(study);
         begin = new QDoubleSpinBox; begin->setRange(0, 600); begin->setDecimals(2); begin->setSuffix(" s");
         end = new QDoubleSpinBox; end->setRange(0, 600); end->setDecimals(2); end->setSuffix(" s"); end->setSpecialValueText("末尾");
         options->addWidget(new QLabel("片段")); options->addWidget(begin); options->addWidget(new QLabel("至")); options->addWidget(end);
         gain = new QDoubleSpinBox; gain->setRange(-24, 24); gain->setSingleStep(3); gain->setSuffix(" dB");
         options->addWidget(new QLabel("显示增益")); options->addWidget(gain);
         adapt = new QCheckBox("电平适应"); adapt->setChecked(true); options->addWidget(adapt);
-        fft = new QComboBox; for (int n : {1024, 2048, 4096}) fft->addItem(QString::number(n), n); fft->setCurrentIndex(1);
+        fft = new QComboBox; for (int n : {1024, 2048, 4096, 8192}) fft->addItem(QString::number(n), n); fft->setCurrentIndex(2);
         options->addWidget(new QLabel("FFT")); options->addWidget(fft);
         drawing = new QComboBox; drawing->addItems({"柱体", "谱线"}); options->addWidget(drawing);
-        group = new QComboBox; group->addItems({"全部 7 种", "时间响应", "柱间联动", "顺滑 / 反弹"}); options->addWidget(group);
+        group = new QComboBox; options->addWidget(group);
         options->addStretch();
         layout->addLayout(options);
 
+        shapeControls = new QWidget;
+        auto* shaping = new QHBoxLayout(shapeControls); shaping->setContentsMargins(0, 0, 0, 0);
+        lowFrequency = new QDoubleSpinBox; lowFrequency->setRange(1, 1000); lowFrequency->setValue(20); lowFrequency->setDecimals(0);
+        highFrequency = new QDoubleSpinBox; highFrequency->setRange(100, 20000); highFrequency->setValue(1900); highFrequency->setDecimals(0);
+        shaping->addWidget(new QLabel("频率 Hz")); shaping->addWidget(lowFrequency); shaping->addWidget(new QLabel("至")); shaping->addWidget(highFrequency);
+        spacing = new QComboBox; spacing->addItems({"线性坐标", "log 坐标"}); shaping->addWidget(spacing);
+        bands = new QComboBox; for (int n : {48, 64, 116, 160}) bands->addItem(QString::number(n), n); bands->setCurrentIndex(2);
+        shaping->addWidget(new QLabel("柱数")); shaping->addWidget(bands);
+        peakWidth = new QDoubleSpinBox; peakWidth->setRange(0.3, 12); peakWidth->setSingleStep(0.2); peakWidth->setValue(3.2);
+        shaping->addWidget(new QLabel("峰宽 / 柱")); shaping->addWidget(peakWidth);
+        contrast = new QDoubleSpinBox; contrast->setRange(0.5, 3); contrast->setSingleStep(0.1); contrast->setValue(1.3);
+        shaping->addWidget(new QLabel("对比幂")); shaping->addWidget(contrast);
+        valleyFloor = new QDoubleSpinBox; valleyFloor->setRange(0, 30); valleyFloor->setValue(2); valleyFloor->setSuffix("%");
+        shaping->addWidget(new QLabel("谷底阈值")); shaping->addWidget(valleyFloor);
+        auto* narrow = new QPushButton("窄频"); auto* wide = new QPushButton("宽频");
+        shaping->addWidget(narrow); shaping->addWidget(wide); shaping->addStretch();
+        layout->addWidget(shapeControls);
+
         auto* dials = new QHBoxLayout;
-        addDial(dials, "起跳", 1, 40, 8, attack);
-        addDial(dials, "回落基准", 50, 600, 180, release);
+        addDial(dials, "起跳", 1, 40, 6, attack);
+        addDial(dials, "回落基准", 50, 600, 110, release);
         addDial(dials, "联动", 0, 100, 65, coupling);
         addDial(dials, "反弹", 0, 24, 12, rebound);
         layout->addLayout(dials);
 
         auto* extras = new QHBoxLayout;
         accentMode = new QComboBox; accentMode->addItems({"相对能量 / 上升", "正向谱变化", "综合重音"}); accentMode->setCurrentIndex(2);
-        extras->addWidget(new QLabel("重音控制")); extras->addWidget(accentMode);
+        accentLabel = new QLabel("重音控制"); extras->addWidget(accentLabel); extras->addWidget(accentMode);
         addDial(extras, "灵敏度", 40, 220, 100, sensitivity);
         auto* reset = new QPushButton("恢复参数"); extras->addWidget(reset);
         auto* save = new QPushButton("保存截图…"); extras->addWidget(save);
         layout->addLayout(extras);
+        referencePanel = new QWidget;
+        auto* referenceLayout = new QHBoxLayout(referencePanel); referenceLayout->setContentsMargins(0, 0, 0, 0);
+        auto* referenceLabel = new QLabel("左上目标 · 静态参照\n原片 3 秒处，非同曲对照"); referenceLabel->setMinimumWidth(225);
+        referenceLabel->setStyleSheet("color:#8b9caf;"); referenceLayout->addWidget(referenceLabel);
+        const QImage reference(":/reference/ae-3s.png");
+        auto* referenceImage = new QLabel;
+        referenceImage->setPixmap(QPixmap::fromImage(reference.copy(65, 150, 500, 90)).scaledToHeight(66, Qt::SmoothTransformation));
+        referenceLayout->addWidget(referenceImage);
+        auto* referenceText = new QLabel("<a style='color:#71ddc6' href='https://www.bilibili.com/video/BV1nuUnBmEXx/'>原视频：归根兮羽落</a><br>关注局部峰顶、肩部与谷底。<br>本轮候选未宣称复现 AE 内部算法。");
+        referenceText->setOpenExternalLinks(true); referenceLayout->addWidget(referenceText, 1);
+        auto* hideReference = new QPushButton("收起参照"); referenceLayout->addWidget(hideReference);
+        connect(hideReference, &QPushButton::clicked, referencePanel, &QWidget::hide);
+        layout->addWidget(referencePanel);
         statusLabel = new QLabel("准备音频…"); statusLabel->setTextFormat(Qt::PlainText); statusLabel->setStyleSheet("color:#b7c8da;");
         layout->addWidget(statusLabel);
         metricsLabel = new QLabel; metricsLabel->setStyleSheet("color:#8b9caf;font-size:11px;"); layout->addWidget(metricsLabel);
@@ -237,14 +295,19 @@ public:
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll->setFrameShape(QFrame::NoFrame);
         layout->addWidget(scroll, 1);
-        auto* footer = new QLabel("第 2 / 5 行比较局部联动；第 6 / 7 行比较同一目标的回落。各回落基准含义不同，候选机制均为独立实验实现。");
+        footer = new QLabel;
         footer->setStyleSheet("color:#8b9caf;font-size:11px;"); layout->addWidget(footer);
 
         release.slider->setToolTip("指数回落的时间常数；恒速下落的全高时间；加速回落的峰值落地时间。相同数值不等于相同曲线。");
-        freeze->setToolTip("只冻结显示，音频与分析继续运行。");
+        freeze->setToolTip("只冻结显示，音频与分析继续运行；修改分析参数后恢复实时画面。");
         gain->setToolTip("共同显示标度；不改变播放音量或重音检测输入。");
         audible->setToolTip("播放文件或合成音频；系统声音模式只采集已有声音。");
         metricsLabel->setToolTip("窗跨度是采样覆盖时间，不是端到端延迟。");
+        peakWidth->setToolTip("Gaussian 核的标准差，单位为显示柱。第 4 行做归一加权平均，第 5 行做保峰最大包络。");
+        contrast->setToolTip("第 6/7 行的幂映射；大于 1 会压低肩部与谷底，突出峰顶。");
+        connect(study, &QComboBox::currentIndexChanged, this, [this] { setStudy(); });
+        connect(narrow, &QPushButton::clicked, this, [this] { setRange(20, 1900); });
+        connect(wide, &QPushButton::clicked, this, [this] { setRange(20, 16000); });
         connect(source, &QComboBox::currentIndexChanged, this, [this] {
             if (updating) return;
             begin->setValue(0); end->setValue(0);
@@ -265,13 +328,23 @@ public:
         connect(gain, &QDoubleSpinBox::valueChanged, this, [this] { applyControls(); });
         connect(adapt, &QCheckBox::toggled, this, [this] { applyControls(); });
         for (auto* combo : {fft, accentMode}) connect(combo, &QComboBox::currentIndexChanged, this, [this] { applyControls(); });
-        connect(group, &QComboBox::currentIndexChanged, view, [this](int i) { view->setGroup(i); });
+        for (auto* combo : {spacing, bands}) connect(combo, &QComboBox::currentIndexChanged, this, [this] { applyControls(); });
+        connect(lowFrequency, &QDoubleSpinBox::valueChanged, this, [this] {
+            highFrequency->setMinimum(lowFrequency->value() + 1);
+            applyControls();
+        });
+        for (auto* spin : {highFrequency, peakWidth, contrast, valleyFloor})
+            connect(spin, &QDoubleSpinBox::valueChanged, this, [this] { applyControls(); });
+        connect(group, &QComboBox::currentIndexChanged, view, [this](int i) { view->setGroup(i, study->currentIndex() == 0); });
         connect(drawing, &QComboBox::currentIndexChanged, view, [this](int i) { view->lines = i == 1; view->update(); });
         connect(reset, &QPushButton::clicked, this, [this] {
             updating = true;
-            attack.slider->setValue(8); release.slider->setValue(180); coupling.slider->setValue(65);
+            const bool shape = study->currentIndex() == 0;
+            attack.slider->setValue(shape ? 6 : 8); release.slider->setValue(shape ? 110 : 180); coupling.slider->setValue(65);
             rebound.slider->setValue(12); sensitivity.slider->setValue(100); gain->setValue(0);
-            adapt->setChecked(true); fft->setCurrentIndex(1); accentMode->setCurrentIndex(2);
+            adapt->setChecked(true); fft->setCurrentIndex(shape ? 2 : 1); accentMode->setCurrentIndex(2);
+            lowFrequency->setValue(20); highFrequency->setValue(1900); bands->setCurrentIndex(2); spacing->setCurrentIndex(0);
+            peakWidth->setValue(3.2); contrast->setValue(1.3); valleyFloor->setValue(2);
             updating = false;
             applyControls();
             session.restart();
@@ -282,15 +355,18 @@ public:
         });
         connect(&timer, &QTimer::timeout, this, [this] { refresh(); });
         timer.start(16);
-        applyControls();
+        setStudy();
     }
 
     static void addDial(QHBoxLayout* layout, const QString& text, int low, int high, int initial, Dial& dial)
     {
-        layout->addWidget(new QLabel(text));
+        dial.container = new QWidget;
+        auto* content = new QHBoxLayout(dial.container); content->setContentsMargins(0, 0, 0, 0);
+        dial.title = new QLabel(text); content->addWidget(dial.title);
         dial.slider = new QSlider(Qt::Horizontal); dial.slider->setRange(low, high); dial.slider->setValue(initial);
-        dial.slider->setMinimumWidth(80); layout->addWidget(dial.slider, 1);
-        dial.value = new QLabel; dial.value->setMinimumWidth(44); layout->addWidget(dial.value);
+        dial.slider->setMinimumWidth(80); content->addWidget(dial.slider, 1);
+        dial.value = new QLabel; dial.value->setMinimumWidth(44); content->addWidget(dial.value);
+        layout->addWidget(dial.container, 1);
     }
 
     MotionControls values() const
@@ -300,12 +376,46 @@ public:
         c.coupling = coupling.slider->value() / 100.0; c.rebound = rebound.slider->value() / 100.0;
         c.sensitivity = sensitivity.slider->value() / 100.0; c.gainDb = gain->value();
         c.adapt = adapt->isChecked(); c.fftSize = fft->currentData().toInt(); c.accentMode = accentMode->currentIndex();
+        c.shapeStudy = study->currentIndex() == 0; c.bandCount = bands->currentData().toInt();
+        c.lowFrequency = lowFrequency->value(); c.highFrequency = std::max(c.lowFrequency + 1, highFrequency->value());
+        c.logFrequency = spacing->currentIndex() == 1; c.peakWidth = peakWidth->value();
+        c.contrast = contrast->value(); c.valleyFloor = valleyFloor->value() / 100;
         return c;
+    }
+
+    void setRange(double low, double high)
+    {
+        updating = true; lowFrequency->setValue(low); highFrequency->setValue(high); updating = false;
+        applyControls();
+    }
+
+    void setStudy()
+    {
+        const bool shape = study->currentIndex() == 0;
+        updating = true;
+        group->clear();
+        group->addItems(shape ? QStringList{"全部 7 种", "幅度标度", "频率峰形", "峰谷对比", "整体力度"} :
+            QStringList{"全部 7 种", "时间响应", "柱间联动", "顺滑 / 反弹"});
+        fft->setCurrentIndex(shape ? 2 : 1);
+        attack.slider->setValue(shape ? 6 : 8); release.slider->setValue(shape ? 110 : 180);
+        shapeControls->setVisible(shape); referencePanel->setVisible(shape);
+        rebound.container->setVisible(!shape);
+        coupling.title->setText(shape ? "第7行力度" : "联动");
+        sensitivity.title->setText(shape ? "第7行灵敏度" : "灵敏度");
+        accentLabel->setText(shape ? "第7行重音控制" : "重音控制");
+        footer->setText(shape ? "第 1/2/3 行只改变幅度标度；第 2/4/5 行比较空间核；第 5/6 行比较峰谷对比。前 6 行共用起落响应，第 7 行才增加共同重音。" :
+            "首轮机制：第 2/5 行比较邻柱联动；第 6/7 行比较同一目标的顺滑与反弹。");
+        updating = false;
+        view->setGroup(group->currentIndex(), shape);
+        freeze->setChecked(false);
+        applyControls();
     }
 
     void applyControls()
     {
         if (updating) return;
+        freeze->setChecked(false);
+        view->history.clear();
         attack.value->setText(QString::number(attack.slider->value()) + " ms");
         release.value->setText(QString::number(release.slider->value()) + " ms");
         coupling.value->setText(QString::number(coupling.slider->value()) + "%");
@@ -347,10 +457,11 @@ public:
         latest = value;
         if (!freeze->isChecked()) view->accept(latest.frame);
         const QString name = QString::fromStdString(latest.name);
+        const QString detail = latest.source == MotionSource::File ? QFileInfo(name).fileName() :
+            latest.source == MotionSource::System ? name : audible->isChecked() ? "播放声音" : "无声预览";
         statusLabel->setToolTip(name);
         statusLabel->setText(latest.error.empty() ?
-            QString("%1  ·  %2%3  ·  %4 s%5").arg(source->currentText(),
-                latest.source == MotionSource::File ? QFileInfo(name).fileName() : name,
+            QString("%1  ·  %2%3  ·  %4 s%5").arg(source->currentText(), detail,
                 latest.ready ? "" : "  加载中…").arg(latest.position, 0, 'f', 2)
                 .arg(latest.duration > 0 ? QString(" / %1 s").arg(latest.duration, 0, 'f', 2) : "") :
             "音频状态：" + QString::fromStdString(latest.error));
@@ -361,9 +472,10 @@ public:
 
     void updateMetrics(const MotionFrame& f)
     {
-        metricsLabel->setText(QString("%1 Hz  ·  %2 点 / 窗跨度 %3 ms  ·  hop %4 ms  ·  48 个 log 频带  ·  输入 %5 dBFS  ·  适应增益 %6 dB  ·  重音 %7 次")
+        metricsLabel->setText(QString("%1 Hz  ·  %2 点 / 窗跨度 %3 ms  ·  hop %4 ms  ·  %5 柱 / %6–%7 Hz / %8  ·  输入 %9 dBFS  ·  适应 %10 dB  ·  重音 %11 次")
             .arg(f.sampleRate).arg(f.fftSize).arg(f.fftSize * 1000.0 / f.sampleRate, 0, 'f', 1)
-            .arg(MotionHop * 1000.0 / f.sampleRate, 0, 'f', 1).arg(f.rmsDb, 0, 'f', 1)
+            .arg(MotionHop * 1000.0 / f.sampleRate, 0, 'f', 1).arg(f.bandCount).arg(f.lowFrequency, 0, 'f', 0)
+            .arg(f.highFrequency, 0, 'f', 0).arg(f.logFrequency ? "log" : "linear").arg(f.rmsDb, 0, 'f', 1)
             .arg(f.autoGainDb, 0, 'f', 1).arg(f.accents));
     }
 
@@ -373,18 +485,22 @@ public:
         QJsonObject root;
         root["source"] = source->currentText(); root["error"] = QString::fromStdString(latest.error);
         root["audioTime"] = f.audioTime; root["sampleRate"] = f.sampleRate; root["fftSize"] = f.fftSize;
+        root["shapeStudy"] = f.shapeStudy; root["bandCount"] = f.bandCount;
+        root["lowFrequency"] = f.lowFrequency; root["highFrequency"] = f.highFrequency; root["logFrequency"] = f.logFrequency;
         root["rmsDb"] = f.rmsDb; root["autoGainDb"] = f.autoGainDb; root["accent"] = f.accent;
         root["accentCount"] = double(f.accents); root["position"] = latest.position; root["duration"] = latest.duration;
         QJsonObject c;
         const auto settings = values();
         c["attackMs"] = settings.attackMs; c["releaseMs"] = settings.releaseMs; c["coupling"] = settings.coupling;
         c["rebound"] = settings.rebound; c["gainDb"] = settings.gainDb; c["adapt"] = settings.adapt; c["accentMode"] = settings.accentMode;
+        c["peakWidth"] = settings.peakWidth; c["contrast"] = settings.contrast; c["valleyFloor"] = settings.valleyFloor;
         root["controls"] = c;
         root["frozen"] = freeze->isChecked();
         QJsonArray rows;
         for (int row = 0; row < MotionVariantCount; ++row) {
-            QJsonObject item; item["name"] = Names[row]; item["mean"] = f.means[row];
-            QJsonArray bars; for (double x : f.bars[row]) bars.append(x); item["bars"] = bars; rows.append(item);
+            QJsonObject item; item["name"] = rowNames(f.shapeStudy)[row]; item["mean"] = f.means[row];
+            item["maximum"] = f.maxima[row]; item["clippedFraction"] = f.clipped[row];
+            QJsonArray bars; for (int i = 0; i < f.bandCount; ++i) bars.append(f.bars[row][i]); item["bars"] = bars; rows.append(item);
         }
         root["rows"] = rows;
         QJsonArray traces;
@@ -400,6 +516,7 @@ public:
 
 MotionSource sourceFromName(const QString& name)
 {
+    if (name == "clusters") return MotionSource::Clusters;
     if (name == "rock") return MotionSource::Rock;
     if (name == "sparse") return MotionSource::Sparse;
     if (name == "hit") return MotionSource::Hit;
@@ -428,15 +545,54 @@ int main(int argc, char** argv)
         "QCheckBox::indicator:checked{background:#71ddc6;border-color:#71ddc6;}");
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addOption({"source", "demo, rock, sparse, hit, tone, silence, system", "source", "demo"});
+    parser.addOption({"source", "clusters, demo, rock, sparse, hit, tone, silence, system", "source", "clusters"});
     parser.addOption({"file", "Audio file to open", "path"});
     parser.addOption({"silent", "Preview files without playback"});
     parser.addOption({"snapshot", "Save a live snapshot and state after 3 seconds", "path"});
     parser.addOption({"quit-after", "Close after a number of milliseconds", "ms"});
     parser.addOption({"offline-export", "Render synthetic audio without wall-clock waits", "path"});
     parser.addOption({"at", "Synthetic preview time in seconds", "seconds", "3"});
+    parser.addOption({"study", "peaks or motion", "mode", "peaks"});
+    parser.addOption({"fft", "FFT window size", "samples", "4096"});
+    parser.addOption({"bands", "Display bands in peak study", "count", "116"});
+    parser.addOption({"range", "Peak study frequency range, low:high", "hz", "20:1900"});
+    parser.addOption({"spacing", "linear or log frequency layout", "layout", "linear"});
+    parser.addOption({"width", "Gaussian width in display bands", "bands", "3.2"});
+    parser.addOption({"contrast", "Power exponent after peak envelope", "exponent", "1.3"});
+    parser.addOption({"floor", "Valley threshold, 0 to 0.30", "level", "0.02"});
+    parser.addOption({"gain", "Display gain in dB", "dB", "0"});
+    parser.addOption({"no-adapt", "Disable input level adaptation"});
+    parser.addOption({"group", "all, scales, shape, contrast, accent (or time, coupling, rebound)", "group", "all"});
+    parser.addOption({"drawing", "bars or line", "drawing", "bars"});
     parser.process(app);
     PrototypeWindow window;
+    window.study->setCurrentIndex(parser.value("study") == "motion" ? 1 : 0);
+    window.updating = true;
+    if (parser.isSet("fft")) {
+        const int index = window.fft->findData(parser.value("fft").toInt());
+        if (index < 0) return 2;
+        window.fft->setCurrentIndex(index);
+    }
+    const int bandIndex = window.bands->findData(parser.value("bands").toInt());
+    if (bandIndex < 0) return 2;
+    window.bands->setCurrentIndex(bandIndex);
+    const auto range = parser.value("range").split(':');
+    if (range.size() != 2 || range[0].toDouble() >= range[1].toDouble()) return 2;
+    window.lowFrequency->setValue(range[0].toDouble()); window.highFrequency->setValue(range[1].toDouble());
+    window.spacing->setCurrentIndex(parser.value("spacing") == "log" ? 1 : 0);
+    window.peakWidth->setValue(parser.value("width").toDouble());
+    window.contrast->setValue(parser.value("contrast").toDouble());
+    window.valleyFloor->setValue(parser.value("floor").toDouble() * 100);
+    window.gain->setValue(parser.value("gain").toDouble());
+    window.adapt->setChecked(!parser.isSet("no-adapt"));
+    window.updating = false;
+    window.applyControls();
+    const QString selectedGroup = parser.value("group");
+    const int groupIndex = selectedGroup == "scales" || selectedGroup == "time" ? 1 :
+        selectedGroup == "shape" || selectedGroup == "coupling" ? 2 : selectedGroup == "contrast" || selectedGroup == "rebound" ? 3 :
+        selectedGroup == "accent" ? 4 : 0;
+    window.group->setCurrentIndex(std::min(groupIndex, window.group->count() - 1));
+    window.drawing->setCurrentIndex(parser.value("drawing") == "line" ? 1 : 0);
     const auto selected = sourceFromName(parser.value("source"));
     window.source->setCurrentIndex(window.source->findData(int(selected)));
     if (parser.isSet("file")) window.openFile(parser.value("file"));
@@ -446,7 +602,7 @@ int main(int argc, char** argv)
         window.offline = true;
         window.timer.stop();
         window.session.setPaused(true);
-        MotionAnalyser analyser;
+        MotionAnalyser analyser(48000, window.values().fftSize);
         analyser.setControls(window.values());
         const std::uint64_t count = std::uint64_t(std::clamp(parser.value("at").toDouble(), 0.1, 60.0) * 48000);
         std::array<float, MotionHop> block{};

@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/reference">
+        <file alias="ae-3s.png">../../docs/research/figures/ae-reference-bv1nuUnBmEXx-3s.png</file>
+    </qresource>
+</RCC>

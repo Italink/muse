@@ -30,7 +30,11 @@ struct MotionAnalyser::Impl {
     fftw_complex* output = nullptr;
     fftw_plan plan = nullptr;
     double windowPower = 0;
-    std::array<std::vector<std::pair<int, double>>, MotionBandCount> weights;
+    std::array<std::vector<std::pair<int, double>>, MotionBandCapacity> weights;
+    std::array<MotionBands, MotionVariantCount> shapeStates{};
+    std::array<MotionBands, MotionBandCapacity> spatialWeights{};
+    int count = MotionShapeBandCount;
+    double kernelWidth = -1;
     MotionControls controls;
     MotionFrame result;
     MotionBands ar{}, gravity{}, peaks{}, ages{}, previousFall{}, memory{}, previousLog{};
@@ -42,6 +46,7 @@ struct MotionAnalyser::Impl {
     double accentEnvelope = 0;
     double lastAccent = -10;
     bool initialized = false;
+    bool accentArmed = true;
 
     Impl(int sampleRate, int count)
         : rate(sampleRate), size(count), ring(MaxChannels, std::vector<float>(count)),
@@ -67,17 +72,86 @@ struct MotionAnalyser::Impl {
             window[i] = 0.5 - 0.5 * std::cos(2 * Pi * i / (size - 1));
             windowPower += window[i] * window[i];
         }
-        const double width = static_cast<double>(rate) / size;
-        for (int band = 0; band < MotionBandCount; ++band) {
-            const double low = 40 * std::pow(400.0, double(band) / MotionBandCount);
-            const double high = std::min(rate / 2.0, 40 * std::pow(400.0, double(band + 1) / MotionBandCount));
+        configure(controls);
+        result.sampleRate = rate;
+        result.fftSize = size;
+    }
+
+    void configure(const MotionControls& value)
+    {
+        const double width = double(rate) / size;
+        count = value.shapeStudy ? std::clamp(value.bandCount, 16, MotionBandCapacity) : MotionLegacyBandCount;
+        const double lowFreq = std::min(value.shapeStudy ? value.lowFrequency : 40.0, rate * 0.45);
+        const double highFreq = std::max(lowFreq + 1, std::min(value.shapeStudy ? value.highFrequency : 16000.0, rate / 2.0));
+        const bool logarithmic = !value.shapeStudy || value.logFrequency;
+        for (auto& band : weights) band.clear();
+        for (int band = 0; band < count; ++band) {
+            const auto edge = [&](int index) {
+                const double x = double(index) / count;
+                return logarithmic ? lowFreq * std::pow(highFreq / lowFreq, x) : lowFreq + (highFreq - lowFreq) * x;
+            };
+            const double low = edge(band), high = edge(band + 1);
             for (int bin = 1; bin <= size / 2; ++bin) {
                 const double overlap = std::min(high, (bin + 0.5) * width) - std::max(low, (bin - 0.5) * width);
                 if (overlap > 0) weights[band].emplace_back(bin, overlap / width);
             }
         }
-        result.sampleRate = rate;
-        result.fftSize = size;
+        result.shapeStudy = value.shapeStudy;
+        result.bandCount = count;
+        result.lowFrequency = lowFreq;
+        result.highFrequency = highFreq;
+        result.logFrequency = logarithmic;
+        kernelWidth = -1;
+    }
+
+    void updateKernel()
+    {
+        const double width = std::clamp(controls.peakWidth, 0.25, 12.0);
+        if (width == kernelWidth) return;
+        kernelWidth = width;
+        for (int i = 0; i < count; ++i)
+            for (int j = 0; j < count; ++j) {
+                const double distance = (i - j) / width;
+                spatialWeights[i][j] = std::abs(distance) > 4 ? 0 : std::exp(-0.5 * distance * distance);
+            }
+    }
+
+    void analyseShapes(const MotionBands& bandPower, double gain, double gate, double dt)
+    {
+        updateKernel();
+        constexpr double referenceAmplitude = 0.16;
+        const double referenceDb = 20 * std::log10(referenceAmplitude);
+        MotionBands magnitude{}, decibels{}, squared{}, average{}, envelope{}, shaped{};
+        for (int i = 0; i < count; ++i) {
+            magnitude[i] = std::sqrt(bandPower[i]) * gain / referenceAmplitude;
+            squared[i] = magnitude[i] * magnitude[i];
+            const double db = 10 * std::log10(std::max(bandPower[i] * gain * gain, 1e-12));
+            decibels[i] = std::max(0.0, (db - referenceDb + 56) / 56);
+        }
+        for (int i = 0; i < count; ++i) {
+            double totalWeight = 0;
+            for (int j = 0; j < count; ++j) {
+                const double w = spatialWeights[i][j];
+                totalWeight += w;
+                average[i] += w * magnitude[j];
+                envelope[i] = std::max(envelope[i], w * magnitude[j]);
+            }
+            average[i] /= std::max(1e-9, totalWeight);
+            const double value = std::max(0.0, (envelope[i] - controls.valleyFloor) / (1 - controls.valleyFloor));
+            shaped[i] = std::pow(value, controls.contrast);
+        }
+        const double globalScale = 1 - controls.coupling * 0.55 + controls.coupling * 1.25 * accentEnvelope;
+        for (int row = 0; row < MotionVariantCount; ++row) {
+            result.clipped[row] = 0;
+            for (int i = 0; i < count; ++i) {
+                double target = row == 0 ? decibels[i] : row == 1 ? magnitude[i] : row == 2 ? squared[i] :
+                    row == 3 ? average[i] : row == 4 ? envelope[i] : row == 5 ? shaped[i] : shaped[i] * globalScale;
+                target *= gate;
+                if (target > 1) result.clipped[row] += 1.0 / count;
+                shapeStates[row][i] = follow(shapeStates[row][i], unit(target), dt, controls);
+                result.bars[row][i] = unit(shapeStates[row][i]);
+            }
+        }
     }
 
     ~Impl()
@@ -110,18 +184,19 @@ struct MotionAnalyser::Impl {
         if (!initialized && rms > 0.001) backgroundRms = std::max(rms, 0.025);
         const double adaptation = controls.adapt ? std::clamp(0.12 / std::max(backgroundRms, 0.004), 0.25, 16.0) : 1;
         const double gain = adaptation * std::pow(10.0, controls.gainDb / 20);
-        MotionBands levels{}, compressed{};
+        MotionBands levels{}, compressed{}, bandPower{};
         double flux = 0;
         double bassPower = 0;
         for (int k = 1; k <= size / 2 && k * double(rate) / size < 180; ++k) bassPower += power[k];
         const double bass = std::sqrt(bassPower);
-        for (int band = 0; band < MotionBandCount; ++band) {
+        for (int band = 0; band < count; ++band) {
             double value = 0;
             for (const auto& item : weights[band]) value += power[item.first] * item.second;
+            bandPower[band] = value;
             const double db = 10 * std::log10(std::max(value * gain * gain, 1e-12));
             levels[band] = unit((db + 64) / 56) * gate;
             compressed[band] = std::log1p(100 * std::sqrt(value) / std::max(backgroundRms, 0.004));
-            flux += std::max(0.0, compressed[band] - previousLog[band]) / MotionBandCount;
+            flux += std::max(0.0, compressed[band] - previousLog[band]) / count;
         }
         const double relative = unit(std::max(0.0, std::log2(std::max(rms / std::max(backgroundRms, 0.004), 1.0))) / 2);
         const double energyRise = unit((rms - fastRms) / std::max(fastRms, 0.015));
@@ -130,8 +205,10 @@ struct MotionAnalyser::Impl {
         double strength = controls.accentMode == 0 ? energyRise * 0.8 + relative * 0.2 :
             controls.accentMode == 1 ? fluxStrength : std::max(fluxStrength, 0.65 * energyRise + 0.35 * bassRise);
         strength = unit(strength * controls.sensitivity) * gate;
-        const bool event = initialized && strength > 0.18 && time - lastAccent > 0.085;
+        if (strength < 0.10) accentArmed = true;
+        const bool event = initialized && accentArmed && strength > 0.18 && time - lastAccent > 0.085;
         if (event) {
+            accentArmed = false;
             lastAccent = time;
             accentEnvelope = std::max(accentEnvelope, strength);
             ++result.accents;
@@ -140,7 +217,10 @@ struct MotionAnalyser::Impl {
         const double release = controls.releaseMs / 1000.0;
         const double alpha = std::exp(-dt / std::max(0.012, release * 0.32));
         const double maxLevel = std::max(0.1, *std::max_element(levels.begin(), levels.end()));
-        for (int i = 0; i < MotionBandCount; ++i) {
+        if (controls.shapeStudy) {
+            analyseShapes(bandPower, gain, gate, dt);
+        } else {
+        for (int i = 0; i < count; ++i) {
             ar[i] = follow(ar[i], levels[i], dt, controls);
             gravity[i] = std::max(0.0, std::max(levels[i], gravity[i]) - dt / release);
             double falling = levels[i];
@@ -175,14 +255,17 @@ struct MotionAnalyser::Impl {
             result.bars[5][i] = unit(shared[i]);
             result.bars[6][i] = unit(spring[i]);
         }
-        for (int i = 0; i < MotionBandCount; ++i) {
+        for (int i = 0; i < count; ++i) {
             double spread = ar[i];
-            for (int j = 0; j < MotionBandCount; ++j)
+            for (int j = 0; j < count; ++j)
                 spread = std::max(spread, ar[j] * std::pow(1.8, -std::abs(i - j)));
             result.bars[4][i] = unit(ar[i] * (1 - controls.coupling) + spread * controls.coupling);
         }
-        for (int row = 0; row < MotionVariantCount; ++row)
-            result.means[row] = std::accumulate(result.bars[row].begin(), result.bars[row].end(), 0.0) / MotionBandCount;
+        }
+        for (int row = 0; row < MotionVariantCount; ++row) {
+            result.means[row] = std::accumulate(result.bars[row].begin(), result.bars[row].begin() + count, 0.0) / count;
+            result.maxima[row] = *std::max_element(result.bars[row].begin(), result.bars[row].begin() + count);
+        }
         previousLog = compressed;
         if (rms > 0.0002) backgroundRms = ema(backgroundRms, rms, dt, rms > backgroundRms ? 0.7 : 7.0);
         fastRms = ema(fastRms, rms, dt, 0.075);
@@ -202,10 +285,15 @@ struct MotionAnalyser::Impl {
 
 MotionAnalyser::MotionAnalyser(int rate, int size) : impl(std::make_unique<Impl>(rate, size)) {}
 MotionAnalyser::~MotionAnalyser() = default;
-void MotionAnalyser::setControls(const MotionControls& value) { impl->controls = value; }
+void MotionAnalyser::setControls(const MotionControls& value)
+{
+    const auto& old = impl->controls;
+    if (old.shapeStudy != value.shapeStudy || old.bandCount != value.bandCount ||
+        old.lowFrequency != value.lowFrequency || old.highFrequency != value.highFrequency || old.logFrequency != value.logFrequency)
+        impl->configure(value);
+    impl->controls = value;
+}
 MotionFrame MotionAnalyser::frame() const { return impl->result; }
-double MotionAnalyser::bandFrequency(int index)
-{ return 40 * std::pow(400.0, (std::clamp(index, 0, MotionBandCount - 1) + 0.5) / MotionBandCount); }
 
 void MotionAnalyser::push(const float* values, std::size_t frames, int channels)
 {
@@ -227,6 +315,15 @@ float motionSample(MotionSource source, std::uint64_t index, int rate)
     const double t = double(index) / rate;
     if (source == MotionSource::Tone) return float(0.13 * std::sin(2 * Pi * 440 * t));
     if (source == MotionSource::Silence || source == MotionSource::System || source == MotionSource::File) return 0;
+    if (source == MotionSource::Clusters) {
+        const double a = std::fmod(t, 0.7);
+        const double env = (1 - std::exp(-a * 250)) * std::exp(-a * 12);
+        const std::array<double, 5> frequencies{250, 590, 850, 1320, 1680};
+        const std::array<double, 5> amplitudes{1.0, 0.85, 0.65, 0.9, 0.7};
+        double value = 0;
+        for (int i = 0; i < 5; ++i) value += amplitudes[i] * std::sin(2 * Pi * frequencies[i] * t);
+        return float(0.055 * env * value);
+    }
     const std::uint32_t hash = static_cast<std::uint32_t>(index * 747796405u + 2891336453u);
     const double noise = double((hash ^ (hash >> 13)) & 65535) / 32768 - 1;
     if (source == MotionSource::Hit) {

@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-11",
+  "sampleRate": 48000,
+  "fftSize": 4096,
+  "layout": {
+    "lowHz": 20,
+    "highHz": 1900,
+    "bands": 116,
+    "logFrequency": false
+  },
+  "gainChange": {
+    "deltaDb": -6,
+    "adapt": false,
+    "magnitudeRatio": 0.5011872336272722,
+    "powerRatio": 0.251188643150958
+  },
+  "gaussianEnvelope": [
+    {
+      "sigmaBands": 0.5,
+      "halfHeightBandCount": 2,
+      "envelopePeak": 0.4209377995262026,
+      "linearMagnitudePeak": 0.4209377995262026
+    },
+    {
+      "sigmaBands": 6,
+      "halfHeightBandCount": 15,
+      "envelopePeak": 0.4209377995262026,
+      "linearMagnitudePeak": 0.4209377995262026
+    }
+  ],
+  "clusters": {
+    "sourceFrequenciesHz": [
+      250,
+      590,
+      850,
+      1320,
+      1680
+    ],
+    "intervalSeconds": 0.7,
+    "audioSeconds": 2.896,
+    "detectedAccents": 5
+  },
+  "silenceMaximum": 0,
+  "livePaths": {
+    "iteration2-file": {
+      "error": "",
+      "rmsDb": -18.929248001515585,
+      "bandCount": 116,
+      "fftSize": 4096,
+      "audioTime": 2.768
+    },
+    "iteration2-system": {
+      "error": "",
+      "rmsDb": -18.93135784435993,
+      "bandCount": 116,
+      "fftSize": 4096,
+      "audioTime": 2.965333333333333
+    }
+  }
+}
