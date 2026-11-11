@@ -90,6 +90,18 @@ if baseline_path.exists():
         assert np.array_equal(baseline["time"], times) and np.array_equal(baseline["bars"], accepted_bars)
 else:
     np.savez_compressed(baseline_path, time=times, bars=accepted_bars)
+confirmed_bars = np.asarray(band_matrix(values, "r20b"), dtype="<f8")
+confirmed_digest = hashlib.sha256(confirmed_bars.tobytes()).hexdigest()
+if result_path.exists():
+    recorded_confirmed = json.loads(result_path.read_text(encoding="utf-8")).get("confirmed_covered_bars_sha256")
+    if recorded_confirmed and confirmed_digest != recorded_confirmed:
+        raise ValueError("Confirmed overlap-covered response changed")
+confirmed_path = CACHE / "confirmed-covered-iteration7.npz"
+if confirmed_path.exists():
+    with np.load(confirmed_path) as baseline:
+        assert np.array_equal(baseline["time"], times) and np.array_equal(baseline["bars"], confirmed_bars)
+else:
+    np.savez_compressed(confirmed_path, time=times, bars=confirmed_bars)
 result = {
     "source": "https://www.youtube.com/watch?v=cT2nu16IB3g", "baseline_commit": "6855ab5",
     "previous_rows_0_to_13_max_difference": old_difference,
@@ -98,6 +110,9 @@ result = {
     "accepted_native_row": 19,
     "accepted_native_bars_sha256": accepted_digest,
     "accepted_native_reference_file": str(baseline_path.relative_to(ROOT)),
+    "confirmed_primary_row": 20,
+    "confirmed_covered_bars_sha256": confirmed_digest,
+    "confirmed_covered_reference_file": str(confirmed_path.relative_to(ROOT)),
     "previous_control_max_difference": control_difference,
     "causal_prefix": {"seconds": 8, "frames": len(prefix["time"]), "all_fields_max_difference": prefix_difference},
     "property_checks": checks,

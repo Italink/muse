@@ -7,6 +7,9 @@
   "accepted_native_row": 19,
   "accepted_native_bars_sha256": "3756bccb84c2c053f852bb20f39fb37fb0f741b8b3665faa91c2614869eaffca",
   "accepted_native_reference_file": "build\\research\\rhythm-motion\\accepted-native-iteration7.npz",
+  "confirmed_primary_row": 20,
+  "confirmed_covered_bars_sha256": "f5ac292bf061dc4985252512a91975c984094746b29d5d09c68912d3ff467854",
+  "confirmed_covered_reference_file": "build\\research\\rhythm-motion\\confirmed-covered-iteration7.npz",
   "previous_control_max_difference": {
     "commonAccent": 0.0,
     "commonEvents": 0.0,

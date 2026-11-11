@@ -1,10 +1,16 @@
 # 第七轮：变窗原生响应与连续滤波器
 
-日期：2026-11-12。基线提交 `6855ab5`。本轮把[流动机制审计](../research/spectral-flow-audit.md)中的局部活动和分析时标落实到 C++，在同一 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)上反复比较。用户已明确认可“变窗 · 原生响应”具有所需效果，将其保留为后续基线。
+日期：2026-11-12。基线提交 `6855ab5`。本轮把[流动机制审计](../research/spectral-flow-audit.md)中的局部活动和分析时标落实到 C++，在同一 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)上反复比较。用户先认可“变窗 · 原生响应”的方向，随后明确确认“变窗 · 重叠覆盖”为主方案；第 19 行保留历史参考，第 20 行作为当前确认基线。
+
+## 当前主方案与来源
+
+Qt 默认只显示并选中第 20 行，网页默认以第 20 行为首并标记主方案。已启动 Qt 原生窗口，加载同一视频的音频循环播放；窗口状态确认 `displayedRows=[20]`、`focusedRow=20`、`audible=true`，播放与分析位置正常推进。在相同 audioTime 核对 Qt 实时快照与网页所用 C++ 采集，第 20 行逐柱最大差约 `4.99e-10`，与 CSV 九位有效数字一致。
+
+主要参考是 [foo_vis_spectrum_analyzer 的 CQTAnalyzer.cpp](https://github.com/stuerp/foo_vis_spectrum_analyzer/blob/69d221d32772a5d07270230e9163c623fc5f930e/Analyzers/CQTAnalyzer.cpp)：按各 band 的带宽选择 Goertzel 观察长度。因果末端取窗、各声道分别分析后平均功率、RMS 音调标定、最短两 hop 的 Hann 重叠覆盖，以及移除主分支统一长回落，是本项目的适配与组合。它不是该组件的完整原样移植，详细边界见下文。
 
 所有候选继续使用 40–12000 Hz、64 个 log bands、256-sample hop、相同空间核和固定显示参考。没有针对该曲的频点、BPM、画面时间或柱高选参，没有改视频音画偏移，也没有添加网站音乐 case。频谱 UI 高度继续为三倍，显示增益保持原值。
 
-## 已认可基线：第 19 行
+## 探索中的原生参考：第 19 行
 
 [CausalToneBank.h](../../Demo/SpectrumMotionPrototype/CausalToneBank.h)按相同的 band 中心计算因果 Goertzel 音调谱。固定窗分支取 2048 samples；变窗分支按带宽分配观察长度：
 
@@ -64,7 +70,7 @@ groupDelayAtCenter[b] = 2*r[b] / (1-r[b]) = d[b]
 
 此比较对齐频率中心、孤立音调幅度标度和中心附近的群延迟，**没有同时匹配窗形、频率带宽、ENBW、尾部或所有瞬态响应**。Hann 与两级指数核的建立和退出可以不同；这是候选要检验的差异，不是某个更佳节奏算法的既定证明。
 
-默认页面将已认可的第 19 行作为标记基线，另列第 20/21 行。覆盖和连续滤波器都不覆盖已认可版本。
+最终页面将已确认的第 20 行作为标记基线，第 19/21 行保留作对照。Qt 默认只显示第 20 行，切换分组可比较三条路线。第 19 行原值继续受到历史回归保护。
 
 ![相同标度下的原生变窗、重叠覆盖与连续状态对照](../research/figures/rhythm-iteration7-native-evolution.png)
 
@@ -87,8 +93,8 @@ activity[b] = max(0, amplitude[b] - background[b])
 | 16 | 连续原幅度控制，不乘共同动作，也不减逐带背景 |
 | 17 | 固定窗 Goertzel，保留额外 6/160 ms 平滑 |
 | 18 | 变窗 Goertzel，同样保留额外 6/160 ms 平滑 |
-| 19 | 相同变窗，主分支关闭额外平滑；已认可基线 |
-| 20 | 覆盖窗口下限的独立候选 |
+| 19 | 相同变窗，主分支关闭额外平滑；前版参考 |
+| 20 | 覆盖窗口下限；用户最终确认的主方案 |
 | 21 | 对齐覆盖窗中心时标的连续谐振器候选 |
 
 第 14/15 行保留原幅度底层，再叠加逐带活动；幅度参考、空间核与幂映射一致。活动不大于对应输入幅度，整体也不大于第 16 行连续谱体，均由实际数据检查通过。
@@ -130,4 +136,4 @@ python docs/research/experiments/rhythm-motion-report.py
 
 采集器沿用前轮的 MSVC 构建命令，在本轮新增 band activity 与各音调分支输出列。采集同一视频的完整、0.5/0.25 增益及 8 秒前缀；历史比较 CSV 保存在 ignored 的本机缓存。分析脚本依赖这些已采集文件，干净 checkout 需先重建采集器及对应历史基线，不能只运行 Python 生成缺失数据。
 
-结果见 [rhythm-iteration7-results.json](../research/experiments/rhythm-iteration7-results.json)，包含已认可第 19 行柱高的 SHA256；测量脚本在覆盖结果前先核对该 digest，并在 ignored 缓存保存 `accepted-native-iteration7.npz`。同一输入下若基线变化会直接失败，避免后续候选悄悄替换它；该回归保护不进入音乐算法。测量与绘图见 [rhythm-iteration7-analysis.py](../research/experiments/rhythm-iteration7-analysis.py)。[本机页面](../../build/research/rhythm-motion/rhythm-comparison.html)已更新为原生响应迭代组。
+结果见 [rhythm-iteration7-results.json](../research/experiments/rhythm-iteration7-results.json)，同时保存第 19 行历史参考与第 20 行确认主方案的 SHA256。测量脚本覆盖结果前先核对 digest，并在 ignored 缓存保存 `accepted-native-iteration7.npz` 和 `confirmed-covered-iteration7.npz`。同一输入下若基线变化会直接失败；回归保护不进入音乐算法。测量与绘图见 [rhythm-iteration7-analysis.py](../research/experiments/rhythm-iteration7-analysis.py)。[本机页面](../../build/research/rhythm-motion/rhythm-comparison.html)已更新为确认方案组。

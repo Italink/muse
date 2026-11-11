@@ -15,14 +15,14 @@
   "fps": 40,
   "plotHeightScale": 3,
   "displayedVariants": [
-    "tone-native",
     "tone-covered",
+    "tone-native",
     "tone-continuous"
   ],
   "acceptedBaseline": {
-    "key": "tone-native",
-    "nativeRow": 19,
-    "minimumObservationSamples": 4,
+    "key": "tone-covered",
+    "nativeRow": 20,
+    "minimumObservationHops": 2,
     "extraMainBranchSmoothing": false
   },
   "recordedVariants": [
@@ -156,7 +156,7 @@
       "key": "tone-native",
       "row": 19,
       "name": "变窗 · 原生响应",
-      "note": "已认可基线 · 主分支不追加时间平滑",
+      "note": "前版参考 · 主分支不追加时间平滑",
       "low": 40,
       "high": 12000,
       "log": true
@@ -165,7 +165,7 @@
       "key": "tone-covered",
       "row": 20,
       "name": "变窗 · 重叠覆盖",
-      "note": "同一变窗 · 最短观察窗为两个 hop",
+      "note": "已确认主方案 · 最短观察窗为两个 hop",
       "low": 40,
       "high": 12000,
       "log": true
@@ -182,16 +182,16 @@
   ],
   "studies": [
     {
-      "name": "原生响应迭代",
+      "name": "已确认方案",
       "keys": [
-        "tone-native",
         "tone-covered",
+        "tone-native",
         "tone-continuous"
       ],
-      "note": "保留你认可的原生变窗；单独比较重叠覆盖，再比较相同中心时标下的连续滤波器。无共同节拍门控、额外长回落或横向搬运。"
+      "note": "主方案已确定为变窗 · 重叠覆盖。前版原生快照与连续滤波器保留作对照，频率布局和显示参考一致。"
     },
     {
-      "name": "当前方案",
+      "name": "路线对照",
       "keys": [
         "novelty-amplitude",
         "band-activity-fast",

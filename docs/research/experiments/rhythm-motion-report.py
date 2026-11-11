@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "build/research/rhythm-motion"
 VIDEO = ROOT / "build/research/youtube-cT2nu16IB3g"
 FPS = 40
+ACCEPTED_BASELINE_KEY = "tone-covered"
 VARIANTS = [
     {"key": "short", "row": 6, "name": "短窗 · 当前连续幅度", "note": "2048 Hann · 功率积分 · 原空间核"},
     {"key": "long", "row": 8, "name": "长窗 · 直接替换", "note": "8192 Hann · 同一频带与控制包络"},
@@ -25,8 +26,8 @@ VARIANTS = [
     {"key": "local-body", "row": 16, "name": "局部谱体 · 连续对照", "note": "同一原幅度谱形 · 不乘共同动作"},
     {"key": "tone-fixed", "row": 17, "name": "音调谱 · 固定窗", "note": "Goertzel · 统一 2048 观察窗 · 原平滑"},
     {"key": "tone-variable", "row": 18, "name": "音调谱 · 频带变窗", "note": "同一音调谱 · 按频带带宽选择观察长度"},
-    {"key": "tone-native", "row": 19, "name": "变窗 · 原生响应", "note": "已认可基线 · 主分支不追加时间平滑"},
-    {"key": "tone-covered", "row": 20, "name": "变窗 · 重叠覆盖", "note": "同一变窗 · 最短观察窗为两个 hop"},
+    {"key": "tone-native", "row": 19, "name": "变窗 · 原生响应", "note": "前版参考 · 主分支不追加时间平滑"},
+    {"key": "tone-covered", "row": 20, "name": "变窗 · 重叠覆盖", "note": "已确认主方案 · 最短观察窗为两个 hop"},
     {"key": "tone-continuous", "row": 21, "name": "连续滤波器 · 原生响应", "note": "逐样本两级谐振器 · 对齐覆盖窗中心时标"},
 ]
 for variant in VARIANTS:
@@ -34,8 +35,8 @@ for variant in VARIANTS:
     variant.setdefault("high", 12000)
     variant.setdefault("log", True)
 STUDIES = [
-    {"name": "原生响应迭代", "keys": ["tone-native", "tone-covered", "tone-continuous"], "note": "保留你认可的原生变窗；单独比较重叠覆盖，再比较相同中心时标下的连续滤波器。无共同节拍门控、额外长回落或横向搬运。"},
-    {"name": "当前方案", "keys": ["novelty-amplitude", "band-activity-fast", "tone-native"], "note": "三条完整路线：共同弹性动作、逐频带活动、频带变窗原生响应。使用同一素材、频率位置和固定显示参考；各项差异可在后续分组单独核对。"},
+    {"name": "已确认方案", "keys": ["tone-covered", "tone-native", "tone-continuous"], "note": "主方案已确定为变窗 · 重叠覆盖。前版原生快照与连续滤波器保留作对照，频率布局和显示参考一致。"},
+    {"name": "路线对照", "keys": ["novelty-amplitude", "band-activity-fast", "tone-native"], "note": "三条完整路线：共同弹性动作、逐频带活动、频带变窗原生响应。使用同一素材、频率位置和固定显示参考；各项差异可在后续分组单独核对。"},
     {"name": "共同与局部活动", "keys": ["novelty-amplitude", "band-activity", "band-activity-fast"], "note": "先将共同动作换成逐频带活动，再只缩短活动回落。相同短窗、频率布局、空间核、底层比例与显示参考。"},
     {"name": "频带观察时标", "keys": ["tone-fixed", "tone-variable", "tone-native"], "note": "在同一 Goertzel 音调谱内比较固定窗与频带变窗，再关闭主分支额外平滑。全部只读过去样本。"},
     {"name": "分析器对照", "keys": ["local-body", "tone-fixed", "tone-variable"], "note": "功率积分与音调峰是不同描述；此组是完整分析器对照，不能视作只改变窗长。"},
@@ -59,7 +60,7 @@ recorded[selected < 0] = 0
 if not np.isfinite(recorded).all():
     raise ValueError("Non-finite analyser output")
 
-data = {"fps": FPS, "duration": duration, "frames": recorded.round(4).tolist(), "variants": VARIANTS, "studies": STUDIES}
+data = {"fps": FPS, "duration": duration, "frames": recorded.round(4).tolist(), "variants": VARIANTS, "studies": STUDIES, "acceptedBaselineKey": ACCEPTED_BASELINE_KEY}
 result = {
     "source": provenance,
     "analysedAudioSeconds": float(times[-1]),
@@ -67,7 +68,7 @@ result = {
     "fps": FPS,
     "plotHeightScale": 3,
     "displayedVariants": STUDIES[0]["keys"],
-    "acceptedBaseline": {"key": "tone-native", "nativeRow": 19, "minimumObservationSamples": 4, "extraMainBranchSmoothing": False},
+    "acceptedBaseline": {"key": ACCEPTED_BASELINE_KEY, "nativeRow": 20, "minimumObservationHops": 2, "extraMainBranchSmoothing": False},
     "recordedVariants": VARIANTS,
     "studies": STUDIES,
     "commonEventCount": int(values["commonEvents"][-1]),
@@ -132,7 +133,7 @@ let lastFrame=-1;
 function chooseStudy(index){
  const study=recording.studies[index];
  visibleRows=study.keys.map(key=>recording.variants.findIndex(variant=>variant.key===key));
- visibleRows.forEach((row,i)=>{titles[i].textContent=recording.variants[row].name;notes[i].textContent=recording.variants[row].note;canvases[i].setAttribute('aria-label',recording.variants[row].name);schemePanels[i].classList.toggle('preferred',recording.variants[row].key==='tone-native');});
+ visibleRows.forEach((row,i)=>{titles[i].textContent=recording.variants[row].name;notes[i].textContent=recording.variants[row].note;canvases[i].setAttribute('aria-label',recording.variants[row].name);schemePanels[i].classList.toggle('preferred',recording.variants[row].key===recording.acceptedBaselineKey);});
  document.querySelector('#study-note').textContent=study.note;
  document.querySelectorAll('.studies button').forEach((button,i)=>button.classList.toggle('selected',i===index));
  lastFrame=-1;paint(true);
