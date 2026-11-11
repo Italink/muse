@@ -1,0 +1,19 @@
+# SpectrumEngine
+
+## 协作约定
+
+文档使用中文，关键术语保留英文，代码中不要出现中文注释。
+
+## Agent skills
+
+### Issue tracker
+
+任务与 spec 使用 GitHub Issues（`Italink/SpectrumEngine`）；创建、读取或更新任务时，读取 [issue-tracker.md](docs/agents/issue-tracker.md)。
+
+### Triage labels
+
+使用 Matt 默认的五种 triage labels；分类任务或切换任务状态时，读取 [triage-labels.md](docs/agents/triage-labels.md)。
+
+### Domain docs
+
+采用 single-context；探索代码、澄清术语或记录架构决策前，读取 [domain.md](docs/agents/domain.md)。
