@@ -3,6 +3,25 @@
 #include <iomanip>
 #include <iostream>
 
+void exportWave(AudioData& audio, std::size_t frames, const wchar_t* path)
+{
+    std::ofstream wave(path, std::ios::binary);
+    const auto write16 = [&](std::uint16_t value) { wave.write(reinterpret_cast<const char*>(&value), sizeof(value)); };
+    const auto write32 = [&](std::uint32_t value) { wave.write(reinterpret_cast<const char*>(&value), sizeof(value)); };
+    const auto bytes = std::uint32_t(frames * audio.channels * sizeof(std::int16_t));
+    wave.write("RIFF", 4); write32(36 + bytes); wave.write("WAVEfmt ", 8);
+    write32(16); write16(1); write16(std::uint16_t(audio.channels));
+    write32(std::uint32_t(audio.rate)); write32(std::uint32_t(audio.rate * audio.channels * 2));
+    write16(std::uint16_t(audio.channels * 2)); write16(16);
+    wave.write("data", 4); write32(bytes);
+    for (std::size_t i = 0; i < frames * audio.channels; ++i) {
+        const auto value = std::int16_t(std::clamp(audio.samples[i], -1.0f, 1.0f) * 32767);
+        wave.write(reinterpret_cast<const char*>(&value), sizeof(value));
+        audio.samples[i] = float(value) / 32768;
+    }
+    if (!wave) throw std::runtime_error("Cannot write audio excerpt");
+}
+
 AudioData diagnostic(const std::wstring& name)
 {
     AudioData audio;
@@ -48,6 +67,9 @@ int wmain(int argc, wchar_t** argv)
         }
         const double scale = argc > 3 ? std::stod(argv[3]) : 1;
         for (auto& sample : audio.samples) sample = float(sample * scale);
+        const double seconds = argc > 4 ? std::clamp(std::stod(argv[4]), 0.1, 30.0) : 30;
+        const auto limit = std::min(audio.frames(), std::size_t(audio.rate * seconds));
+        if (argc > 5) exportWave(audio, limit, argv[5]);
         MotionControls c;
         c.rhythmStudy = true; c.fftSize = 2048; c.bandCount = 64;
         c.lowFrequency = 40; c.highFrequency = 12000; c.logFrequency = true;
@@ -61,7 +83,6 @@ int wmain(int argc, wchar_t** argv)
             for (int i = 0; i < c.bandCount; ++i) csv << ",r" << row << "b" << i;
         }
         csv << '\n';
-        const auto limit = std::min(audio.frames(), std::size_t(audio.rate * 30));
         for (std::size_t offset = 0; offset + MotionHop <= limit; offset += MotionHop) {
             analyser.push(audio.samples.data() + offset * audio.channels, MotionHop, audio.channels);
             const auto f = analyser.frame();
@@ -76,8 +97,8 @@ int wmain(int argc, wchar_t** argv)
             csv << '\n';
         }
         if (!csv) throw std::runtime_error("Cannot write capture");
-        std::cout << "Captured " << std::min(30.0, double(audio.frames()) / audio.rate)
-            << " s at " << audio.rate << " Hz\n";
+        std::cout << "Captured " << double(limit) / audio.rate
+            << " s at " << audio.rate << " Hz, " << audio.channels << " channels\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; return 2;
     }

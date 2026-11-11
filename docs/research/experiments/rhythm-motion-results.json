@@ -163,6 +163,31 @@
     }
   },
   "music": {
+    "ae-reference-bv1nuUnBmEXx-0-6s": {
+      "label": "AE 参考视频 · 前 6 秒（含讲解声）",
+      "metrics": [
+        {
+          "mean_height": 0.06314626158763326,
+          "p10_over_p90": 0.15353693727484408,
+          "normalized_rise_speed_p95_per_second": 12.953964659987436,
+          "mean_clipped_fraction": 0.0009503577817531306
+        },
+        {
+          "mean_height": 0.07859507428115138,
+          "p10_over_p90": 0.03889942700532175,
+          "normalized_rise_speed_p95_per_second": 31.293048381524056,
+          "mean_clipped_fraction": 0.0019566189624329157
+        },
+        {
+          "mean_height": 0.07426902742477613,
+          "p10_over_p90": 0.03713637267883206,
+          "normalized_rise_speed_p95_per_second": 30.119209822859773,
+          "mean_clipped_fraction": 0.0007826475849731664
+        }
+      ],
+      "recorded_seconds": 6.0,
+      "merged_event_count_60ms": 51
+    },
     "admiralbob77_-_Choice_-_Drum-bass": {
       "label": "Admiral Bob · Choice（鼓与贝斯）",
       "metrics": [

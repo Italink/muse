@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "build/research/rhythm-motion"
 MUSIC = ROOT / "build/research/rhythm-music"
 TRACKS = [
-    ("admiralbob77_-_Choice_-_Drum-bass", "Admiral Bob · Choice（鼓与贝斯）"),
-    ("Kevin_MacLeod_-_Vibe_Ace", "Kevin MacLeod · Vibe Ace（Jazz）"),
-    ("Karissa_Hobbs_-_Lets_Go_Fishin", "Karissa Hobbs · Let's Go Fishin'（民谣人声）"),
+    ("ae-reference-bv1nuUnBmEXx-0-6s", "AE 参考视频 · 前 6 秒（含讲解声）", 6),
+    ("admiralbob77_-_Choice_-_Drum-bass", "Admiral Bob · Choice（鼓与贝斯）", 12),
+    ("Kevin_MacLeod_-_Vibe_Ace", "Kevin MacLeod · Vibe Ace（Jazz）", 12),
+    ("Karissa_Hobbs_-_Lets_Go_Fishin", "Karissa Hobbs · Let's Go Fishin'（民谣人声）", 12),
 ]
 
 
@@ -68,7 +69,7 @@ for name in ["silence", "sustain", "vibrato", "alternate", "alternate-quiet", "d
         results["diagnostics"][name]["minimum_release_ms"] = float(min(values[f"release{i}"].min() for i in range(12)))
 
 assets = []
-for name, label in TRACKS:
+for name, label, preview_seconds in TRACKS:
     values = load(name)
     times = values["time"]
     active = (times > 1) & (times < 20)
@@ -85,13 +86,16 @@ for name, label in TRACKS:
     results["music"][name] = {"label": label, "metrics": metrics,
         "recorded_seconds": float(times[-1]),
         "merged_event_count_60ms": len(event_times(values))}
-    selected = np.searchsorted(times, np.arange(0, 12, 1 / 40), side="right") - 1
+    rate, pcm = wavfile.read(MUSIC / (name + ".wav"))
+    duration = min(preview_seconds, len(pcm) / rate)
+    selected = np.searchsorted(times, np.arange(0, duration, 1 / 40), side="right") - 1
     recorded = np.stack([bars(values, row)[selected.clip(0, len(times) - 1)] for row in range(3)], axis=1)
     recorded[selected < 0] = 0
-    rate, pcm = wavfile.read(MUSIC / (name + ".wav"))
     stream = io.BytesIO()
-    wavfile.write(stream, rate, pcm[:rate * 12])
-    assets.append({"name": label, "audio": base64.b64encode(stream.getvalue()).decode(),
+    wavfile.write(stream, rate, pcm[:int(rate * duration)])
+    assets.append({"id": name, "name": label, "duration": duration,
+        "note": "原视频 0–6 秒的公开音轨，保留音乐与讲解声。" if name.startswith("ae-reference-") else "音乐节选，可循环播放并拖动重听。",
+        "audio": base64.b64encode(stream.getvalue()).decode(),
         "credit": (MUSIC / (name + ".txt")).read_text(encoding="utf-8"),
         "frames": recorded.round(4).tolist()})
 
@@ -106,7 +110,7 @@ Path(__file__).with_name("rhythm-motion-results.json").write_text(
 
 fig, axes = plt.subplots(2, 1, figsize=(12, 6), layout="constrained")
 for axis, name, title, begin, end in [
-    (axes[0], TRACKS[0][0], "Choice: actual musical input", 4, 12),
+    (axes[0], "admiralbob77_-_Choice_-_Drum-bass", "Choice: actual musical input", 4, 12),
     (axes[1], "dense", "Accelerating tone bursts: 0.5 s to 0.125 s spacing", 2, 5.8),
 ]:
     values = load(name)
@@ -123,23 +127,23 @@ template = r'''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <title>频谱节奏动作 · 同曲动态对比</title>
 <style>body{background:#0d1219;color:#e6edf6;font:15px "Microsoft YaHei UI",sans-serif;margin:30px auto;max-width:1100px;padding:0 20px}h1{font-size:24px}p,small{color:#9fb0c4;line-height:1.8}select{background:#1c2937;color:inherit;padding:10px;border:1px solid #334456;border-radius:6px;width:100%}audio{width:100%;margin:18px 0}canvas{display:block;width:100%;border-radius:8px;background:#131c27}pre{white-space:pre-wrap;font-size:12px;color:#8b9caf}details{margin-top:20px}</style>
 <h1>频谱节奏动作 · 同曲动态对比</h1>
-<p>先播放，听重音是否起得干脆、间隙是否收得下来。三行共用音乐与显示尺度；第二、三行共用局部事件，分别比较短促动作和弹性回落。每段 12 秒，可拖动重听。</p>
-<select id="track" aria-label="选择音乐"></select><audio id="audio" controls loop></audio>
+<p>先播放，听重音是否起得干脆、间隙是否收得下来。三行共用音频与显示尺度；第二、三行共用局部事件，分别比较短促动作和弹性回落。可切换素材、循环播放、拖动重听。</p>
+<select id="track" aria-label="选择音频素材"></select><p id="material-note"></p><audio id="audio" controls loop></audio>
 <canvas id="plot" width="1100" height="620" aria-label="三行频谱动态对比"></canvas>
 <p id="state"></p><small>实验录制来自 Qt 原型的同一分析代码，逐块计算；回放展示记录的柱高。Qt 中可选择系统声音或自己的文件继续试用。</small>
-<details><summary>音乐来源与许可</summary><pre id="credit"></pre></details>
+<details><summary>素材来源</summary><pre id="credit"></pre></details>
 <script>
 const tracks=__ASSETS__,select=document.querySelector('#track'),audio=document.querySelector('#audio'),canvas=document.querySelector('#plot'),ctx=canvas.getContext('2d');
 const labels=['频谱跟随','局部重音 · 短促冲击','局部重音 · 弹性回落'];
 const notes=['持续能量直接跟随','局部起跳，密集事件更快回落','同一局部事件，带速度的弹性响应'];
 for(let i=0;i<tracks.length;i++){const option=document.createElement('option');option.value=i;option.textContent=tracks[i].name;select.append(option);}
-function choose(){audio.pause();audio.src='data:audio/wav;base64,'+tracks[+select.value].audio;document.querySelector('#credit').textContent=tracks[+select.value].credit;}
+function choose(){audio.pause();audio.src='data:audio/wav;base64,'+tracks[+select.value].audio;document.querySelector('#credit').textContent=tracks[+select.value].credit;document.querySelector('#material-note').textContent=tracks[+select.value].note;}
 select.onchange=choose;choose();
 function draw(){const data=tracks[+select.value],frame=data.frames[Math.min(data.frames.length-1,Math.floor(audio.currentTime*40))];ctx.clearRect(0,0,1100,620);
 for(let row=0;row<3;row++){const top=15+row*200,bottom=top+165,left=235,width=840;ctx.fillStyle='#e6edf6';ctx.font='bold 17px Microsoft YaHei UI';ctx.fillText(labels[row],18,top+26);ctx.font='12px Microsoft YaHei UI';ctx.fillStyle='#8b9caf';ctx.fillText(notes[row],18,top+53);
 for(const level of [0,.5,1]){ctx.strokeStyle='#253242';ctx.beginPath();ctx.moveTo(left,bottom-level*150);ctx.lineTo(left+width,bottom-level*150);ctx.stroke();}
 ctx.fillStyle='#71ddc6';for(let i=0;i<64;i++){const height=frame[row][i]*150;ctx.fillRect(left+i*width/64+2,bottom-height,width/64-4,height);}}
-document.querySelector('#state').textContent=data.name+' · '+audio.currentTime.toFixed(2)+' / 12.00 s';requestAnimationFrame(draw);}
+document.querySelector('#state').textContent=data.name+' · '+audio.currentTime.toFixed(2)+' / '+data.duration.toFixed(2)+' s';requestAnimationFrame(draw);}
 draw();
 </script></html>'''
 report = CACHE / "rhythm-comparison.html"

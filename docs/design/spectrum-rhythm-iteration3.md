@@ -64,7 +64,21 @@
 .\Demo\SpectrumMotionPrototype\run.ps1
 ```
 
-播放系统音乐即可观察，或点击“打开音乐”。本机还生成了带三段原音频的[动态对比回放](../../build/research/rhythm-motion/rhythm-comparison.html)，双击 HTML、点击播放或切换曲目即可。回放只读取相应播放时刻之前的已记录输出，不在浏览器重新实现检测器；Qt 中仍是逐块分析的实时路径。
+播放系统音乐即可观察，或点击“打开音乐”。本机还生成了带三段音乐和指定视频前 6 秒音轨的[动态对比回放](../../build/research/rhythm-motion/rhythm-comparison.html)，双击 HTML、点击播放或切换素材即可。回放只读取相应播放时刻之前的已记录输出，不在浏览器重新实现检测器；Qt 中仍是逐块分析的实时路径。
+
+### 指定视频的前 6 秒音轨
+
+用户要求将 [BV1nuUnBmEXx](https://www.bilibili.com/video/BV1nuUnBmEXx/) 前 0–6 秒的音频也作为比较素材。现已从之前保留的原视频缓存提取为 48 kHz、双声道、精确 6 秒的 PCM WAV，默认选中该素材，三种算法及其参数沿用当前版本。公开音轨中的音乐和讲解声一并保留，页面已注明。
+
+音源 SHA-256 沿用[视频取证记录](../research/figures/ae-reference-bv1nuUnBmEXx-provenance.json)；派生 WAV 的哈希和时间范围保存在 ignored 的 `build/research/rhythm-music/manifest.json`。音频未提交到 Git。页面根据素材自身时长循环：这段 6 秒，原三段音乐各 12 秒。
+
+采集器编译后，可用以下命令同时截取音频并计算当前三种输出。导出的 16-bit PCM 与送入分析器的样本保持一致，分析仍逐 hop 推进：
+
+```powershell
+& build/research/rhythm-motion/capture.exe build/research/ae-reference-bv1nuUnBmEXx/reference.mp4 build/research/rhythm-motion/ae-reference-bv1nuUnBmEXx-0-6s.csv 1 6 build/research/rhythm-music/ae-reference-bv1nuUnBmEXx-0-6s.wav
+```
+
+已在浏览器检查默认素材、6 秒时长、1.5 秒位置拖动、实际播放推进、切回 12 秒音乐和脚本运行。每段素材均使用三个输出行；视频片段为 240 帧、40 fps，播放起点之前的分析空窗显示为零。
 
 复现采集与报告：
 

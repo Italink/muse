@@ -35,7 +35,7 @@
 
 第二、三行共用事件和动作目标，分别用快速起跳及带速度的弹性响应。局部回落时间取近期事件间隔的 38%，限制在 55 ms 与用户设置的上限之间。它不估计 BPM，也不生成没有音频依据的预测拍点。
 
-本机已有带三段原音乐的[动态对比回放](../../build/research/rhythm-motion/rhythm-comparison.html)，双击 HTML 后点击播放；这是逐块分析输出的录制，可与 Qt 实时运行互相检查。音频只缓存于 ignored 的 `build/research/rhythm-music/`，来源与许可见第三轮记录。
+本机已有带三段原音乐和指定视频前 6 秒音轨的[动态对比回放](../../build/research/rhythm-motion/rhythm-comparison.html)，双击 HTML 后点击播放。默认选中“AE 参考视频 · 前 6 秒（含讲解声）”，可切换另外三段 12 秒音乐；这是逐块分析输出的录制，可与 Qt 实时运行互相检查。音频只缓存于 ignored 的 `build/research/rhythm-music/`，来源与许可见第三轮记录。
 
 ## 第二轮：宽峰谱形参数实验
 
