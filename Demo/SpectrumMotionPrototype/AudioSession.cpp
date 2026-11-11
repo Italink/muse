@@ -10,10 +10,14 @@
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
+#define STB_VORBIS_HEADER_ONLY
+#include "../../3rdParty/stb_vorbis/stb_vorbis.c"
+#undef STB_VORBIS_HEADER_ONLY
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <cstdio>
 #include <functional>
 #include <sstream>
 #include <stdexcept>
@@ -175,6 +179,38 @@ struct AudioData {
     std::size_t frames() const { return samples.size() / channels; }
 };
 
+std::shared_ptr<AudioData> loadVorbis(FILE* source, const std::function<bool()>& cancelled)
+{
+    int error = 0;
+    std::unique_ptr<stb_vorbis, decltype(&stb_vorbis_close)> decoder(
+        stb_vorbis_open_file(source, 0, &error, nullptr), &stb_vorbis_close);
+    if (!decoder) throw std::runtime_error("Open Ogg Vorbis failed (decoder code " + std::to_string(error) + ")");
+    const auto info = stb_vorbis_get_info(decoder.get());
+    if (info.sample_rate < 8000 || info.sample_rate > 192000 || info.channels < 1 || info.channels > 8)
+        throw std::runtime_error("Unsupported decoded Ogg Vorbis format");
+    if (info.channels > 2) throw std::runtime_error("Ogg Vorbis preview supports mono or stereo audio");
+    auto data = std::make_shared<AudioData>();
+    data->rate = int(info.sample_rate); data->channels = info.channels;
+    const auto expectedFrames = stb_vorbis_stream_length_in_samples(decoder.get());
+    error = stb_vorbis_get_error(decoder.get());
+    if (error != VORBIS__no_error) throw std::runtime_error("Read Ogg Vorbis duration failed (decoder code " + std::to_string(error) + ")");
+    const std::size_t maximumFrames = std::size_t(data->rate) * 600;
+    if (expectedFrames > maximumFrames) throw std::runtime_error("Prototype accepts audio files up to 10 minutes; use a shorter clip");
+    if (expectedFrames) data->samples.reserve(std::size_t(expectedFrames) * data->channels);
+    std::vector<float> block(std::size_t(4096) * data->channels);
+    while (!cancelled()) {
+        const int frames = stb_vorbis_get_samples_float_interleaved(decoder.get(), data->channels, block.data(), int(block.size()));
+        error = stb_vorbis_get_error(decoder.get());
+        if (error > VORBIS_need_more_data) throw std::runtime_error("Decode Ogg Vorbis failed (decoder code " + std::to_string(error) + ")");
+        if (!frames) break;
+        if (data->frames() + frames > maximumFrames) throw std::runtime_error("Prototype accepts audio files up to 10 minutes; use a shorter clip");
+        data->samples.insert(data->samples.end(), block.begin(), block.begin() + std::size_t(frames) * data->channels);
+    }
+    if (!cancelled() && (data->frames() < 2048 || (expectedFrames && data->frames() < expectedFrames)))
+        throw std::runtime_error("Ogg Vorbis audio is too short or truncated");
+    return data;
+}
+
 std::shared_ptr<AudioData> loadAudio(const MotionPlayback& request, const std::function<bool()>& cancelled)
 {
     auto data = std::make_shared<AudioData>();
@@ -183,6 +219,16 @@ std::shared_ptr<AudioData> loadAudio(const MotionPlayback& request, const std::f
         data->samples.resize(std::size_t(data->rate) * seconds);
         for (std::size_t i = 0; i < data->samples.size(); ++i) data->samples[i] = motionSample(request.source, i, data->rate);
         return data;
+    }
+    FILE* source = nullptr;
+    if (_wfopen_s(&source, request.path.c_str(), L"rb") == 0) {
+        std::unique_ptr<FILE, decltype(&std::fclose)> file(source, &std::fclose);
+        char signature[4]{};
+        const auto length = std::fread(signature, 1, sizeof(signature), file.get());
+        if (length == sizeof(signature) && std::memcmp(signature, "OggS", sizeof(signature)) == 0) {
+            std::rewind(file.get());
+            return loadVorbis(file.get(), cancelled);
+        }
     }
     MediaFoundation foundation;
     ComPtr<IMFSourceReader> reader;

@@ -134,6 +134,6 @@ python docs/research/experiments/rhythm-iteration7-analysis.py
 python docs/research/experiments/rhythm-motion-report.py
 ```
 
-采集器沿用前轮的 MSVC 构建命令，在本轮新增 band activity 与各音调分支输出列。采集同一视频的完整、0.5/0.25 增益及 8 秒前缀；历史比较 CSV 保存在 ignored 的本机缓存。分析脚本依赖这些已采集文件，干净 checkout 需先重建采集器及对应历史基线，不能只运行 Python 生成缺失数据。
+采集器在本轮新增 band activity 与各音调分支输出列。接入 Ogg 后，使用 `cmake --build --preset windows-msvc-release --target SpectrumMotionCapture` 自动链接同一解码器；产物位于 `build/windows-msvc-release/Demo/SpectrumMotionPrototype/SpectrumMotionCapture.exe`。采集同一视频的完整、0.5/0.25 增益及 8 秒前缀；历史比较 CSV 保存在 ignored 的本机缓存。分析脚本依赖这些已采集文件，干净 checkout 需先重建采集器及对应历史基线，不能只运行 Python 生成缺失数据。
 
 结果见 [rhythm-iteration7-results.json](../research/experiments/rhythm-iteration7-results.json)，同时保存第 19 行历史参考与第 20 行确认主方案的 SHA256。测量脚本覆盖结果前先核对 digest，并在 ignored 缓存保存 `accepted-native-iteration7.npz` 和 `confirmed-covered-iteration7.npz`。同一输入下若基线变化会直接失败；回归保护不进入音乐算法。测量与绘图见 [rhythm-iteration7-analysis.py](../research/experiments/rhythm-iteration7-analysis.py)。[本机页面](../../build/research/rhythm-motion/rhythm-comparison.html)已更新为确认方案组。

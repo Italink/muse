@@ -1,5 +1,6 @@
 #include "AudioSession.h"
 #include <QtWidgets>
+#include <QStandardPaths>
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -337,7 +338,7 @@ public:
             selectPlayback();
         });
         connect(open, &QPushButton::clicked, this, [this] {
-            const QString path = QFileDialog::getOpenFileName(this, "打开音乐片段", {}, "音频 (*.wav *.mp3 *.flac *.m4a *.aac *.wma);;所有文件 (*)");
+            const QString path = QFileDialog::getOpenFileName(this, "打开音乐片段", QStandardPaths::writableLocation(QStandardPaths::MusicLocation), "音频 (*.ogg *.oga *.wav *.mp3 *.flac *.m4a *.aac *.wma);;所有文件 (*)");
             if (!path.isEmpty()) openFile(path);
         });
         connect(play, &QPushButton::clicked, this, [this] {
