@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "build/research/rhythm-motion"
 VIDEO = ROOT / "build/research/youtube-cT2nu16IB3g"
 FPS = 40
-ROWS = [2, 3, 4]
+ROWS = [4, 7, 6]
 
 provenance = json.loads((VIDEO / "provenance.json").read_text(encoding="utf-8"))
 values = np.genfromtxt(CACHE / "youtube-cT2nu16IB3g.csv", delimiter=",", names=True)
@@ -65,16 +65,16 @@ details{color:#8b9caf;font-size:12px;margin-top:12px}details p{margin-top:8px;ma
 @media(max-width:660px){main{padding:12px}header{display:block}.source{max-width:none;text-align:left;margin-top:6px}h1{font-size:19px}video{height:32vh}.scheme{grid-template-columns:148px minmax(0,1fr);padding:9px;gap:8px}.scheme h2{font-size:13px}.scheme p{font-size:11px}canvas{height:90px}}
 </style>
 <main>
-<header><div><h1>视频与频谱动作对比</h1><p>保留上一版，比较共同重音驱动与冲击激励。</p></div>
+<header><div><h1>视频与频谱动作对比</h1><p>比较起跳速度、谱形响应与连续强弱变化。</p></div>
 <a class="source" href="__SOURCE__" target="_blank" rel="noopener">__TITLE__<br>原作者：__AUTHOR__ · YouTube</a></header>
 <div class="player"><video id="video" controls loop playsinline preload="auto" aria-label="参考视频"><source src="../youtube-cT2nu16IB3g/reference.mp4" type="video/mp4"></video></div>
 <div class="status"><span id="status">加载视频…</span><span>播放、暂停和拖动均以上方视频为准</span></div>
 <div class="schemes">
-<section class="scheme"><div><h2>上一版 · 局部弹性</h2><p>局部谱幅构造目标，弹簧跟随</p><output></output></div><canvas aria-label="上一版局部弹性"></canvas></section>
-<section class="scheme"><div><h2>共同重音 · 弹性跟随</h2><p>谱形与共同动作分开控制</p><output></output></div><canvas aria-label="共同重音弹性跟随"></canvas></section>
-<section class="scheme preferred"><div><h2>共同重音 · 冲击弹性<span class="badge">实验</span></h2><p>重音激励速度，独立起跳与回收</p><output></output></div><canvas aria-label="共同重音冲击弹性"></canvas></section>
+<section class="scheme"><div><h2>上一版 · 速度冲击</h2><p>保留第四轮的弹簧与慢谱形</p><output></output></div><canvas aria-label="上一版速度冲击"></canvas></section>
+<section class="scheme"><div><h2>快起跳 · 快谱形</h2><p>上升单独加快，保留弹性回落</p><output></output></div><canvas aria-label="快起跳与快谱形"></canvas></section>
+<section class="scheme preferred"><div><h2>连续重音 · 保留幅度<span class="badge">实验</span></h2><p>恢复强弱变化，持续与渐强也响应</p><output></output></div><canvas aria-label="连续重音与原幅度"></canvas></section>
 </div>
-<details><summary>关于本次对比</summary><p>只使用当前指定的 cT2nu16IB3g 视频。三行保持同一频带与画法，上下双向显示。上一版保留原算法；新增两行使用短窗能量与低频上升触发共同动作，分别比较目标跟随和速度激励。分析按音频块顺序计算，页面根据视频当前时间回放对应柱高。视频开头约 2.7 秒为静音。素材只用于本地试听对比，原作品权利归原作者。</p></details>
+<details><summary>关于本次对比</summary><p>只使用当前指定的 cT2nu16IB3g 视频。三行保持同一频带与画法，上下双向显示。第二行拆开起跳与回落，并把谱形上升从 35 ms 改为 6 ms；第三行进一步比较取消逐帧峰值归一化、用连续响度调制原幅度的方案，以观察未触发离散事件的音符和渐强。分析按音频块顺序计算，页面根据视频当前时间回放对应柱高。视频开头约 2.7 秒为静音。素材只用于本地试听对比，原作品权利归原作者。</p></details>
 </main>
 <script>
 const recording=__RECORDING__;

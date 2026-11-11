@@ -8,8 +8,9 @@
 constexpr int MotionLegacyBandCount = 48;
 constexpr int MotionShapeBandCount = 116;
 constexpr int MotionBandCapacity = 160;
-constexpr int MotionVariantCount = 7;
-constexpr int MotionRhythmVariantCount = 5;
+constexpr int MotionLegacyVariantCount = 7;
+constexpr int MotionVariantCount = 8;
+constexpr int MotionRhythmVariantCount = 8;
 constexpr int MotionRegionCount = 12;
 constexpr int MotionHop = 256;
 
@@ -52,6 +53,8 @@ struct MotionFrame {
     double commonImpulse = 0;
     double commonFollow = 0;
     double commonKick = 0;
+    double commonSnap = 0;
+    double continuousLevel = 0;
     std::uint64_t commonEvents = 0;
     std::array<double, MotionRegionCount> regionStrength{};
     std::array<double, MotionRegionCount> regionReleaseMs{};

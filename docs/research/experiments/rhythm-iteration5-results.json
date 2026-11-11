@@ -1,0 +1,59 @@
+{
+  "source": "https://www.youtube.com/watch?v=cT2nu16IB3g",
+  "baseline_commit": "2e554c6",
+  "previous_rows_0_to_4_max_difference": 0.0,
+  "first_event_seconds": 2.72834467,
+  "metrics": {
+    "velocity_slow_shape": {
+      "first_peak_delay_ms": 58.04989000000038,
+      "first_peak_height": 0.785008046,
+      "median_peak": 0.029839172,
+      "p10_over_p90": 0.013599460141875939,
+      "mean_clipped_fraction": 0.0
+    },
+    "snap_slow_shape": {
+      "first_peak_delay_ms": 52.24490000000026,
+      "first_peak_height": 0.530235169,
+      "median_peak": 0.02887210315,
+      "p10_over_p90": 0.018502695641930487,
+      "mean_clipped_fraction": 0.0
+    },
+    "snap_fast_shape": {
+      "first_peak_delay_ms": 23.21996000000004,
+      "first_peak_height": 0.775677527,
+      "median_peak": 0.028956128900000003,
+      "p10_over_p90": 0.016355314713745846,
+      "mean_clipped_fraction": 0.0
+    },
+    "continuous_raw_fast_shape": {
+      "first_peak_delay_ms": 69.65987000000018,
+      "first_peak_height": 1.0,
+      "median_peak": 0.0912095011,
+      "p10_over_p90": 0.040936704664341364,
+      "mean_clipped_fraction": 0.002751297664204432
+    }
+  },
+  "input_audio_onset_by_5ms_rms": {
+    "0.0005": 2.708843537414966,
+    "0.003": 2.7188208616780045,
+    "0.01": 2.723809523809524
+  },
+  "reference_visible_onset_by_rgb_threshold": {
+    "140": 2.6666666666666665,
+    "180": 2.6666666666666665,
+    "220": 2.6666666666666665
+  },
+  "video_fps": 30.0,
+  "mono_to_stereo_power_ratio_near_55hz": {
+    "3.0": 0.9995883610842601,
+    "3.5": 0.9997683968784161,
+    "4.8": 0.9999991343690833
+  },
+  "current_fft_bin_spacing_hz": 21.533203125,
+  "limits": [
+    "首个重音的达峰时间不是整首音乐的统一延迟。连续幅度分支与归一化分支的峰值时刻不能直接当作检测延迟比较。",
+    "画面与音量门限的首次变化只记录素材特征；30fps、发光、AAC编码和源片剪辑均有限制，不能据此推断AE内部前视算法。",
+    "仅使用当前指定视频，未逐帧拟合参照柱高，未改变原视频的音画偏移。"
+  ],
+  "analyser_sha256": "93b4418fd96114fdb425ca84d7de34d62a5457291f81eee63a853f4c53d88fd1"
+}

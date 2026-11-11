@@ -14,19 +14,19 @@
   "frameCount": 1165,
   "fps": 40,
   "displayedRows": [
-    2,
-    3,
-    4
+    4,
+    7,
+    6
   ],
   "commonEventCount": 49,
   "sourceSha256": {
-    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.cpp": "4f2d8711a9981e50c5718ac0a1e7555cf642132b3ce9d1ae4037faf63224a08a",
-    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.h": "9540209a6c8b0a7ffc97a2aa69fc3b7de9fad7971d1ba693ab3681f8e7a4d068"
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.cpp": "93b4418fd96114fdb425ca84d7de34d62a5457291f81eee63a853f4c53d88fd1",
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.h": "2b016ee56757c888d1ceb11ddc11a12a54f07c28120428a1858240fbdf104b69"
   },
   "meanClippedFraction": [
-    0.0002245957276901577,
     0.0,
-    0.0
+    0.0,
+    0.002751297664204432
   ],
   "allValuesFinite": true,
   "playbackClock": "HTMLVideoElement.currentTime",

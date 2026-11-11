@@ -63,6 +63,10 @@ struct MotionAnalyser::Impl {
     MotionBands commonShape{};
     double commonFollow = 0, commonFollowVelocity = 0;
     double commonKick = 0, commonKickVelocity = 0;
+    double commonSnap = 0, commonSnapVelocity = 0;
+    double continuousLevel = 0;
+    MotionBands rawCommonShape{};
+    MotionBands fastCommonShape{};
     std::array<double, MaxChannels> bassFilter{};
     double hopEnergy = 0, hopBassEnergy = 0;
     double shortEnergy = 0, shortBassEnergy = 0;
@@ -178,7 +182,7 @@ struct MotionAnalyser::Impl {
             shaped[i] = std::pow(value, controls.contrast);
         }
         const double globalScale = 1 - controls.coupling * 0.55 + controls.coupling * 1.25 * accentEnvelope;
-        for (int row = 0; row < MotionVariantCount; ++row) {
+        for (int row = 0; row < MotionLegacyVariantCount; ++row) {
             result.clipped[row] = 0;
             for (int i = 0; i < count; ++i) {
                 double target = row == 0 ? decibels[i] : row == 1 ? magnitude[i] : row == 2 ? squared[i] :
@@ -241,10 +245,19 @@ struct MotionAnalyser::Impl {
             ++result.commonEvents;
         }
         advanceSpring(commonKick, commonKickVelocity, 0, commonOmega, commonZeta, dt);
+        advanceSpring(commonSnap, commonSnapVelocity, 0, commonOmega, commonZeta, dt);
+        if (commonEvent) {
+            commonSnap = unit(std::max(0.0, commonSnap) + commonTarget * (1 - unit(commonSnap)));
+            commonSnapVelocity = 0;
+        }
         result.commonAccent = commonTarget;
         result.commonImpulse = commonEvent ? commonTarget : 0;
         result.commonFollow = commonFollow;
         result.commonKick = commonKick;
+        result.commonSnap = commonSnap;
+        const double levelTarget = unit(shortEnergy / std::max(backgroundRms * 1.5, 0.0225)) * gate;
+        continuousLevel = ema(continuousLevel, levelTarget, dt, levelTarget > continuousLevel ? 0.003 : 0.09);
+        result.continuousLevel = continuousLevel;
         for (int region = 0; region < MotionRegionCount; ++region) {
             auto& state = regions[region];
             const double novelty = std::sqrt(flux[region] / std::max(1, bandCounts[region]));
@@ -333,6 +346,21 @@ struct MotionAnalyser::Impl {
             result.bars[4][i] = unit(kicking);
             if (following > 1) result.clipped[3] += 1.0 / count;
             if (kicking > 1) result.clipped[4] += 1.0 / count;
+            const double snapping = coherentBed + controls.coupling * commonShape[i] * std::max(0.0, commonSnap);
+            const double absoluteShape = std::pow(std::max(0.0, (shape[i] - controls.valleyFloor) /
+                (1 - controls.valleyFloor)), controls.contrast);
+            rawCommonShape[i] = ema(rawCommonShape[i], absoluteShape, dt,
+                absoluteShape > rawCommonShape[i] ? 0.006 : 0.16);
+            const double preserving = coherentBed + controls.coupling * rawCommonShape[i] * (0.15 + 0.85 * continuousLevel);
+            result.bars[5][i] = unit(snapping);
+            result.bars[6][i] = unit(preserving);
+            if (snapping > 1) result.clipped[5] += 1.0 / count;
+            if (preserving > 1) result.clipped[6] += 1.0 / count;
+            fastCommonShape[i] = ema(fastCommonShape[i], relativeShape, dt,
+                relativeShape > fastCommonShape[i] ? 0.006 : 0.16);
+            const double fastShaped = coherentBed + controls.coupling * fastCommonShape[i] * std::max(0.0, commonSnap);
+            result.bars[7][i] = unit(fastShaped);
+            if (fastShaped > 1) result.clipped[7] += 1.0 / count;
             rhythmHistory[i] = ema(rhythmHistory[i], compressed[i], dt, 0.016);
         }
         result.accent = strongest;
