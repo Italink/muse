@@ -1,0 +1,428 @@
+#include "AudioSession.h"
+#include <windows.h>
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+#include <mmsystem.h>
+#include <wrl/client.h>
+#include <initguid.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <ksmedia.h>
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <sstream>
+#include <stdexcept>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+std::string utf8(const wchar_t* value)
+{
+    if (!value) return {};
+    const int count = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
+    std::string text(count, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, value, -1, text.data(), count, nullptr, nullptr);
+    if (!text.empty()) text.pop_back();
+    return text;
+}
+
+void check(HRESULT result, const char* operation)
+{
+    if (FAILED(result)) {
+        std::ostringstream text;
+        text << operation << " (0x" << std::hex << static_cast<unsigned long>(result) << ")";
+        throw std::runtime_error(text.str());
+    }
+}
+
+struct Apartment {
+    HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Apartment() { check(result, "Initialize COM"); }
+    ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
+};
+
+struct MediaFoundation {
+    MediaFoundation() { check(MFStartup(MF_VERSION), "Initialize Media Foundation"); }
+    ~MediaFoundation() { MFShutdown(); }
+};
+
+struct MixFormat {
+    WAVEFORMATEX* value = nullptr;
+    ~MixFormat() { CoTaskMemFree(value); }
+};
+
+struct Event {
+    HANDLE value = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    ~Event() { if (value) CloseHandle(value); }
+};
+
+float decode(const BYTE* bytes, int bits, bool floating)
+{
+    if (floating && bits == 32) {
+        float x;
+        std::memcpy(&x, bytes, sizeof(x));
+        return std::isfinite(x) ? x : 0;
+    }
+    if (floating && bits == 64) {
+        double x;
+        std::memcpy(&x, bytes, sizeof(x));
+        return std::isfinite(x) ? float(x) : 0;
+    }
+    if (bits == 8) return (int(*bytes) - 128) / 128.0f;
+    if (bits == 16) {
+        std::int16_t x;
+        std::memcpy(&x, bytes, sizeof(x));
+        return x / 32768.0f;
+    }
+    if (bits == 24) {
+        std::int32_t x = bytes[0] | (bytes[1] << 8) | (bytes[2] << 16);
+        if (x & 0x800000) x |= static_cast<std::int32_t>(0xff000000u);
+        return x / 8388608.0f;
+    }
+    std::int32_t x;
+    std::memcpy(&x, bytes, sizeof(x));
+    return float(x / 2147483648.0);
+}
+
+class Loopback {
+public:
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioClient> client;
+    ComPtr<IAudioCaptureClient> capture;
+    MixFormat format;
+    Event event;
+    std::vector<float> values;
+    std::string name;
+    bool floating = false;
+    bool started = false;
+
+    Loopback()
+    {
+        check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)), "Create device enumerator");
+        check(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device), "Get default audio output");
+        ComPtr<IPropertyStore> properties;
+        if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &properties))) {
+            PROPVARIANT property;
+            PropVariantInit(&property);
+            if (SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &property)) && property.vt == VT_LPWSTR)
+                name = utf8(property.pwszVal);
+            PropVariantClear(&property);
+        }
+        check(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.GetAddressOf())), "Activate WASAPI");
+        check(client->GetMixFormat(&format.value), "Get audio mix format");
+        const auto* wave = format.value;
+        floating = wave->wFormatTag == WAVE_FORMAT_IEEE_FLOAT;
+        bool pcm = wave->wFormatTag == WAVE_FORMAT_PCM;
+        if (wave->wFormatTag == WAVE_FORMAT_EXTENSIBLE && wave->cbSize >= 22) {
+            const auto* extended = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wave);
+            floating = IsEqualGUID(extended->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
+            pcm = IsEqualGUID(extended->SubFormat, KSDATAFORMAT_SUBTYPE_PCM);
+        }
+        if ((!floating && !pcm) || !wave->nChannels || wave->nSamplesPerSec < 8000 ||
+            (floating && wave->wBitsPerSample != 32 && wave->wBitsPerSample != 64) ||
+            (!floating && wave->wBitsPerSample != 8 && wave->wBitsPerSample != 16 && wave->wBitsPerSample != 24 && wave->wBitsPerSample != 32))
+            throw std::runtime_error("Unsupported mix format");
+        if (!event.value) throw std::runtime_error("Cannot create audio event");
+        check(client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            0, 0, wave, nullptr), "Initialize loopback");
+        check(client->SetEventHandle(event.value), "Set audio event");
+        check(client->GetService(IID_PPV_ARGS(&capture)), "Get audio capture service");
+        check(client->Start(), "Start audio capture");
+        started = true;
+    }
+
+    ~Loopback() { if (started) client->Stop(); }
+
+    bool read(const std::function<void(const float*, std::size_t, int, bool)>& consume)
+    {
+        if (WaitForSingleObject(event.value, 10) == WAIT_FAILED) throw std::runtime_error("Audio wait failed");
+        UINT32 available = 0;
+        bool received = false;
+        check(capture->GetNextPacketSize(&available), "Get audio packet size");
+        while (available) {
+            BYTE* bytes = nullptr;
+            UINT32 frames = 0;
+            DWORD flags = 0;
+            check(capture->GetBuffer(&bytes, &frames, &flags, nullptr, nullptr), "Read audio packet");
+            const auto* wave = format.value;
+            values.resize(std::size_t(frames) * wave->nChannels);
+            const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) || !bytes;
+            for (UINT32 i = 0; i < frames; ++i)
+                for (int ch = 0; ch < wave->nChannels; ++ch)
+                    values[std::size_t(i) * wave->nChannels + ch] = silent ? 0 :
+                        decode(bytes + std::size_t(i) * wave->nBlockAlign + ch * (wave->wBitsPerSample / 8), wave->wBitsPerSample, floating);
+            check(capture->ReleaseBuffer(frames), "Release audio packet");
+            consume(values.data(), frames, wave->nChannels, (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0);
+            received = true;
+            check(capture->GetNextPacketSize(&available), "Get next audio packet");
+        }
+        return received;
+    }
+};
+
+struct AudioData {
+    int rate = 48000;
+    int channels = 1;
+    std::vector<float> samples;
+    std::size_t frames() const { return samples.size() / channels; }
+};
+
+std::shared_ptr<AudioData> loadAudio(const MotionPlayback& request, const std::function<bool()>& cancelled)
+{
+    auto data = std::make_shared<AudioData>();
+    if (request.source != MotionSource::File) {
+        const int seconds = request.source == MotionSource::Hit ? 4 : 16;
+        data->samples.resize(std::size_t(data->rate) * seconds);
+        for (std::size_t i = 0; i < data->samples.size(); ++i) data->samples[i] = motionSample(request.source, i, data->rate);
+        return data;
+    }
+    MediaFoundation foundation;
+    ComPtr<IMFSourceReader> reader;
+    check(MFCreateSourceReaderFromURL(request.path.c_str(), nullptr, &reader), "Open audio file");
+    constexpr DWORD audioStream = static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+    check(reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE), "Select audio streams");
+    check(reader->SetStreamSelection(audioStream, TRUE), "Select first audio stream");
+    ComPtr<IMFMediaType> type;
+    check(MFCreateMediaType(&type), "Create audio type");
+    check(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio), "Set audio type");
+    check(type->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float), "Select float audio");
+    check(reader->SetCurrentMediaType(audioStream, nullptr, type.Get()), "Decode audio as float");
+    ComPtr<IMFMediaType> actual;
+    check(reader->GetCurrentMediaType(audioStream, &actual), "Read decoded audio format");
+    UINT32 rate = 0, channels = 0;
+    check(actual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate), "Read audio sample rate");
+    check(actual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &channels), "Read audio channels");
+    if (rate < 8000 || rate > 192000 || channels < 1 || channels > 8) throw std::runtime_error("Unsupported decoded audio format");
+    data->rate = int(rate);
+    data->channels = int(channels);
+    while (!cancelled()) {
+        DWORD flags = 0;
+        ComPtr<IMFSample> sample;
+        check(reader->ReadSample(audioStream, 0, nullptr, &flags, nullptr, &sample), "Decode audio sample");
+        if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) throw std::runtime_error("Changing audio format is unsupported");
+        if (sample) {
+            ComPtr<IMFMediaBuffer> buffer;
+            check(sample->ConvertToContiguousBuffer(&buffer), "Read decoded buffer");
+            BYTE* bytes = nullptr;
+            DWORD length = 0;
+            check(buffer->Lock(&bytes, nullptr, &length), "Lock decoded buffer");
+            const std::size_t offset = data->samples.size();
+            data->samples.resize(offset + length / sizeof(float));
+            std::memcpy(data->samples.data() + offset, bytes, length - length % sizeof(float));
+            buffer->Unlock();
+            if (data->samples.size() > std::size_t(rate) * channels * 600)
+                throw std::runtime_error("Prototype accepts audio files up to 10 minutes; use a shorter clip");
+        }
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+    }
+    if (!cancelled() && data->frames() < 2048) throw std::runtime_error("Audio clip is too short");
+    return data;
+}
+
+class Player {
+public:
+    HWAVEOUT device = nullptr;
+    WAVEHDR header{};
+    std::vector<short> pcm;
+    bool prepared = false;
+    int blockAlign = 2;
+
+    Player(const AudioData& audio, std::size_t begin, std::size_t end)
+    {
+        const int channels = std::min(audio.channels, 2);
+        WAVEFORMATEX format{};
+        format.wFormatTag = WAVE_FORMAT_PCM;
+        format.nSamplesPerSec = audio.rate;
+        format.nChannels = WORD(channels);
+        format.wBitsPerSample = 16;
+        format.nBlockAlign = WORD(channels * 2);
+        format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
+        blockAlign = format.nBlockAlign;
+        pcm.resize((end - begin) * channels);
+        for (std::size_t i = begin; i < end; ++i)
+            for (int ch = 0; ch < channels; ++ch) {
+                const float x = audio.samples[i * audio.channels + ch];
+                pcm[(i - begin) * channels + ch] = short(std::clamp(std::isfinite(x) ? x : 0.0f, -1.0f, 1.0f) * 32767);
+            }
+        if (waveOutOpen(&device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
+            throw std::runtime_error("Cannot open audio playback; disable sound to preview silently");
+        header.lpData = reinterpret_cast<LPSTR>(pcm.data());
+        header.dwBufferLength = DWORD(pcm.size() * sizeof(short));
+        if (waveOutPrepareHeader(device, &header, sizeof(header)) != MMSYSERR_NOERROR) {
+            waveOutClose(device);
+            device = nullptr;
+            throw std::runtime_error("Cannot prepare audio playback");
+        }
+        prepared = true;
+        if (waveOutWrite(device, &header, sizeof(header)) != MMSYSERR_NOERROR) {
+            waveOutUnprepareHeader(device, &header, sizeof(header));
+            waveOutClose(device);
+            device = nullptr;
+            throw std::runtime_error("Cannot start audio playback");
+        }
+    }
+
+    ~Player()
+    {
+        if (device) {
+            waveOutReset(device);
+            if (prepared) waveOutUnprepareHeader(device, &header, sizeof(header));
+            waveOutClose(device);
+        }
+    }
+
+    std::size_t position() const
+    {
+        MMTIME time{};
+        time.wType = TIME_BYTES;
+        if (waveOutGetPosition(device, &time, sizeof(time)) != MMSYSERR_NOERROR || time.wType != TIME_BYTES)
+            throw std::runtime_error("Cannot read audio playback clock");
+        return time.u.cb / blockAlign;
+    }
+    void pause(bool value) { if (value) waveOutPause(device); else waveOutRestart(device); }
+    bool done() const { return (header.dwFlags & WHDR_DONE) != 0; }
+};
+}
+
+AudioSession::AudioSession() : worker([this] { run(); }) {}
+AudioSession::~AudioSession() { running = false; if (worker.joinable()) worker.join(); }
+void AudioSession::setPlayback(const MotionPlayback& value)
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    playback = value;
+    paused = false;
+    ++generation;
+}
+void AudioSession::setControls(const MotionControls& value)
+{
+    std::lock_guard<std::mutex> guard(mutex);
+    const bool rebuild = controls.fftSize != value.fftSize;
+    controls = value;
+    if (rebuild) ++generation;
+}
+void AudioSession::setPaused(bool value) { paused = value; }
+void AudioSession::restart() { paused = false; ++generation; }
+MotionStatus AudioSession::snapshot() const { std::lock_guard<std::mutex> guard(mutex); return current; }
+
+void AudioSession::run()
+{
+    try {
+        Apartment apartment;
+        std::shared_ptr<AudioData> cached;
+        MotionPlayback cachedRequest;
+        while (running) {
+            const unsigned version = generation.load();
+            MotionPlayback request;
+            MotionControls settings;
+            {
+                std::lock_guard<std::mutex> guard(mutex);
+                request = playback;
+                settings = controls;
+            }
+            MotionStatus status;
+            status.source = request.source;
+            status.generation = version;
+            status.name = request.source == MotionSource::File ? utf8(request.path.c_str()) : "Synthetic audio";
+            auto publish = [&] { std::lock_guard<std::mutex> guard(mutex); current = status; };
+            auto readControls = [&] { std::lock_guard<std::mutex> guard(mutex); return controls; };
+            auto cancelled = [&] { return !running || generation.load() != version; };
+            publish();
+            try {
+                if (request.source == MotionSource::System) {
+                    Loopback input;
+                    const int rate = int(input.format.value->nSamplesPerSec);
+                    auto analyser = std::make_unique<MotionAnalyser>(rate, settings.fftSize);
+                    const std::vector<float> silence(std::size_t(rate / 100) * input.format.value->nChannels, 0);
+                    status.name = input.name;
+                    status.ready = true;
+                    auto lastPacket = Clock::now();
+                    while (!cancelled()) {
+                        const bool received = input.read([&](const float* values, std::size_t frames, int channels, bool discontinuity) {
+                            if (discontinuity) analyser = std::make_unique<MotionAnalyser>(rate, settings.fftSize);
+                            analyser->setControls(readControls());
+                            analyser->push(values, frames, channels);
+                            lastPacket = Clock::now();
+                        });
+                        if (!received && Clock::now() - lastPacket > std::chrono::milliseconds(60)) {
+                            analyser->setControls(readControls());
+                            analyser->push(silence.data(), silence.size() / input.format.value->nChannels, input.format.value->nChannels);
+                        }
+                        status.frame = analyser->frame();
+                        status.position = status.frame.audioTime;
+                        publish();
+                    }
+                } else {
+                    if (!cached || cachedRequest.source != request.source || cachedRequest.path != request.path) {
+                        auto loaded = loadAudio(request, cancelled);
+                        if (cancelled()) continue;
+                        cached = std::move(loaded);
+                        cachedRequest = request;
+                    }
+                    if (cancelled()) continue;
+                    const auto& audio = *cached;
+                    status.duration = double(audio.frames()) / audio.rate;
+                    const auto begin = std::min(std::size_t(std::max(0.0, request.begin) * audio.rate), audio.frames() - 1);
+                    const auto end = request.end <= 0 ? audio.frames() :
+                        std::min(audio.frames(), std::size_t(request.end * audio.rate));
+                    if (end <= begin + std::size_t(audio.rate / 10)) throw std::runtime_error("Clip end must be later than clip start");
+                    bool repeat = true;
+                    while (!cancelled() && repeat) {
+                        MotionAnalyser analyser(audio.rate, settings.fftSize);
+                        std::unique_ptr<Player> player;
+                        if (request.audible) player = std::make_unique<Player>(audio, begin, end);
+                        status.ready = true;
+                        status.ended = false;
+                        std::size_t analysed = 0;
+                        double virtualTime = 0;
+                        auto last = Clock::now();
+                        bool wasPaused = false;
+                        while (!cancelled()) {
+                            const bool isPaused = paused.load();
+                            if (player && isPaused != wasPaused) player->pause(isPaused);
+                            wasPaused = isPaused;
+                            const auto now = Clock::now();
+                            if (!isPaused) virtualTime += std::chrono::duration<double>(now - last).count();
+                            last = now;
+                            const auto played = isPaused ? analysed : std::min(end - begin,
+                                player ? (player->done() ? end - begin : player->position()) : std::size_t(virtualTime * audio.rate));
+                            if (played > analysed) {
+                                analyser.setControls(readControls());
+                                analyser.push(audio.samples.data() + (begin + analysed) * audio.channels, played - analysed, audio.channels);
+                                analysed = played;
+                            }
+                            status.frame = analyser.frame();
+                            status.position = double(begin + analysed) / audio.rate;
+                            status.paused = isPaused;
+                            publish();
+                            if (analysed >= end - begin) break;
+                            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+                        }
+                        repeat = request.loop;
+                    }
+                    if (!cancelled()) {
+                        status.ended = true;
+                        status.paused = true;
+                        publish();
+                        while (!cancelled()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                }
+            } catch (const std::exception& error) {
+                status.error = error.what();
+                status.ready = false;
+                publish();
+                while (!cancelled()) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+        }
+    } catch (const std::exception& error) {
+        std::lock_guard<std::mutex> guard(mutex);
+        current.error = error.what();
+    }
+}
