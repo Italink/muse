@@ -51,6 +51,7 @@ result = {
     "analysedAudioSeconds": float(times[-1]),
     "frameCount": len(recorded),
     "fps": FPS,
+    "plotHeightScale": 3,
     "displayedVariants": STUDIES[0]["keys"],
     "recordedVariants": VARIANTS,
     "studies": STUDIES,
@@ -84,16 +85,16 @@ video{display:block;width:100%;height:min(35vh,360px);object-fit:contain;backgro
 .status{display:flex;justify-content:space-between;align-items:center;min-height:32px;color:#9fb0c4;font-size:12px}
 .schemes{display:grid;gap:8px}.scheme{display:grid;grid-template-columns:208px minmax(0,1fr);gap:14px;align-items:center;background:#131c27;border:1px solid #253242;border-radius:7px;padding:10px 14px}
 .scheme.preferred{border-left:3px solid #71ddc6}.scheme h2{font-size:15px;margin:0 0 6px}.scheme p{font-size:12px}.scheme output{font-size:11px;color:#8b9caf;display:block;margin-top:5px}
-.badge{font-size:10px;color:#71ddc6;font-weight:normal;margin-left:8px}canvas{display:block;width:100%;height:98px;min-width:0}
+.badge{font-size:10px;color:#71ddc6;font-weight:normal;margin-left:8px}canvas{display:block;width:100%;height:294px;min-width:0}
 details{color:#8b9caf;font-size:12px;margin-top:12px}details p{margin-top:8px;max-width:1000px}
 .studies{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 6px}.studies button{background:#1c2937;color:#b7c8da;border:1px solid #334456;border-radius:5px;padding:7px 12px;cursor:pointer}.studies button.selected{color:#71ddc6;border-color:#71ddc6}#study-note{font-size:12px;margin-bottom:8px}
-@media(max-width:660px){main{padding:12px}header{display:block}.source{max-width:none;text-align:left;margin-top:6px}h1{font-size:19px}video{height:32vh}.scheme{grid-template-columns:148px minmax(0,1fr);padding:9px;gap:8px}.scheme h2{font-size:13px}.scheme p{font-size:11px}canvas{height:90px}}
+@media(max-width:660px){main{padding:12px}header{display:block}.source{max-width:none;text-align:left;margin-top:6px}h1{font-size:19px}video{height:32vh}.scheme{grid-template-columns:148px minmax(0,1fr);padding:9px;gap:8px}.scheme h2{font-size:13px}.scheme p{font-size:11px}canvas{height:270px}}
 </style>
 <main>
 <header><div><h1>视频与频谱动作对比</h1><p>同一视频，分组比较动作、窗口与主峰表现。</p></div>
 <a class="source" href="__SOURCE__" target="_blank" rel="noopener">__TITLE__<br>原作者：__AUTHOR__ · YouTube</a></header>
 <div class="player"><video id="video" controls loop playsinline preload="auto" aria-label="参考视频"><source src="../youtube-cT2nu16IB3g/reference.mp4" type="video/mp4"></video></div>
-<div class="status"><span id="status">加载视频…</span><span>播放、暂停和拖动均以上方视频为准</span></div>
+<div class="status"><span id="status">加载视频…</span><span>频谱区域高度 ×3 · 播放、暂停和拖动均以上方视频为准</span></div>
 <div class="studies" aria-label="选择对比内容"></div><p id="study-note"></p>
 <div class="schemes">
 <section class="scheme"><div><h2>上一版 · 速度冲击</h2><p>保留第四轮的弹簧与慢谱形</p><output></output></div><canvas aria-label="上一版速度冲击"></canvas></section>

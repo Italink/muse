@@ -13,6 +13,7 @@
   "analysedAudioSeconds": 29.1178231,
   "frameCount": 1165,
   "fps": 40,
+  "plotHeightScale": 3,
   "displayedVariants": [
     "snap",
     "novelty",

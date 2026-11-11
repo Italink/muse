@@ -4,6 +4,8 @@
 
 范围依据[设计访谈](../../docs/design/spectrum-motion-interview.md)，本轮实现与性质验证见[第六轮记录](../../docs/design/spectrum-rhythm-iteration6.md)，一手来源和通用公式见[通用理论研究](../../docs/research/general-rhythm-motion-theory.md)。当前只使用用户指定的 YouTube 视频比较，尚未将数值起伏当作达到 AE 动感的证明。
 
+最新[流动机制审计](../../docs/research/spectral-flow-audit.md)核查 LedFx、foo_vis、projectM 等实现，重点是逐频带活动位置和频率相关时间尺度；研究设计尚未作为新算法加入页面。网页每行画布已加高到 294 px（原为 98 px），显示柱高增益保持 1。
+
 ## 启动
 
 在仓库根目录执行：
