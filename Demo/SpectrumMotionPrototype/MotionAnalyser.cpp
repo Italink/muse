@@ -1,4 +1,5 @@
 #include "MotionAnalyser.h"
+#include "SpectralNovelty.h"
 #include <fftw3.h>
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,100 @@ void advanceSpring(double& position, double& velocity, double target, double ome
     position = target + decay * (a * co + b * si);
     velocity = decay * (-zeta * omega * (a * co + b * si) + omegaD * (-a * si + b * co));
 }
+
+struct DetailSpectrum {
+    static constexpr int Size = 8192;
+    int rate, count, write = 0;
+    std::array<std::vector<float>, MaxChannels> ring;
+    std::vector<double> window, power;
+    std::array<std::vector<std::pair<int, double>>, MotionBandCapacity> weights;
+    std::array<double, MotionBandCapacity + 1> edges{};
+    double* input = nullptr;
+    fftw_complex* output = nullptr;
+    fftw_plan plan = nullptr;
+    double windowPower = 0, windowSum = 0, rms = 0;
+    MotionBands integrated{}, peak{};
+
+    DetailSpectrum(int sampleRate, const MotionControls& c)
+        : rate(sampleRate), count(std::clamp(c.bandCount, 16, MotionBandCapacity)), window(Size), power(Size / 2 + 1)
+    {
+        for (auto& channel : ring) channel.resize(Size);
+        input = static_cast<double*>(fftw_malloc(sizeof(double) * Size));
+        output = static_cast<fftw_complex*>(fftw_malloc(sizeof(fftw_complex) * power.size()));
+        if (!input || !output) {
+            fftw_free(input); fftw_free(output);
+            throw std::runtime_error("Detail FFT allocation failed");
+        }
+        {
+            std::lock_guard<std::mutex> guard(PlanMutex);
+            plan = fftw_plan_dft_r2c_1d(Size, input, output, FFTW_ESTIMATE);
+        }
+        if (!plan) {
+            fftw_free(input); fftw_free(output);
+            throw std::runtime_error("Detail FFT planning failed");
+        }
+        for (int i = 0; i < Size; ++i) {
+            window[i] = 0.5 - 0.5 * std::cos(2 * Pi * i / (Size - 1));
+            windowPower += window[i] * window[i]; windowSum += window[i];
+        }
+        const double low = std::min(c.lowFrequency, rate * 0.45);
+        const double high = std::max(low + 1, std::min(c.highFrequency, rate / 2.0));
+        const double binWidth = double(rate) / Size;
+        for (int i = 0; i <= count; ++i) {
+            const double x = double(i) / count;
+            edges[i] = c.logFrequency ? low * std::pow(high / low, x) : low + (high - low) * x;
+        }
+        for (int i = 0; i < count; ++i)
+            for (int k = 1; k <= Size / 2; ++k) {
+                const double overlap = std::min(edges[i + 1], (k + 0.5) * binWidth) - std::max(edges[i], (k - 0.5) * binWidth);
+                if (overlap > 0) weights[i].emplace_back(k, overlap / binWidth);
+            }
+    }
+
+    ~DetailSpectrum()
+    {
+        { std::lock_guard<std::mutex> guard(PlanMutex); if (plan) fftw_destroy_plan(plan); }
+        fftw_free(input); fftw_free(output);
+    }
+
+    void pushFrame(const float* frame, int channels)
+    {
+        for (int ch = 0; ch < channels; ++ch)
+            ring[ch][write] = std::isfinite(frame[ch]) ? std::clamp(frame[ch], -1.0f, 1.0f) : 0;
+        write = (write + 1) % Size;
+    }
+
+    void analyse(int channels)
+    {
+        std::fill(power.begin(), power.end(), 0);
+        for (int ch = 0; ch < channels; ++ch) {
+            for (int i = 0; i < Size; ++i) input[i] = ring[ch][(write + i) % Size] * window[i];
+            fftw_execute(plan);
+            for (int k = 0; k <= Size / 2; ++k) {
+                const double side = k == 0 || k == Size / 2 ? 1 : 2;
+                power[k] += side * (output[k][0] * output[k][0] + output[k][1] * output[k][1]) / (Size * windowPower * channels);
+            }
+        }
+        rms = std::sqrt(std::accumulate(power.begin(), power.end(), 0.0));
+        const double binWidth = double(rate) / Size;
+        const double enbwBins = Size * windowPower / (windowSum * windowSum);
+        const auto amplitude = [&](double frequency) {
+            const double position = std::clamp(frequency / binWidth, 0.0, double(Size / 2));
+            const int left = int(position), right = std::min(left + 1, Size / 2);
+            const double fraction = position - left;
+            return (left ? std::sqrt(power[left]) : 0) * (1 - fraction) + std::sqrt(power[right]) * fraction;
+        };
+        for (int i = 0; i < count; ++i) {
+            integrated[i] = 0;
+            for (const auto& item : weights[i]) integrated[i] += power[item.first] * item.second;
+            double maximum = std::max(amplitude(edges[i]), amplitude(edges[i + 1]));
+            const int first = std::max(1, int(std::ceil(edges[i] / binWidth)));
+            const int last = std::min(Size / 2, int(std::floor(edges[i + 1] / binWidth)));
+            for (int k = first; k <= last; ++k) maximum = std::max(maximum, std::sqrt(power[k]));
+            peak[i] = maximum * maximum * enbwBins;
+        }
+    }
+};
 }
 
 struct MotionAnalyser::Impl {
@@ -64,9 +159,15 @@ struct MotionAnalyser::Impl {
     double commonFollow = 0, commonFollowVelocity = 0;
     double commonKick = 0, commonKickVelocity = 0;
     double commonSnap = 0, commonSnapVelocity = 0;
+    SpectralNovelty<MotionBandCapacity> spectralNovelty;
+    double unifiedMotion = 0, unifiedVelocity = 0, lastUnified = -10;
+    bool unifiedArmed = true;
     double continuousLevel = 0;
     MotionBands rawCommonShape{};
     MotionBands fastCommonShape{};
+    std::unique_ptr<DetailSpectrum> detail;
+    std::array<MotionBands, 4> detailStates{};
+    std::array<MotionBands, MotionBandCapacity> narrowWeights{};
     std::array<double, MaxChannels> bassFilter{};
     double hopEnergy = 0, hopBassEnergy = 0;
     double shortEnergy = 0, shortBassEnergy = 0;
@@ -142,6 +243,8 @@ struct MotionAnalyser::Impl {
         result.lowFrequency = lowFreq;
         result.highFrequency = highFreq;
         result.logFrequency = logarithmic;
+        if (value.rhythmStudy) detail = std::make_unique<DetailSpectrum>(rate, value);
+        else detail.reset();
         kernelWidth = -1;
     }
 
@@ -154,6 +257,8 @@ struct MotionAnalyser::Impl {
             for (int j = 0; j < count; ++j) {
                 const double distance = (i - j) / width;
                 spatialWeights[i][j] = std::abs(distance) > 4 ? 0 : std::exp(-0.5 * distance * distance);
+                const double narrowDistance = distance / 0.4;
+                narrowWeights[i][j] = std::abs(narrowDistance) > 4 ? 0 : std::exp(-0.5 * narrowDistance * narrowDistance);
             }
     }
 
@@ -255,9 +360,40 @@ struct MotionAnalyser::Impl {
         result.commonFollow = commonFollow;
         result.commonKick = commonKick;
         result.commonSnap = commonSnap;
+        const auto spectralChange = spectralNovelty.process(bandPower, count, dt);
+        const double spectralStrength = spectralChange.strength * controls.sensitivity * gate;
+        const double unifiedStrength = controls.accentMode == 0 ? primaryStrength : controls.accentMode == 1 ?
+            unit(spectralStrength) : std::max(primaryStrength, unit(spectralStrength));
+        if (unifiedStrength < 0.10) unifiedArmed = true;
+        const bool unifiedEvent = initialized && unifiedArmed && unifiedStrength > 0.24 &&
+            shortEnergy > 0.0008 && time - lastUnified > 0.10;
+        advanceSpring(unifiedMotion, unifiedVelocity, 0, commonOmega, commonZeta, dt);
+        if (unifiedEvent) {
+            unifiedArmed = false;
+            lastUnified = time;
+            const double target = unit(unifiedStrength * 1.6);
+            unifiedMotion = unit(std::max(0.0, unifiedMotion) + target * (1 - unit(unifiedMotion)));
+            unifiedVelocity = 0;
+            ++result.unifiedEvents;
+        }
+        result.spectralNovelty = spectralChange.change;
+        result.spectralStrength = unit(spectralStrength);
+        result.unifiedImpulse = unifiedEvent ? unit(unifiedStrength * 1.6) : 0;
+        result.unifiedMotion = unifiedMotion;
         const double levelTarget = unit(shortEnergy / std::max(backgroundRms * 1.5, 0.0225)) * gate;
         continuousLevel = ema(continuousLevel, levelTarget, dt, levelTarget > continuousLevel ? 0.003 : 0.09);
         result.continuousLevel = continuousLevel;
+        detail->analyse(channels);
+        const double detailGain = std::clamp(shortEnergy / std::max(detail->rms, 0.004), 0.0, 8.0);
+        const double detailTrust = unit(detail->rms / std::max(shortEnergy, 0.004)) * (1 - primaryStrength);
+        result.detailRms = detail->rms; result.detailTrust = detailTrust; result.detailEnvelopeGain = detailGain;
+        MotionBands longMagnitude{}, hybridMagnitude{}, hybridPeak{};
+        for (int i = 0; i < count; ++i) {
+            longMagnitude[i] = std::sqrt(detail->integrated[i]) * gain / 0.16;
+            hybridMagnitude[i] = detailTrust * longMagnitude[i] * detailGain + (1 - detailTrust) * magnitude[i];
+            const double peakMagnitude = std::sqrt(detail->peak[i]) * gain / 0.16;
+            hybridPeak[i] = detailTrust * peakMagnitude * detailGain + (1 - detailTrust) * magnitude[i];
+        }
         for (int region = 0; region < MotionRegionCount; ++region) {
             auto& state = regions[region];
             const double novelty = std::sqrt(flux[region] / std::max(1, bandCounts[region]));
@@ -361,6 +497,29 @@ struct MotionAnalyser::Impl {
             const double fastShaped = coherentBed + controls.coupling * fastCommonShape[i] * std::max(0.0, commonSnap);
             result.bars[7][i] = unit(fastShaped);
             if (fastShaped > 1) result.clipped[7] += 1.0 / count;
+            const double noveltyShaped = coherentBed + controls.coupling * fastCommonShape[i] * std::max(0.0, unifiedMotion);
+            const double noveltyAmplitude = coherentBed + controls.coupling * rawCommonShape[i] *
+                (0.15 + 0.85 * std::max(0.0, unifiedMotion));
+            result.bars[12][i] = unit(noveltyShaped);
+            result.bars[13][i] = unit(noveltyAmplitude);
+            if (noveltyShaped > 1) result.clipped[12] += 1.0 / count;
+            if (noveltyAmplitude > 1) result.clipped[13] += 1.0 / count;
+            std::array<double, 4> detailed{};
+            for (int j = 0; j < count; ++j) {
+                detailed[0] = std::max(detailed[0], spatialWeights[i][j] * longMagnitude[j]);
+                detailed[1] = std::max(detailed[1], spatialWeights[i][j] * hybridMagnitude[j]);
+                detailed[2] = std::max(detailed[2], narrowWeights[i][j] * hybridMagnitude[j]);
+                detailed[3] = std::max(detailed[3], narrowWeights[i][j] * hybridPeak[j]);
+            }
+            for (int candidate = 0; candidate < 4; ++candidate) {
+                const double target = std::pow(std::max(0.0, (detailed[candidate] - controls.valleyFloor) /
+                    (1 - controls.valleyFloor)), controls.contrast);
+                auto& state = detailStates[candidate][i];
+                state = ema(state, target, dt, target > state ? 0.006 : 0.16);
+                const double value = coherentBed + controls.coupling * state * (0.15 + 0.85 * continuousLevel);
+                result.bars[8 + candidate][i] = unit(value);
+                if (value > 1) result.clipped[8 + candidate] += 1.0 / count;
+            }
             rhythmHistory[i] = ema(rhythmHistory[i], compressed[i], dt, 0.016);
         }
         result.accent = strongest;
@@ -518,6 +677,7 @@ void MotionAnalyser::push(const float* values, std::size_t frames, int channels)
     impl->channels = std::min(channels, MaxChannels);
     const double bassAlpha = 1 - std::exp(-2 * Pi * 180 / impl->rate);
     for (std::size_t i = 0; i < frames; ++i) {
+        if (impl->detail) impl->detail->pushFrame(values + i * channels, impl->channels);
         double energy = 0, bassEnergy = 0;
         for (int ch = 0; ch < impl->channels; ++ch) {
             const float x = values[i * channels + ch];

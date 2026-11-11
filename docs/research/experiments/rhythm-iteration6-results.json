@@ -1,0 +1,2410 @@
+{
+  "analytic_property_checks": {
+    "level_only_change": 0,
+    "silence_strength": 0,
+    "equal_energy_switch_change": 1,
+    "gain_scaling_max_difference": 2.88658e-15
+  },
+  "source": "https://www.youtube.com/watch?v=cT2nu16IB3g",
+  "baseline_commit": "2d80060",
+  "previous_rows_0_to_7_max_difference": 0.0,
+  "control_max_difference": {
+    "commonAccent": 0.0,
+    "commonImpulse": 0.0,
+    "commonSnap": 0.0,
+    "continuousLevel": 0.0,
+    "commonEvents": 0.0
+  },
+  "common_event_count": 49,
+  "first_event": {
+    "time": 2.72834467,
+    "variants": {
+      "6": {
+        "peak_delay_ms": 69.65987000000018,
+        "peak_height": 1.0,
+        "rise_from_event": 1.0,
+        "clipped": true,
+        "interior_peak": true,
+        "eligible": false
+      },
+      "8": {
+        "peak_delay_ms": 145.12472000000008,
+        "peak_height": 1.0,
+        "rise_from_event": 1.0,
+        "clipped": true,
+        "interior_peak": true,
+        "eligible": false
+      },
+      "9": {
+        "peak_delay_ms": 69.65987000000018,
+        "peak_height": 1.0,
+        "rise_from_event": 1.0,
+        "clipped": true,
+        "interior_peak": true,
+        "eligible": false
+      },
+      "10": {
+        "peak_delay_ms": 69.65987000000018,
+        "peak_height": 1.0,
+        "rise_from_event": 1.0,
+        "clipped": true,
+        "interior_peak": true,
+        "eligible": false
+      },
+      "11": {
+        "peak_delay_ms": 69.65987000000018,
+        "peak_height": 1.0,
+        "rise_from_event": 1.0,
+        "clipped": true,
+        "interior_peak": true,
+        "eligible": false
+      }
+    }
+  },
+  "all_event_windows": [
+    {
+      "time": 2.72834467,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 69.65987000000018,
+          "peak_height": 1.0,
+          "rise_from_event": 1.0,
+          "clipped": true,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "8": {
+          "peak_delay_ms": 145.12472000000008,
+          "peak_height": 1.0,
+          "rise_from_event": 1.0,
+          "clipped": true,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 69.65987000000018,
+          "peak_height": 1.0,
+          "rise_from_event": 1.0,
+          "clipped": true,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 69.65987000000018,
+          "peak_height": 1.0,
+          "rise_from_event": 1.0,
+          "clipped": true,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 69.65987000000018,
+          "peak_height": 1.0,
+          "rise_from_event": 1.0,
+          "clipped": true,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 3.55265306,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 162.5396800000001,
+          "peak_height": 0.65616874,
+          "rise_from_event": 0.38808217100000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 150.92971000000023,
+          "peak_height": 0.47695076,
+          "rise_from_event": 0.128948387,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 156.7346999999999,
+          "peak_height": 0.543658739,
+          "rise_from_event": 0.22878808499999992,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 156.7346999999999,
+          "peak_height": 0.543644001,
+          "rise_from_event": 0.22899597899999996,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 168.3446700000002,
+          "peak_height": 0.516851299,
+          "rise_from_event": 0.07218050900000006,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 3.92997732,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 75.4648600000003,
+          "peak_height": 0.665114631,
+          "rise_from_event": 0.15625553999999997,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 11.609980000000242,
+          "peak_height": 0.583674903,
+          "rise_from_event": 0.04071842000000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 75.4648600000003,
+          "peak_height": 0.600724822,
+          "rise_from_event": 0.06795310499999996,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 75.4648600000003,
+          "peak_height": 0.596833096,
+          "rise_from_event": 0.06406194200000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 75.4648600000003,
+          "peak_height": 0.600063233,
+          "rise_from_event": 0.138622258,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 4.72526077,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 46.43991000000014,
+          "peak_height": 0.291864822,
+          "rise_from_event": 0.21728053070000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 121.90475999999961,
+          "peak_height": 0.210641706,
+          "rise_from_event": 0.05794180900000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.8299299999999,
+          "peak_height": 0.203583466,
+          "rise_from_event": 0.06422930399999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.8299299999999,
+          "peak_height": 0.203580594,
+          "rise_from_event": 0.064226439,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.8299299999999,
+          "peak_height": 0.230405041,
+          "rise_from_event": 0.030973851999999996,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 5.08517007,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 168.34466999999975,
+          "peak_height": 0.364458075,
+          "rise_from_event": 0.3047831092,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 150.92969999999983,
+          "peak_height": 0.268920152,
+          "rise_from_event": 0.17756219090000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 168.34466999999975,
+          "peak_height": 0.266935699,
+          "rise_from_event": 0.18517090100000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 168.34466999999975,
+          "peak_height": 0.266935697,
+          "rise_from_event": 0.18517089900000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 58.049879999999554,
+          "peak_height": 0.222574432,
+          "rise_from_event": 0.10518038299999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 5.4799093,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 29.02494000000022,
+          "peak_height": 0.582160002,
+          "rise_from_event": 0.19513737899999994,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 5.804989999999677,
+          "peak_height": 0.453504466,
+          "rise_from_event": 0.01473202400000001,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 29.02494000000022,
+          "peak_height": 0.57658623,
+          "rise_from_event": 0.18378369099999997,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 29.02494000000022,
+          "peak_height": 0.576537687,
+          "rise_from_event": 0.18809733599999995,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 29.02494000000022,
+          "peak_height": 0.576416437,
+          "rise_from_event": 0.235099952,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 5.83981859,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 58.04988999999949,
+          "peak_height": 0.582156405,
+          "rise_from_event": 0.538414399,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 133.51473999999985,
+          "peak_height": 0.370531452,
+          "rise_from_event": 0.3143520398,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 58.04988999999949,
+          "peak_height": 0.580983975,
+          "rise_from_event": 0.5381568852999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 58.04988999999949,
+          "peak_height": 0.580581066,
+          "rise_from_event": 0.5387241289,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 58.04988999999949,
+          "peak_height": 0.580457388,
+          "rise_from_event": 0.5374887206,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 6.28099773,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.634919999999575,
+          "peak_height": 0.322779152,
+          "rise_from_event": 0.127010648,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 104.48979999999963,
+          "peak_height": 0.254641376,
+          "rise_from_event": 0.08455549599999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 75.46485999999942,
+          "peak_height": 0.2358487,
+          "rise_from_event": 0.082017379,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 75.46485999999942,
+          "peak_height": 0.235844786,
+          "rise_from_event": 0.082015118,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 23.219959999999595,
+          "peak_height": 0.264251004,
+          "rise_from_event": 0.003918507999999987,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 6.65251701,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 23.219949999999656,
+          "peak_height": 0.136740787,
+          "rise_from_event": 0.0637190962,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 179.95465,
+          "peak_height": 0.0895566874,
+          "rise_from_event": 0.006970094900000001,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 168.34466999999975,
+          "peak_height": 0.105815736,
+          "rise_from_event": 0.028604724499999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 168.34466999999975,
+          "peak_height": 0.105815716,
+          "rise_from_event": 0.0286047049,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 0.0,
+          "peak_height": 0.139978057,
+          "rise_from_event": 0.0,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 7.0124263,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.829940000000725,
+          "peak_height": 0.441725982,
+          "rise_from_event": 0.357778619,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 168.34468000000058,
+          "peak_height": 0.242363668,
+          "rise_from_event": 0.134003125,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.829940000000725,
+          "peak_height": 0.346176955,
+          "rise_from_event": 0.2468827657,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.829940000000725,
+          "peak_height": 0.343732316,
+          "rise_from_event": 0.2444381278,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.829940000000725,
+          "peak_height": 0.343242781,
+          "rise_from_event": 0.2480940804,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 8.17342404,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.63491999999869,
+          "peak_height": 0.134805922,
+          "rise_from_event": 0.10574576059999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 104.4897899999988,
+          "peak_height": 0.0628760262,
+          "rise_from_event": 0.0218807155,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 40.63491999999869,
+          "peak_height": 0.0986084809,
+          "rise_from_event": 0.060958025900000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.63491999999869,
+          "peak_height": 0.0984861245,
+          "rise_from_event": 0.060835669499999995,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.63491999999869,
+          "peak_height": 0.0965734361,
+          "rise_from_event": 0.025382045300000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 8.5507483,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.82992999999901,
+          "peak_height": 0.464959732,
+          "rise_from_event": 0.42339770330000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 98.68480999999996,
+          "peak_height": 0.229372458,
+          "rise_from_event": 0.1858972423,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.82992999999901,
+          "peak_height": 0.464959251,
+          "rise_from_event": 0.41994427500000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.82992999999901,
+          "peak_height": 0.464954737,
+          "rise_from_event": 0.419939761,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.82992999999901,
+          "peak_height": 0.46495525,
+          "rise_from_event": 0.4119582046,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 8.92807256,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.63492000000046,
+          "peak_height": 0.406090879,
+          "rise_from_event": 0.3291036717,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 133.51473999999897,
+          "peak_height": 0.293372925,
+          "rise_from_event": 0.19943262750000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.63492000000046,
+          "peak_height": 0.399767502,
+          "rise_from_event": 0.3127101835,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.63492000000046,
+          "peak_height": 0.399749731,
+          "rise_from_event": 0.3126924125,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.63492000000046,
+          "peak_height": 0.399473789,
+          "rise_from_event": 0.31337525580000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 9.35183673,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.82993999999984,
+          "peak_height": 0.220215012,
+          "rise_from_event": 0.11109383799999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 5.804989999999677,
+          "peak_height": 0.177811997,
+          "rise_from_event": 0.007706866000000007,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 29.02495000000016,
+          "peak_height": 0.166239433,
+          "rise_from_event": 0.01360510099999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 29.02495000000016,
+          "peak_height": 0.166239433,
+          "rise_from_event": 0.01360510099999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 29.02495000000016,
+          "peak_height": 0.257065275,
+          "rise_from_event": 0.018535331999999988,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 9.72335601,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.63492000000046,
+          "peak_height": 0.134141977,
+          "rise_from_event": 0.0705190449,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 116.09976999999994,
+          "peak_height": 0.108549838,
+          "rise_from_event": 0.018909791699999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 29.024939999999333,
+          "peak_height": 0.0922981684,
+          "rise_from_event": 0.013990661000000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 29.024939999999333,
+          "peak_height": 0.0922981684,
+          "rise_from_event": 0.013990661000000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 17.414970000000807,
+          "peak_height": 0.146269268,
+          "rise_from_event": 0.022065757000000005,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 10.0832653,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.465076353,
+          "rise_from_event": 0.415146964,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 127.70979999999987,
+          "peak_height": 0.299284341,
+          "rise_from_event": 0.2321135011,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.465099963,
+          "rise_from_event": 0.4061204582,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.464681674,
+          "rise_from_event": 0.4057021717,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.464700197,
+          "rise_from_event": 0.4072065507,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 10.8959637,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 145.12470000000022,
+          "peak_height": 0.197882983,
+          "rise_from_event": 0.15178635610000002,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 179.95470000000148,
+          "peak_height": 0.183100314,
+          "rise_from_event": 0.09951607359999999,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 145.12470000000022,
+          "peak_height": 0.183103638,
+          "rise_from_event": 0.10801119520000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 145.12470000000022,
+          "peak_height": 0.183103638,
+          "rise_from_event": 0.10801119520000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 145.12470000000022,
+          "peak_height": 0.158135226,
+          "rise_from_event": 0.03924117799999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 11.267483,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 46.43989999999931,
+          "peak_height": 0.221429642,
+          "rise_from_event": 0.044241749999999996,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 11.609999999999232,
+          "peak_height": 0.224078954,
+          "rise_from_event": 0.011764093000000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 11.609999999999232,
+          "peak_height": 0.21134461,
+          "rise_from_event": 0.008896849999999984,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 11.609999999999232,
+          "peak_height": 0.21134461,
+          "rise_from_event": 0.008896849999999984,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 11.609999999999232,
+          "peak_height": 0.188300214,
+          "rise_from_event": 0.006475032999999991,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 11.6331973,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.438274599,
+          "rise_from_event": 0.33638730299999997,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 92.87979999999862,
+          "peak_height": 0.217824156,
+          "rise_from_event": 0.087742653,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.431639916,
+          "rise_from_event": 0.31932728200000005,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.431639916,
+          "rise_from_event": 0.319576586,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.431456406,
+          "rise_from_event": 0.32689882400000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 12.0047166,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 46.43989999999931,
+          "peak_height": 0.453184025,
+          "rise_from_event": 0.42195752259999997,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 110.29470000000074,
+          "peak_height": 0.236038016,
+          "rise_from_event": 0.1989032167,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 46.43989999999931,
+          "peak_height": 0.451752889,
+          "rise_from_event": 0.4209366874,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 46.43989999999931,
+          "peak_height": 0.451531647,
+          "rise_from_event": 0.4207154532,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 46.43989999999931,
+          "peak_height": 0.451396112,
+          "rise_from_event": 0.41538299170000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 12.1208163,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 0.0,
+          "peak_height": 0.291908419,
+          "rise_from_event": 0.0,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "8": {
+          "peak_delay_ms": 0.0,
+          "peak_height": 0.236331617,
+          "rise_from_event": 0.0,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 0.0,
+          "peak_height": 0.315903824,
+          "rise_from_event": 0.0,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 0.0,
+          "peak_height": 0.315777336,
+          "rise_from_event": 0.0,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 0.0,
+          "peak_height": 0.310401989,
+          "rise_from_event": 0.0,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 12.805805,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 29.024900000001352,
+          "peak_height": 0.111880193,
+          "rise_from_event": 0.04688852660000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.10004335,
+          "rise_from_event": 0.002000026299999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.0896136231,
+          "rise_from_event": 0.0014805033999999995,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.0896136231,
+          "rise_from_event": 0.0014805033999999995,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.142230893,
+          "rise_from_event": 0.0021332930000000083,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 13.1599093,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.425093356,
+          "rise_from_event": 0.38097638289999997,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 110.29480000000014,
+          "peak_height": 0.22502821,
+          "rise_from_event": 0.1901627415,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.385060337,
+          "rise_from_event": 0.34770123989999996,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.383817998,
+          "rise_from_event": 0.3464589009,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.63489999999881,
+          "peak_height": 0.38344104,
+          "rise_from_event": 0.3410418532,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 14.315102,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 52.24489999999982,
+          "peak_height": 0.106342041,
+          "rise_from_event": 0.0780278661,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 40.63499999999998,
+          "peak_height": 0.0696901718,
+          "rise_from_event": 0.016953360300000005,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 52.24489999999982,
+          "peak_height": 0.0756301251,
+          "rise_from_event": 0.029088723500000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 52.24489999999982,
+          "peak_height": 0.0752596042,
+          "rise_from_event": 0.0287182026,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.63499999999998,
+          "peak_height": 0.0933939262,
+          "rise_from_event": 0.019211658300000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 14.7040363,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.500216481,
+          "rise_from_event": 0.49070180655000006,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 92.8798000000004,
+          "peak_height": 0.236925414,
+          "rise_from_event": 0.225070045,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.500231402,
+          "rise_from_event": 0.4886489775,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.500209655,
+          "rise_from_event": 0.4886272305,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.500220904,
+          "rise_from_event": 0.48885946529999996,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 15.0813605,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 46.439999999998705,
+          "peak_height": 0.466757883,
+          "rise_from_event": 0.435356135,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 133.51479999999862,
+          "peak_height": 0.294710901,
+          "rise_from_event": 0.2593334553,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 46.439999999998705,
+          "peak_height": 0.466774478,
+          "rise_from_event": 0.4353568768,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 46.439999999998705,
+          "peak_height": 0.466771761,
+          "rise_from_event": 0.4359971598,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 46.439999999998705,
+          "peak_height": 0.466770072,
+          "rise_from_event": 0.4361086445,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 15.859229,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.83000000000125,
+          "peak_height": 0.204637578,
+          "rise_from_event": 0.10241519399999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 127.70980000000165,
+          "peak_height": 0.152562767,
+          "rise_from_event": 0.02628444699999999,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 34.83000000000125,
+          "peak_height": 0.165817861,
+          "rise_from_event": 0.06681690080000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.83000000000125,
+          "peak_height": 0.165189759,
+          "rise_from_event": 0.06618879879999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.83000000000125,
+          "peak_height": 0.165445831,
+          "rise_from_event": 0.023977199999999976,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 15.9927438,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.304336349,
+          "rise_from_event": 0.11799331300000002,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 104.48979999999963,
+          "peak_height": 0.248852974,
+          "rise_from_event": 0.084419309,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.82990000000186,
+          "peak_height": 0.247895741,
+          "rise_from_event": 0.07959935600000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.82990000000186,
+          "peak_height": 0.247895285,
+          "rise_from_event": 0.079740002,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.82990000000186,
+          "peak_height": 0.241903014,
+          "rise_from_event": 0.10351341,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 16.2423583,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 81.26980000000117,
+          "peak_height": 0.470678977,
+          "rise_from_event": 0.209166662,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 17.41490000000212,
+          "peak_height": 0.361375399,
+          "rise_from_event": 0.10249687299999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.82990000000186,
+          "peak_height": 0.402628622,
+          "rise_from_event": 0.14677000899999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.82990000000186,
+          "peak_height": 0.40223121,
+          "rise_from_event": 0.148137079,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.82990000000186,
+          "peak_height": 0.401648655,
+          "rise_from_event": 0.179144814,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 17.0434467,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.146462127,
+          "rise_from_event": 0.0957126007,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 92.87979999999862,
+          "peak_height": 0.108547223,
+          "rise_from_event": 0.026072534499999994,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.116258707,
+          "rise_from_event": 0.0421555423,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.116258103,
+          "rise_from_event": 0.042154963000000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.118198647,
+          "rise_from_event": 0.011917384000000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 17.391746,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 168.34469999999868,
+          "peak_height": 0.227868613,
+          "rise_from_event": 0.1976773124,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 150.92969999999895,
+          "peak_height": 0.16689259,
+          "rise_from_event": 0.113978271,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 162.53969999999995,
+          "peak_height": 0.163338838,
+          "rise_from_event": 0.11538842219999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 162.53969999999995,
+          "peak_height": 0.163338836,
+          "rise_from_event": 0.11538842019999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 52.24489999999804,
+          "peak_height": 0.154034761,
+          "rise_from_event": 0.08512362279999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 17.7864853,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.424799863,
+          "rise_from_event": 0.209374638,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.344314217,
+          "rise_from_event": 0.09112962299999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.417993108,
+          "rise_from_event": 0.20551024,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.417987308,
+          "rise_from_event": 0.207411566,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.417508948,
+          "rise_from_event": 0.23452035,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 18.1521995,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.451045245,
+          "rise_from_event": 0.4224048291,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 127.70980000000165,
+          "peak_height": 0.292810761,
+          "rise_from_event": 0.25626258469999996,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.451059347,
+          "rise_from_event": 0.4225342454,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.450669304,
+          "rise_from_event": 0.4221444592,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.450666049,
+          "rise_from_event": 0.4223019445,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 18.5643537,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 63.85489999999905,
+          "peak_height": 0.29010826,
+          "rise_from_event": 0.1902568909,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 121.90479999999937,
+          "peak_height": 0.233975035,
+          "rise_from_event": 0.09767378399999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 98.68479999999735,
+          "peak_height": 0.217114236,
+          "rise_from_event": 0.10390728599999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 98.68479999999735,
+          "peak_height": 0.217113527,
+          "rise_from_event": 0.103908429,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 52.24489999999804,
+          "peak_height": 0.205078237,
+          "rise_from_event": 0.008193635000000005,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 18.959093,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.82990000000186,
+          "peak_height": 0.137165538,
+          "rise_from_event": 0.08380597170000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 179.95460000000207,
+          "peak_height": 0.0782146648,
+          "rise_from_event": 0.012159804400000002,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 179.95460000000207,
+          "peak_height": 0.0863519551,
+          "rise_from_event": 0.032252626,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 179.95460000000207,
+          "peak_height": 0.0863519525,
+          "rise_from_event": 0.0322526264,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.11134199,
+          "rise_from_event": 0.010317383999999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 19.3190023,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.401304261,
+          "rise_from_event": 0.3437119009,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 98.68479999999735,
+          "peak_height": 0.210200113,
+          "rise_from_event": 0.1346243755,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.30487535,
+          "rise_from_event": 0.233626693,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.303098756,
+          "rise_from_event": 0.23185009910000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.301941697,
+          "rise_from_event": 0.23341988810000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 20.48,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 52.24489999999804,
+          "peak_height": 0.0956804421,
+          "rise_from_event": 0.0703035721,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 104.48979999999963,
+          "peak_height": 0.0543140321,
+          "rise_from_event": 0.018478412700000002,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 52.24489999999804,
+          "peak_height": 0.0613719772,
+          "rise_from_event": 0.0287706618,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 52.24489999999804,
+          "peak_height": 0.0613138473,
+          "rise_from_event": 0.028712532,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.075345403,
+          "rise_from_event": 0.013269807500000008,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 20.8631293,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.422453785,
+          "rise_from_event": 0.3764234839,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 92.87979999999862,
+          "peak_height": 0.215153462,
+          "rise_from_event": 0.1654494466,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.422452632,
+          "rise_from_event": 0.373645629,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.42244817,
+          "rise_from_event": 0.3736411683,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 34.829899999998304,
+          "peak_height": 0.42244829,
+          "rise_from_event": 0.3640028562,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 21.2404535,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.344761221,
+          "rise_from_event": 0.276210365,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 127.7097999999981,
+          "peak_height": 0.255415082,
+          "rise_from_event": 0.16918468650000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.343952296,
+          "rise_from_event": 0.2649420406,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.343949958,
+          "rise_from_event": 0.2649397026,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.34392781,
+          "rise_from_event": 0.2661334211,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 21.6409977,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.280346845,
+          "rise_from_event": 0.19516782980000003,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 116.09980000000064,
+          "peak_height": 0.178541713,
+          "rise_from_event": 0.03771770499999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.168325705,
+          "rise_from_event": 0.045123839,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.164283678,
+          "rise_from_event": 0.041081811999999995,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 52.24490000000159,
+          "peak_height": 0.234439489,
+          "rise_from_event": 0.04071459599999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 22.035737,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.137298352,
+          "rise_from_event": 0.06652372800000002,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.097704102,
+          "rise_from_event": 0.009626112199999995,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.0876031134,
+          "rise_from_event": 0.007282893600000007,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.0876031134,
+          "rise_from_event": 0.007282893600000007,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 23.219899999997295,
+          "peak_height": 0.136582737,
+          "rise_from_event": 0.012046660000000015,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 22.3956463,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.443428194,
+          "rise_from_event": 0.382551378,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 121.90470000000175,
+          "peak_height": 0.255761847,
+          "rise_from_event": 0.17418054119999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.44343974,
+          "rise_from_event": 0.36438632800000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.443377484,
+          "rise_from_event": 0.364324072,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.443384602,
+          "rise_from_event": 0.3651622425,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 23.1967347,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 162.53969999999995,
+          "peak_height": 0.174770225,
+          "rise_from_event": 0.1348349141,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 179.95459999999852,
+          "peak_height": 0.161500725,
+          "rise_from_event": 0.09008350960000001,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 150.92969999999895,
+          "peak_height": 0.168091325,
+          "rise_from_event": 0.10362347160000002,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 150.92969999999895,
+          "peak_height": 0.168091325,
+          "rise_from_event": 0.10362347160000002,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 174.14970000000096,
+          "peak_height": 0.149752465,
+          "rise_from_event": 0.047419034,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 23.5798639,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 58.04990000000032,
+          "peak_height": 0.202965368,
+          "rise_from_event": 0.024055820000000006,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "8": {
+          "peak_delay_ms": 5.805000000002281,
+          "peak_height": 0.219047661,
+          "rise_from_event": 0.0050649859999999935,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 5.805000000002281,
+          "peak_height": 0.208926949,
+          "rise_from_event": 0.0035877500000000007,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 5.805000000002281,
+          "peak_height": 0.208926949,
+          "rise_from_event": 0.0035877500000000007,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 5.805000000002281,
+          "peak_height": 0.182658871,
+          "rise_from_event": 0.0024197479999999993,
+          "clipped": false,
+          "interior_peak": false,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 23.9397732,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.6349999999982,
+          "peak_height": 0.428636316,
+          "rise_from_event": 0.33375074390000004,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 92.8798999999998,
+          "peak_height": 0.211177988,
+          "rise_from_event": 0.09848656000000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.6349999999982,
+          "peak_height": 0.424361732,
+          "rise_from_event": 0.3258563753,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.6349999999982,
+          "peak_height": 0.424361732,
+          "rise_from_event": 0.3322733403,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.6349999999982,
+          "peak_height": 0.424225868,
+          "rise_from_event": 0.3309132842,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 24.3170975,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.39429165,
+          "rise_from_event": 0.3604417955,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 139.3197000000015,
+          "peak_height": 0.210911202,
+          "rise_from_event": 0.1700606137,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.394323918,
+          "rise_from_event": 0.3600697411,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.394303299,
+          "rise_from_event": 0.3600491221,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.634900000000584,
+          "peak_height": 0.394299696,
+          "rise_from_event": 0.35891054699999997,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 25.112381,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 29.024899999999576,
+          "peak_height": 0.128739846,
+          "rise_from_event": 0.06956755309999998,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.0956375999,
+          "rise_from_event": 0.006540268299999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.0860546232,
+          "rise_from_event": 0.004814200199999993,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.086054623,
+          "rise_from_event": 0.004814200099999999,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 11.60989999999984,
+          "peak_height": 0.137181765,
+          "rise_from_event": 0.007724972000000024,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    },
+    {
+      "time": 25.4722902,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 40.63500000000175,
+          "peak_height": 0.392303917,
+          "rise_from_event": 0.3590112959,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "8": {
+          "peak_delay_ms": 104.48979999999963,
+          "peak_height": 0.198661122,
+          "rise_from_event": 0.164027383,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "9": {
+          "peak_delay_ms": 40.63500000000175,
+          "peak_height": 0.368901454,
+          "rise_from_event": 0.3332005686,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "10": {
+          "peak_delay_ms": 40.63500000000175,
+          "peak_height": 0.368586018,
+          "rise_from_event": 0.3330899687,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        },
+        "11": {
+          "peak_delay_ms": 40.63500000000175,
+          "peak_height": 0.367692728,
+          "rise_from_event": 0.3284715044,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": true
+        }
+      }
+    },
+    {
+      "time": 26.6507029,
+      "variants": {
+        "6": {
+          "peak_delay_ms": 34.82999999999947,
+          "peak_height": 0.022370436,
+          "rise_from_event": 0.013717819630000001,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "8": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.0198863855,
+          "rise_from_event": 0.0010044853,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "9": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.0157950586,
+          "rise_from_event": 0.0004939758999999988,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "10": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.0157950585,
+          "rise_from_event": 0.0004939759000000005,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        },
+        "11": {
+          "peak_delay_ms": 11.610000000001008,
+          "peak_height": 0.0261759072,
+          "rise_from_event": 0.0009868768000000014,
+          "clipped": false,
+          "interior_peak": true,
+          "eligible": false
+        }
+      }
+    }
+  ],
+  "paired_cohort": {
+    "count": 29,
+    "times": [
+      3.55265306,
+      3.92997732,
+      4.72526077,
+      5.08517007,
+      5.83981859,
+      6.28099773,
+      7.0124263,
+      8.5507483,
+      8.92807256,
+      10.0832653,
+      11.6331973,
+      13.1599093,
+      14.7040363,
+      15.0813605,
+      15.9927438,
+      16.2423583,
+      17.0434467,
+      17.391746,
+      17.7864853,
+      18.1521995,
+      18.5643537,
+      19.3190023,
+      20.8631293,
+      21.2404535,
+      21.6409977,
+      22.3956463,
+      23.9397732,
+      24.3170975,
+      25.4722902
+    ],
+    "statistics": {
+      "6": {
+        "median_peak_delay_ms": 40.634919999999575,
+        "median_peak_height": 0.424799863
+      },
+      "8": {
+        "median_peak_delay_ms": 116.09980000000064,
+        "median_peak_height": 0.242363668
+      },
+      "9": {
+        "median_peak_delay_ms": 40.634900000000584,
+        "median_peak_height": 0.399767502
+      }
+    },
+    "selection": "Same events for rows 6/8/9; after 3 s; peak interior to 180 ms window before next event; no clipping; rise > .025."
+  },
+  "display_statistics": {
+    "6": {
+      "mean_clipped_fraction": 0.002751297664204432,
+      "median_active_maximum": 0.0912095011,
+      "active_trust_median": 1.0
+    },
+    "8": {
+      "mean_clipped_fraction": 0.00029322220003992814,
+      "median_active_maximum": 0.108616378,
+      "active_trust_median": 1.0
+    },
+    "9": {
+      "mean_clipped_fraction": 0.0026483579556797763,
+      "median_active_maximum": 0.0996650989,
+      "active_trust_median": 1.0
+    },
+    "10": {
+      "mean_clipped_fraction": 0.0023738520662806946,
+      "median_active_maximum": 0.09957223655,
+      "active_trust_median": 1.0
+    },
+    "11": {
+      "mean_clipped_fraction": 0.0025516570173687364,
+      "median_active_maximum": 0.1317919565,
+      "active_trust_median": 1.0
+    },
+    "7": {
+      "mean_clipped_fraction": 0.0,
+      "median_active_maximum": 0.028956128900000003
+    },
+    "12": {
+      "mean_clipped_fraction": 0.0,
+      "median_active_maximum": 0.02928425175
+    },
+    "13": {
+      "mean_clipped_fraction": 0.00010605909363146336,
+      "median_active_maximum": 0.046415294499999996
+    }
+  },
+  "window_candidates_0_to_11_max_difference_after_novelty_addition": 0.0,
+  "scale_checks": {
+    "gain_pair": [
+      0.5,
+      0.25
+    ],
+    "domain": "Quarter-gain analysis RMS > -60 dBFS; excludes the absolute gate and near-zero floor.",
+    "audible_frame_count": 4145,
+    "novelty_max_difference_in_domain": 0.0,
+    "gated_strength_max_difference_in_domain": 0.0,
+    "novelty_max_difference_all_frames": 0.44010933,
+    "gated_strength_max_difference_all_frames": 0.43004285099999995
+  },
+  "causal_prefix": {
+    "duration_seconds": 8,
+    "frames": 1371,
+    "all_csv_fields_max_difference": 0.0
+  },
+  "novelty_events": {
+    "count": 57,
+    "new_without_old_within_50ms": [
+      3.19854875,
+      5.20707483,
+      5.41605442,
+      11.2152381,
+      11.3777778,
+      14.8143311,
+      17.7226304,
+      20.5786848,
+      23.527619,
+      23.6843537
+    ],
+    "old_without_new_within_50ms": [
+      11.267483,
+      23.5798639
+    ]
+  },
+  "bin_spacing_hz": {
+    "2048": 21.533203125,
+    "8192": 5.38330078125
+  },
+  "analyser_sha256": "f27789b84bbc42d839b7530d95fc62e725e4fbb72a0b94f37af7cf4973281ae4",
+  "limits": [
+    "事件窗口内的最大柱高达峰时间不是检测延迟；旧峰残留、谱形变化与控制包络都会影响它。筛选后的同事件统计仍不代表整曲主观节奏感。",
+    "band peak 是 ENBW 标定的音调峰描述，不是带内总能量；离 bin 中心、噪声和宽带信号不能据此等值。",
+    "长窗 trust 依赖 RMS 与旧重音，不能保证等响度换音高立即切回短窗；新 novelty 只加入独立短窗候选。",
+    "谱形 L2 归一化只用于新变化检测；它不表达响度。显示侧另行对照原幅度。新分支不是原版 SuperFlux。",
+    "绝对静音门限、极小能量下限和输入 clipping 均会破坏严格的增益一致性。未将排除这些区域的检验泛化到所有输入。",
+    "新增事件数量不能当作重音识别率；vibrato、混合声部、100ms refractory 和弱起音仍有限制。",
+    "没有根据当前歌曲的频点、BPM、时间点或画面柱高设置参数，没有改动频率范围、音画偏移或使用未来特征。"
+  ]
+}
