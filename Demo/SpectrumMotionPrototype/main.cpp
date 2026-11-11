@@ -21,10 +21,10 @@ const std::array<QString, MotionVariantCount> ShapeNotes{
     "同一满高参考 · 弱成分更显眼", "幅值直接映射 · 强弱差别", "同一满高参考 · 更强调强峰", "第 2 行的 Gaussian 加权平均", "第 2 行的 Gaussian 最大包络", "第 5 行加阈值与幂映射", "第 6 行乘共同重音尺度 · 候选"
 };
 const std::array<QString, MotionVariantCount> RhythmNames{
-    "频谱跟随", "局部重音 · 短促冲击", "局部重音 · 弹性回落", "", "", "", ""
+    "频谱跟随", "局部重音 · 短促冲击", "上一版 · 局部弹性", "共同重音 · 弹性跟随", "共同重音 · 冲击弹性", "", ""
 };
 const std::array<QString, MotionVariantCount> RhythmNotes{
-    "持续能量直接驱动 · 共同谱形基线", "独立频段触发 · 密集事件更快收落", "同一局部重音 · 带速度的弹性响应", "", "", "", ""
+    "持续能量直接驱动 · 共同谱形基线", "独立频段触发 · 密集事件更快收落", "局部谱幅构造目标 · 保留作对照", "相对谱形 × 共同动作尺度", "同一共同事件 · 直接激励速度", "", ""
 };
 const auto& rowNames(const MotionFrame& f) { return f.rhythmStudy ? RhythmNames : f.shapeStudy ? ShapeNames : Names; }
 const auto& rowNotes(const MotionFrame& f) { return f.rhythmStudy ? RhythmNotes : f.shapeStudy ? ShapeNotes : Notes; }
@@ -33,6 +33,7 @@ struct Trace {
     double time;
     std::array<double, MotionVariantCount> means;
     double accent;
+    double commonAccent;
 };
 
 class SpectrumView : public QWidget {
@@ -50,7 +51,7 @@ public:
     {
         if (value.audioTime < frame.audioTime) history.clear();
         if (value.samples != frame.samples || history.empty()) {
-            history.push_back({value.audioTime, value.means, value.accent});
+            history.push_back({value.audioTime, value.means, value.accent, value.commonAccent});
             while (history.size() > 1 && value.audioTime - history.front().time > 6) history.pop_front();
         }
         frame = value;
@@ -59,7 +60,7 @@ public:
 
     void setGroup(int group, bool shape, bool rhythm)
     {
-        if (rhythm) rows = group == 1 ? std::vector<int>{0, 1} : group == 2 ? std::vector<int>{1, 2} : std::vector<int>{0, 1, 2};
+        if (rhythm) rows = group == 1 ? std::vector<int>{0, 2} : group == 2 ? std::vector<int>{3, 4} : std::vector<int>{2, 3, 4};
         else if (shape) rows = group == 1 ? std::vector<int>{0, 1, 2} : group == 2 ? std::vector<int>{1, 3, 4} :
             group == 3 ? std::vector<int>{4, 5} : group == 4 ? std::vector<int>{5, 6} : std::vector<int>{0, 1, 2, 3, 4, 5, 6};
         else rows = group == 1 ? std::vector<int>{0, 1, 2, 3} : group == 2 ? std::vector<int>{1, 4, 5} :
@@ -147,7 +148,7 @@ protected:
         p.drawText(QRectF(16, trace.top() + 24, label - 24, 20), Qt::AlignVCenter, "平均柱高");
         p.setPen(Warm);
         p.drawText(QRectF(16, trace.top() + 45, label - 24, 20), Qt::AlignVCenter,
-            frame.rhythmStudy ? "最强局部重音 · 最近 6 秒" : frame.shapeStudy ? "重音包络 · 仅第 7 行驱动" : "共同重音包络 · 最近 6 秒");
+            frame.rhythmStudy ? focus >= 3 ? "共同重音包络 · 最近 6 秒" : "最强局部重音 · 最近 6 秒" : frame.shapeStudy ? "重音包络 · 仅第 7 行驱动" : "共同重音包络 · 最近 6 秒");
         if (history.size() > 1) {
             const double now = history.back().time;
             for (int kind = 0; kind < 2; ++kind) {
@@ -155,7 +156,7 @@ protected:
                 bool first = true;
                 for (const auto& point : history) {
                     const double x = trace.right() - (now - point.time) / 6 * trace.width();
-                    const double value = kind == 0 ? point.means[focus] : point.accent;
+                    const double value = kind == 0 ? point.means[focus] : frame.rhythmStudy && focus >= 3 ? point.commonAccent : point.accent;
                     const QPointF position(x, trace.bottom() - value * (trace.height() - 5));
                     if (first) path.moveTo(position); else path.lineTo(position);
                     first = false;
@@ -406,7 +407,7 @@ public:
         const bool shape = study->currentIndex() != 2;
         updating = true;
         group->clear();
-        group->addItems(rhythm ? QStringList{"三行动态对比", "跟随 / 冲击", "冲击 / 弹性"} : shape ?
+        group->addItems(rhythm ? QStringList{"局部 / 联动 / 激励", "频谱 / 局部弹性", "联动 / 速度激励"} : shape ?
             QStringList{"全部 7 组参数", "幅度标度", "频率峰形", "峰谷对比", "整体力度"} :
             QStringList{"全部 7 组参数", "时间响应", "柱间联动", "顺滑 / 反弹"});
         fft->setCurrentIndex(rhythm ? 1 : shape ? 2 : 1);
@@ -417,11 +418,11 @@ public:
         peakWidth->setValue(rhythm ? 1.5 : 3.2); contrast->setValue(rhythm ? 1.2 : 1.3);
         shapeControls->setVisible(shape); referencePanel->setVisible(shape && !rhythm);
         rebound.container->setVisible(rhythm || !shape);
-        accentMode->setVisible(!rhythm); accentLabel->setVisible(!rhythm);
+        accentMode->setVisible(true); accentLabel->setVisible(true);
         coupling.title->setText(rhythm ? "重音力度" : shape ? "第7行力度" : "联动");
         sensitivity.title->setText(shape && !rhythm ? "第7行灵敏度" : "灵敏度");
-        accentLabel->setText(shape ? "第7行重音控制" : "重音控制");
-        footer->setText(rhythm ? "12 个频率区域独立响应；持续谱形与短促动作分开。回落上限按近期事件间隔缩短；第 2/3 行共用事件，比较直接起跳与弹性运动。" : shape ?
+        accentLabel->setText(rhythm ? "共同重音控制" : shape ? "第7行重音控制" : "重音控制");
+        footer->setText(rhythm ? "第 3 行保留上一版局部弹性；第 4/5 行分离谱形与共同动作，比较弹性跟随和速度激励。" : shape ?
             "第 1/2/3 行只改变幅度标度；第 2/4/5 行比较空间核；第 5/6 行比较峰谷对比。前 6 行共用起落响应，第 7 行才增加共同重音。" :
             "首轮机制：第 2/5 行比较邻柱联动；第 6/7 行比较同一目标的顺滑与反弹。");
         updating = false;
@@ -508,6 +509,9 @@ public:
         root["audioTime"] = f.audioTime; root["sampleRate"] = f.sampleRate; root["fftSize"] = f.fftSize;
         root["shapeStudy"] = f.shapeStudy; root["bandCount"] = f.bandCount;
         root["rhythmStudy"] = f.rhythmStudy;
+        root["commonAccent"] = f.commonAccent; root["commonImpulse"] = f.commonImpulse;
+        root["commonFollow"] = f.commonFollow; root["commonKick"] = f.commonKick;
+        root["commonEvents"] = double(f.commonEvents);
         QJsonArray strengths, events, releases;
         for (int i = 0; i < MotionRegionCount; ++i) {
             strengths.append(f.regionStrength[i]); events.append(double(f.regionEvents[i])); releases.append(f.regionReleaseMs[i]);
@@ -525,7 +529,7 @@ public:
         root["controls"] = c;
         root["frozen"] = freeze->isChecked();
         QJsonArray rows;
-        for (int row = 0; row < (f.rhythmStudy ? 3 : MotionVariantCount); ++row) {
+        for (int row = 0; row < (f.rhythmStudy ? MotionRhythmVariantCount : MotionVariantCount); ++row) {
             QJsonObject item; item["name"] = rowNames(f)[row]; item["mean"] = f.means[row];
             item["maximum"] = f.maxima[row]; item["clippedFraction"] = f.clipped[row];
             QJsonArray bars; for (int i = 0; i < f.bandCount; ++i) bars.append(f.bars[row][i]); item["bars"] = bars; rows.append(item);
@@ -533,7 +537,7 @@ public:
         root["rows"] = rows;
         QJsonArray traces;
         for (const auto& point : view->history) {
-            QJsonObject item; item["time"] = point.time; item["accent"] = point.accent;
+            QJsonObject item; item["time"] = point.time; item["accent"] = point.accent; item["commonAccent"] = point.commonAccent;
             QJsonArray means; for (double x : point.means) means.append(x); item["means"] = means; traces.append(item);
         }
         root["history"] = traces;

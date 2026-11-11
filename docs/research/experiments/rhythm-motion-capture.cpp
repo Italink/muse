@@ -78,7 +78,8 @@ int wmain(int argc, wchar_t** argv)
         std::ofstream csv(argv[2]); csv << std::setprecision(9) << "time,rms,accent";
         for (int i = 0; i < MotionRegionCount; ++i) csv << ",events" << i;
         for (int i = 0; i < MotionRegionCount; ++i) csv << ",release" << i;
-        for (int row = 0; row < 3; ++row) {
+        csv << ",commonAccent,commonImpulse,commonFollow,commonKick,commonEvents";
+        for (int row = 0; row < MotionRhythmVariantCount; ++row) {
             csv << ",mean" << row << ",max" << row << ",clip" << row;
             for (int i = 0; i < c.bandCount; ++i) csv << ",r" << row << "b" << i;
         }
@@ -90,7 +91,9 @@ int wmain(int argc, wchar_t** argv)
             csv << f.audioTime << ',' << f.rmsDb << ',' << f.accent;
             for (auto x : f.regionEvents) csv << ',' << x;
             for (auto x : f.regionReleaseMs) csv << ',' << x;
-            for (int row = 0; row < 3; ++row) {
+            csv << ',' << f.commonAccent << ',' << f.commonImpulse << ',' << f.commonFollow
+                << ',' << f.commonKick << ',' << f.commonEvents;
+            for (int row = 0; row < MotionRhythmVariantCount; ++row) {
                 csv << ',' << f.means[row] << ',' << f.maxima[row] << ',' << f.clipped[row];
                 for (int i = 0; i < f.bandCount; ++i) csv << ',' << f.bars[row][i];
             }

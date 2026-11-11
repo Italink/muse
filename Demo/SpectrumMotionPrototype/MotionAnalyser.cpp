@@ -16,6 +16,17 @@ double ema(double value, double target, double dt, double seconds)
 { return target + (value - target) * std::exp(-dt / std::max(seconds, 0.001)); }
 double follow(double value, double target, double dt, const MotionControls& c)
 { return ema(value, target, dt, (target > value ? c.attackMs : c.releaseMs) / 1000.0); }
+
+void advanceSpring(double& position, double& velocity, double target, double omega, double zeta, double dt)
+{
+    const double omegaD = omega * std::sqrt(1 - zeta * zeta);
+    const double a = position - target;
+    const double b = (velocity + zeta * omega * a) / omegaD;
+    const double decay = std::exp(-zeta * omega * dt);
+    const double co = std::cos(omegaD * dt), si = std::sin(omegaD * dt);
+    position = target + decay * (a * co + b * si);
+    velocity = decay * (-zeta * omega * (a * co + b * si) + omegaD * (-a * si + b * co));
+}
 }
 
 struct MotionAnalyser::Impl {
@@ -49,6 +60,15 @@ struct MotionAnalyser::Impl {
     std::array<int, MotionBandCapacity> bandRegion{};
     MotionBands rhythmHistory{}, rhythmPulse{}, rhythmFollow{}, rhythmSpring{}, rhythmVelocity{};
     MotionBands rhythmBaseline{};
+    MotionBands commonShape{};
+    double commonFollow = 0, commonFollowVelocity = 0;
+    double commonKick = 0, commonKickVelocity = 0;
+    std::array<double, MaxChannels> bassFilter{};
+    double hopEnergy = 0, hopBassEnergy = 0;
+    double shortEnergy = 0, shortBassEnergy = 0;
+    double energyReference = 0, bassReference = 0;
+    double primaryEnvelope = 0, lastPrimary = -10;
+    bool primaryArmed = true;
     MotionControls controls;
     MotionFrame result;
     MotionBands ar{}, gravity{}, peaks{}, ages{}, previousFall{}, memory{}, previousLog{};
@@ -194,6 +214,37 @@ struct MotionAnalyser::Impl {
         }
         double strongest = 0;
         const double totalAmplitude = std::sqrt(std::accumulate(bandPower.begin(), bandPower.begin() + count, 0.0));
+        const double commonRelease = controls.releaseMs / 1000.0;
+        const double commonOmega = 2 * Pi / std::max(0.12, commonRelease * 1.8);
+        const double commonZeta = std::clamp(1 - controls.rebound * 3.8, 0.32, 0.9999);
+        const double energyAttack = unit((shortEnergy / std::max(energyReference, 0.005) - 1.12) * 1.8);
+        const double bassAttack = unit((shortBassEnergy / std::max(bassReference, 0.003) - 1.12) * 1.8);
+        const double primaryStrength = unit((controls.accentMode == 0 ? energyAttack :
+            controls.accentMode == 1 ? result.flux : std::max(0.75 * energyAttack, 0.65 * bassAttack + 0.35 * energyAttack)) * controls.sensitivity) * gate;
+        if (primaryStrength < 0.10) primaryArmed = true;
+        const bool commonEvent = initialized && primaryArmed && primaryStrength > 0.24 &&
+            shortEnergy > 0.0008 && time - lastPrimary > 0.10;
+        primaryEnvelope *= std::exp(-dt / std::max(0.055, commonRelease));
+        if (commonEvent) {
+            primaryArmed = false;
+            lastPrimary = time;
+            primaryEnvelope = primaryStrength;
+        }
+        const double commonTarget = unit(primaryEnvelope * 1.6);
+        advanceSpring(commonFollow, commonFollowVelocity, commonTarget, commonOmega, commonZeta, dt);
+        if (commonEvent) {
+            const double omegaD = commonOmega * std::sqrt(1 - commonZeta * commonZeta);
+            const double peakTime = std::atan(omegaD / (commonZeta * commonOmega)) / omegaD;
+            const double peakPerVelocity = std::exp(-commonZeta * commonOmega * peakTime) * std::sin(omegaD * peakTime) / omegaD;
+            commonKick = std::max(0.0, commonKick);
+            commonKickVelocity = std::max(commonKickVelocity, commonTarget / std::max(1e-6, peakPerVelocity));
+            ++result.commonEvents;
+        }
+        advanceSpring(commonKick, commonKickVelocity, 0, commonOmega, commonZeta, dt);
+        result.commonAccent = commonTarget;
+        result.commonImpulse = commonEvent ? commonTarget : 0;
+        result.commonFollow = commonFollow;
+        result.commonKick = commonKick;
         for (int region = 0; region < MotionRegionCount; ++region) {
             auto& state = regions[region];
             const double novelty = std::sqrt(flux[region] / std::max(1, bandCounts[region]));
@@ -237,11 +288,15 @@ struct MotionAnalyser::Impl {
                 rhythmPulse[i] = std::max(rhythmPulse[i], unit(profile * impact));
             }
         }
+        double shapePeak = 0;
         for (int i = 0; i < count; ++i) {
             for (int j = 0; j < count; ++j) {
                 shape[i] = std::max(shape[i], spatialWeights[i][j] * magnitude[j]);
                 impulses[i] = std::max(impulses[i], spatialWeights[i][j] * rhythmPulse[j]);
             }
+            shapePeak = std::max(shapePeak, shape[i]);
+        }
+        for (int i = 0; i < count; ++i) {
             const double base = std::pow(std::max(0.0, (shape[i] - controls.valleyFloor) /
                 (1 - controls.valleyFloor)), controls.contrast) * gate;
             rhythmBaseline[i] = follow(rhythmBaseline[i], unit(base), dt, controls);
@@ -269,6 +324,15 @@ struct MotionAnalyser::Impl {
             result.bars[2][i] = unit(elastic);
             if (direct > 1) result.clipped[1] += 1.0 / count;
             if (elastic > 1) result.clipped[2] += 1.0 / count;
+            const double relativeShape = std::pow(unit(shape[i] / std::max(shapePeak, 0.025)), controls.contrast);
+            commonShape[i] = ema(commonShape[i], relativeShape, dt, relativeShape > commonShape[i] ? 0.035 : 0.16);
+            const double coherentBed = (1 - controls.coupling) * rhythmBaseline[i];
+            const double following = coherentBed + controls.coupling * commonShape[i] * std::max(0.0, commonFollow);
+            const double kicking = coherentBed + controls.coupling * commonShape[i] * std::max(0.0, commonKick);
+            result.bars[3][i] = unit(following);
+            result.bars[4][i] = unit(kicking);
+            if (following > 1) result.clipped[3] += 1.0 / count;
+            if (kicking > 1) result.clipped[4] += 1.0 / count;
             rhythmHistory[i] = ema(rhythmHistory[i], compressed[i], dt, 0.016);
         }
         result.accent = strongest;
@@ -340,6 +404,7 @@ struct MotionAnalyser::Impl {
         const double maxLevel = std::max(0.1, *std::max_element(levels.begin(), levels.end()));
         if (controls.rhythmStudy) {
             result.clipped.fill(0);
+            result.flux = fluxStrength;
             analyseRhythm(bandPower, gain, gate, dt, time);
         } else if (controls.shapeStudy) {
             analyseShapes(bandPower, gain, gate, dt);
@@ -423,14 +488,30 @@ void MotionAnalyser::push(const float* values, std::size_t frames, int channels)
 {
     if (!values || channels < 1) return;
     impl->channels = std::min(channels, MaxChannels);
+    const double bassAlpha = 1 - std::exp(-2 * Pi * 180 / impl->rate);
     for (std::size_t i = 0; i < frames; ++i) {
+        double energy = 0, bassEnergy = 0;
         for (int ch = 0; ch < impl->channels; ++ch) {
             const float x = values[i * channels + ch];
-            impl->ring[ch][impl->write] = std::isfinite(x) ? std::clamp(x, -1.0f, 1.0f) : 0;
+            const float sample = std::isfinite(x) ? std::clamp(x, -1.0f, 1.0f) : 0;
+            impl->ring[ch][impl->write] = sample;
+            impl->bassFilter[ch] += bassAlpha * (sample - impl->bassFilter[ch]);
+            energy += sample * sample / impl->channels;
+            bassEnergy += impl->bassFilter[ch] * impl->bassFilter[ch] / impl->channels;
         }
+        impl->hopEnergy += energy;
+        impl->hopBassEnergy += bassEnergy;
         impl->write = (impl->write + 1) % impl->size;
         ++impl->samples;
-        if (impl->samples >= static_cast<std::uint64_t>(impl->size) && impl->samples % MotionHop == 0) impl->analyse();
+        if (impl->samples % MotionHop == 0) {
+            const double dt = double(MotionHop) / impl->rate;
+            impl->shortEnergy = ema(impl->shortEnergy, std::sqrt(impl->hopEnergy / MotionHop), dt, 0.008);
+            impl->shortBassEnergy = ema(impl->shortBassEnergy, std::sqrt(impl->hopBassEnergy / MotionHop), dt, 0.008);
+            if (impl->samples >= static_cast<std::uint64_t>(impl->size)) impl->analyse();
+            impl->energyReference = ema(impl->energyReference, impl->shortEnergy, dt, 0.065);
+            impl->bassReference = ema(impl->bassReference, impl->shortBassEnergy, dt, 0.065);
+            impl->hopEnergy = impl->hopBassEnergy = 0;
+        }
     }
 }
 

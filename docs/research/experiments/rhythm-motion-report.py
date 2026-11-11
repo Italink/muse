@@ -8,17 +8,18 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "build/research/rhythm-motion"
-VIDEO = ROOT / "build/research/video-BV1Wy4y1h74j"
+VIDEO = ROOT / "build/research/youtube-cT2nu16IB3g"
 FPS = 40
+ROWS = [2, 3, 4]
 
 provenance = json.loads((VIDEO / "provenance.json").read_text(encoding="utf-8"))
-values = np.genfromtxt(CACHE / "video-BV1Wy4y1h74j.csv", delimiter=",", names=True)
+values = np.genfromtxt(CACHE / "youtube-cT2nu16IB3g.csv", delimiter=",", names=True)
 times = values["time"]
-duration = provenance["durationSeconds"]
+duration = max(provenance["durationSeconds"], float(times[-1]))
 selected = np.searchsorted(times, np.arange(0, duration, 1 / FPS), side="right") - 1
 recorded = np.stack([
     np.column_stack([values[f"r{row}b{i}"] for i in range(64)])[selected.clip(0, len(times) - 1)]
-    for row in range(3)
+    for row in ROWS
 ], axis=1)
 recorded[selected < 0] = 0
 if not np.isfinite(recorded).all():
@@ -30,12 +31,14 @@ result = {
     "analysedAudioSeconds": float(times[-1]),
     "frameCount": len(recorded),
     "fps": FPS,
+    "displayedRows": ROWS,
+    "commonEventCount": int(values["commonEvents"][-1]),
     "sourceSha256": {
         str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in [ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.cpp",
                      ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.h"]
     },
-    "meanClippedFraction": [float(values[f"clip{row}"].mean()) for row in range(3)],
+    "meanClippedFraction": [float(values[f"clip{row}"].mean()) for row in ROWS],
     "allValuesFinite": True,
     "playbackClock": "HTMLVideoElement.currentTime",
     "otherCases": False,
@@ -62,16 +65,16 @@ details{color:#8b9caf;font-size:12px;margin-top:12px}details p{margin-top:8px;ma
 @media(max-width:660px){main{padding:12px}header{display:block}.source{max-width:none;text-align:left;margin-top:6px}h1{font-size:19px}video{height:32vh}.scheme{grid-template-columns:148px minmax(0,1fr);padding:9px;gap:8px}.scheme h2{font-size:13px}.scheme p{font-size:11px}canvas{height:90px}}
 </style>
 <main>
-<header><div><h1>视频与频谱动作对比</h1><p>播放上方视频，下方三种方案随同一音轨变化。</p></div>
-<a class="source" href="__SOURCE__" target="_blank" rel="noopener">__TITLE__<br>原作者：__AUTHOR__ · Bilibili</a></header>
-<div class="player"><video id="video" controls loop playsinline preload="auto" aria-label="参考视频"><source src="../video-BV1Wy4y1h74j/reference.mp4" type="video/mp4"></video></div>
+<header><div><h1>视频与频谱动作对比</h1><p>保留上一版，比较共同重音驱动与冲击激励。</p></div>
+<a class="source" href="__SOURCE__" target="_blank" rel="noopener">__TITLE__<br>原作者：__AUTHOR__ · YouTube</a></header>
+<div class="player"><video id="video" controls loop playsinline preload="auto" aria-label="参考视频"><source src="../youtube-cT2nu16IB3g/reference.mp4" type="video/mp4"></video></div>
 <div class="status"><span id="status">加载视频…</span><span>播放、暂停和拖动均以上方视频为准</span></div>
 <div class="schemes">
-<section class="scheme"><div><h2>频谱跟随</h2><p>持续能量直接跟随</p><output></output></div><canvas aria-label="频谱跟随"></canvas></section>
-<section class="scheme"><div><h2>局部重音 · 短促冲击</h2><p>局部起跳，密集时加快收落</p><output></output></div><canvas aria-label="短促冲击"></canvas></section>
-<section class="scheme preferred"><div><h2>局部重音 · 弹性回落<span class="badge">主候选</span></h2><p>保留速度与惯性，逐渐收落</p><output></output></div><canvas aria-label="弹性回落"></canvas></section>
+<section class="scheme"><div><h2>上一版 · 局部弹性</h2><p>局部谱幅构造目标，弹簧跟随</p><output></output></div><canvas aria-label="上一版局部弹性"></canvas></section>
+<section class="scheme"><div><h2>共同重音 · 弹性跟随</h2><p>谱形与共同动作分开控制</p><output></output></div><canvas aria-label="共同重音弹性跟随"></canvas></section>
+<section class="scheme preferred"><div><h2>共同重音 · 冲击弹性<span class="badge">实验</span></h2><p>重音激励速度，独立起跳与回收</p><output></output></div><canvas aria-label="共同重音冲击弹性"></canvas></section>
 </div>
-<details><summary>关于本次对比</summary><p>使用 BV1Wy4y1h74j 的完整公开音轨，三种方案沿用当前 Qt 原型的算法和参数。分析按音频块顺序计算，页面根据视频当前时间回放对应柱高；原视频中的画面保留原样。素材只用于本地试听对比，原作品权利归原作者。</p></details>
+<details><summary>关于本次对比</summary><p>只使用当前指定的 cT2nu16IB3g 视频。三行保持同一频带与画法，上下双向显示。上一版保留原算法；新增两行使用短窗能量与低频上升触发共同动作，分别比较目标跟随和速度激励。分析按音频块顺序计算，页面根据视频当前时间回放对应柱高。视频开头约 2.7 秒为静音。素材只用于本地试听对比，原作品权利归原作者。</p></details>
 </main>
 <script>
 const recording=__RECORDING__;
@@ -89,18 +92,18 @@ function paint(force=false){
   const width=canvas.clientWidth,height=canvas.clientHeight,ctx=contexts[row];
   if(canvas.width!==Math.round(width*scale)||canvas.height!==Math.round(height*scale)){canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);}
   ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,width,height);
-  const bottom=height-5,available=height-12;
+  const middle=height/2,available=height/2-6;
   ctx.strokeStyle='#253242';ctx.lineWidth=1;
-  for(const level of [0,.5,1]){ctx.beginPath();ctx.moveTo(0,bottom-level*available);ctx.lineTo(width,bottom-level*available);ctx.stroke();}
+  for(const level of [-1,0,1]){ctx.beginPath();ctx.moveTo(0,middle-level*available);ctx.lineTo(width,middle-level*available);ctx.stroke();}
   const slot=width/64;ctx.fillStyle='#71ddc6';
-  for(let band=0;band<64;band++){const value=frame[row][band]*available;ctx.fillRect((band+.16)*slot,bottom-value,Math.max(1,slot*.68),value);}
+  for(let band=0;band<64;band++){const value=frame[row][band]*available;ctx.fillRect((band+.16)*slot,middle-value,Math.max(1,slot*.68),value*2);}
   outputs[row].textContent='峰高 '+Math.max(...frame[row]).toFixed(2);
  });
  status.textContent=(video.seeking?'定位中':video.paused?'已暂停':'播放中')+' · '+clock(video.currentTime)+' / '+clock(video.duration);
 }
 function tick(){paint();requestAnimationFrame(tick);}
 for(const event of ['loadeddata','loadedmetadata','play','pause','seeked','seeking','ended','ratechange'])video.addEventListener(event,()=>paint(true));
-video.addEventListener('error',()=>{status.textContent='视频加载失败，请确认 reference.mp4 位于页面旁的 video-BV1Wy4y1h74j 缓存目录。';});
+video.addEventListener('error',()=>{status.textContent='视频加载失败，请确认 reference.mp4 位于页面旁的 youtube-cT2nu16IB3g 缓存目录。';});
 window.addEventListener('resize',()=>paint(true));tick();
 </script>
 </html>'''

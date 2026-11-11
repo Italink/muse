@@ -1,0 +1,27 @@
+{
+  "source": "https://www.youtube.com/watch?v=cT2nu16IB3g",
+  "baseline_commit": "afffbf2",
+  "previous_rows_max_absolute_difference": 0.0,
+  "recorded_seconds": 29.1178231,
+  "active_start_seconds": 2.8,
+  "common_event_count": 49,
+  "metrics": {
+    "previous_local": {
+      "median_peak": 0.204604652,
+      "peak_p10_over_p90": 0.019086519747248554,
+      "mean_clipped_fraction": 0.0002245957276901577
+    },
+    "common_follow": {
+      "median_peak": 0.17444515500000002,
+      "peak_p10_over_p90": 0.023818699744719007,
+      "mean_clipped_fraction": 0.0
+    },
+    "common_impulse": {
+      "median_peak": 0.029839172,
+      "peak_p10_over_p90": 0.013599460141875939,
+      "mean_clipped_fraction": 0.0
+    }
+  },
+  "all_output_finite": true,
+  "analyser_sha256": "4f2d8711a9981e50c5718ac0a1e7555cf642132b3ce9d1ae4037faf63224a08a"
+}
