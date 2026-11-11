@@ -1,6 +1,7 @@
 param(
     [switch]$Build,
-    [string]$AudioFile
+    [string]$AudioFile,
+    [string]$OutputDeviceId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,4 +28,5 @@ $prototypeArgs = @()
 if ($AudioFile) {
     $prototypeArgs = @('--file', (Resolve-Path -LiteralPath $AudioFile).Path)
 }
+if ($OutputDeviceId) { $prototypeArgs += @('--output-device', $OutputDeviceId) }
 & $prototypeExe @prototypeArgs

@@ -196,14 +196,15 @@ class PrototypeWindow : public QWidget {
 public:
     AudioSession session;
     SpectrumView* view;
-    QComboBox *source, *fft, *accentMode, *group, *drawing, *study, *spacing, *bands;
+    QComboBox *source, *fft, *accentMode, *group, *drawing, *study, *spacing, *bands, *outputDevice;
     QCheckBox *audible, *loop, *adapt, *freeze;
     QDoubleSpinBox *begin, *end, *gain, *lowFrequency, *highFrequency, *peakWidth, *contrast, *valleyFloor;
-    QLabel *statusLabel, *metricsLabel, *footer, *accentLabel;
-    QWidget *shapeControls, *referencePanel;
+    QLabel *statusLabel, *metricsLabel, *footer, *accentLabel, *captureHint;
+    QWidget *shapeControls, *referencePanel, *captureControls;
     QPushButton* play;
     Dial attack, release, coupling, rebound, sensitivity;
     QTimer timer;
+    QTimer deviceTimer;
     QString filePath;
     bool updating = false;
     bool offline = false;
@@ -230,7 +231,7 @@ public:
 
         auto* input = new QHBoxLayout;
         source = new QComboBox;
-        source->addItem("系统声音 · 默认输出设备", int(MotionSource::System));
+        source->addItem("实时捕获 · 输出设备", int(MotionSource::System));
         source->addItem("诊断 · 多峰同击", int(MotionSource::Clusters));
         source->addItem("合成 · 密集鼓点", int(MotionSource::Demo));
         source->addItem("合成 · 鼓与弦音", int(MotionSource::Rock));
@@ -246,6 +247,21 @@ public:
         audible = new QCheckBox("播放声音"); input->addWidget(audible);
         loop = new QCheckBox("循环片段"); loop->setChecked(true); input->addWidget(loop);
         layout->addLayout(input);
+
+        captureControls = new QWidget;
+        auto* captureLayout = new QHBoxLayout(captureControls); captureLayout->setContentsMargins(0, 0, 0, 0);
+        outputDevice = new QComboBox;
+        outputDevice->setObjectName("outputDevice");
+        outputDevice->addItem("跟随系统默认", QString());
+        outputDevice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        outputDevice->setMinimumContentsLength(28);
+        outputDevice->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        captureLayout->addWidget(new QLabel("捕获设备")); captureLayout->addWidget(outputDevice, 1);
+        auto* refreshDevices = new QPushButton("刷新设备"); captureLayout->addWidget(refreshDevices);
+        captureHint = new QLabel("读取所选设备正在播放的声音"); captureHint->setTextFormat(Qt::PlainText);
+        captureHint->setStyleSheet("color:#8b9caf;"); captureLayout->addWidget(captureHint);
+        layout->addWidget(captureControls);
+        outputDevice->setToolTip("选择扬声器、耳机等输出设备；跟随系统默认会在默认输出切换后自动重连。");
 
         auto* options = new QHBoxLayout;
         study = new QComboBox; study->addItems({"节奏动作 · 当前迭代", "参数实验 · 幅度与峰形", "参数实验 · 时间与联动"});
@@ -341,6 +357,17 @@ public:
             const QString path = QFileDialog::getOpenFileName(this, "打开音乐片段", QStandardPaths::writableLocation(QStandardPaths::MusicLocation), "音频 (*.ogg *.oga *.wav *.mp3 *.flac *.m4a *.aac *.wma);;所有文件 (*)");
             if (!path.isEmpty()) openFile(path);
         });
+        connect(outputDevice, &QComboBox::currentIndexChanged, this, [this] {
+            outputDevice->setToolTip(outputDevice->currentText());
+            selectPlayback();
+        });
+        connect(refreshDevices, &QPushButton::clicked, this, [this] { refreshOutputDevices(); });
+        connect(&deviceTimer, &QTimer::timeout, this, [this] {
+            if (!offline && source->currentData().toInt() == int(MotionSource::System) && !outputDevice->view()->isVisible())
+                refreshOutputDevices();
+        });
+        refreshOutputDevices();
+        deviceTimer.start(2000);
         connect(play, &QPushButton::clicked, this, [this] {
             if (latest.ended) session.restart(); else session.setPaused(!latest.paused);
         });
@@ -465,12 +492,49 @@ public:
         if (updating) return;
         MotionPlayback p;
         p.source = MotionSource(source->currentData().toInt()); p.path = filePath.toStdWString();
+        p.outputDeviceId = outputDevice->currentData().toString().toStdWString();
         p.begin = begin->value(); p.end = end->value(); p.audible = audible->isChecked(); p.loop = loop->isChecked();
         const bool system = p.source == MotionSource::System;
         play->setEnabled(!system); audible->setEnabled(!system); loop->setEnabled(!system);
         begin->setEnabled(!system); end->setEnabled(!system);
+        captureControls->setEnabled(system);
         freeze->setChecked(false);
         session.setPlayback(p);
+    }
+
+    void refreshOutputDevices()
+    {
+        const QString selectedId = outputDevice->currentData().toString();
+        const QString selectedName = outputDevice->currentText();
+        try {
+            const auto devices = audioOutputDevices();
+            const QSignalBlocker blocker(outputDevice);
+            outputDevice->clear();
+            outputDevice->addItem("跟随系统默认", QString());
+            for (const auto& device : devices) {
+                const QString name = QString::fromStdString(device.name) + (device.isDefault ? " · 默认" : "");
+                outputDevice->addItem(name, QString::fromStdWString(device.id));
+            }
+            int index = outputDevice->findData(selectedId);
+            if (index < 0) {
+                const QString label = selectedName.endsWith("（当前不可用）") ? selectedName : selectedName + "（当前不可用）";
+                outputDevice->addItem(label, selectedId);
+                index = outputDevice->count() - 1;
+            }
+            outputDevice->setCurrentIndex(index);
+            outputDevice->setToolTip(outputDevice->currentText());
+            captureHint->setText(devices.empty() ? "未发现可用输出设备，等待连接…" : "读取所选设备正在播放的声音");
+        } catch (const std::exception& error) {
+            captureHint->setText("设备列表读取失败");
+            captureHint->setToolTip(QString::fromUtf8(error.what()));
+        }
+    }
+
+    void selectOutputDevice(const QString& id)
+    {
+        int index = outputDevice->findData(id);
+        if (index < 0) { outputDevice->addItem("指定输出设备（当前不可用）", id); index = outputDevice->count() - 1; }
+        outputDevice->setCurrentIndex(index);
     }
 
     void openFile(const QString& path)
@@ -500,10 +564,10 @@ public:
             QString("%1  ·  %2%3  ·  %4 s%5").arg(source->currentText(), detail,
                 latest.ready ? "" : "  加载中…").arg(latest.position, 0, 'f', 2)
                 .arg(latest.duration > 0 ? QString(" / %1 s").arg(latest.duration, 0, 'f', 2) : "") :
-            "音频状态：" + QString::fromStdString(latest.error));
+            (latest.source == MotionSource::System ? "捕获设备暂不可用，正在重连 · " : "音频状态：") + QString::fromStdString(latest.error));
         statusLabel->setStyleSheet(latest.error.empty() ? "color:#b7c8da;" : "color:#f49b91;");
         if (latest.error.empty() && latest.ready && latest.source == MotionSource::System && latest.frame.rmsDb < -75)
-            statusLabel->setText("等待系统声音 · 请播放音乐，或点击“打开音乐”选择曲目");
+            statusLabel->setText("正在捕获 · " + name + " · 等待该设备播放声音");
         play->setText(latest.paused || latest.ended ? "播放" : "暂停");
         updateMetrics(view->frame);
     }
@@ -522,6 +586,17 @@ public:
         const auto& f = view->frame;
         QJsonObject root;
         root["source"] = source->currentText(); root["error"] = QString::fromStdString(latest.error);
+        root["ready"] = latest.ready;
+        root["captureDeviceSelection"] = outputDevice->currentData().toString();
+        root["captureDeviceId"] = QString::fromStdWString(latest.outputDeviceId);
+        root["captureDeviceName"] = QString::fromStdString(latest.name);
+        root["captureChannels"] = latest.channels;
+        QJsonArray outputs;
+        for (int i = 0; i < outputDevice->count(); ++i) {
+            QJsonObject item; item["id"] = outputDevice->itemData(i).toString(); item["name"] = outputDevice->itemText(i);
+            outputs.append(item);
+        }
+        root["outputDevices"] = outputs;
         root["audioTime"] = f.audioTime; root["sampleRate"] = f.sampleRate; root["fftSize"] = f.fftSize;
         root["shapeStudy"] = f.shapeStudy; root["bandCount"] = f.bandCount;
         root["rhythmStudy"] = f.rhythmStudy;
@@ -608,6 +683,7 @@ int main(int argc, char** argv)
     parser.addHelpOption();
     parser.addOption({"source", "clusters, demo, rock, sparse, hit, tone, silence, system", "source", "system"});
     parser.addOption({"file", "Audio file to open", "path"});
+    parser.addOption({"output-device", "WASAPI render endpoint ID to capture; omitted follows the system default", "id"});
     parser.addOption({"silent", "Preview files without playback"});
     parser.addOption({"snapshot", "Save a live snapshot and state after 3 seconds", "path"});
     parser.addOption({"quit-after", "Close after a number of milliseconds", "ms"});
@@ -656,6 +732,7 @@ int main(int argc, char** argv)
     window.drawing->setCurrentIndex(parser.value("drawing") == "line" ? 1 : 0);
     const auto selected = sourceFromName(parser.value("source"));
     window.source->setCurrentIndex(window.source->findData(int(selected)));
+    if (parser.isSet("output-device")) window.selectOutputDevice(parser.value("output-device"));
     if (parser.isSet("file")) window.openFile(parser.value("file"));
     if (parser.isSet("silent")) window.audible->setChecked(false);
     if (parser.isSet("offline-export")) {

@@ -5,10 +5,20 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
+
+struct AudioOutputDevice {
+    std::wstring id;
+    std::string name;
+    bool isDefault = false;
+};
+
+std::vector<AudioOutputDevice> audioOutputDevices();
 
 struct MotionPlayback {
     MotionSource source = MotionSource::System;
     std::wstring path;
+    std::wstring outputDeviceId;
     double begin = 0;
     double end = 0;
     bool audible = false;
@@ -19,6 +29,8 @@ struct MotionStatus {
     MotionFrame frame;
     std::string name;
     std::string error;
+    std::wstring outputDeviceId;
+    int channels = 0;
     double position = 0;
     double duration = 0;
     bool ready = false;

@@ -48,7 +48,7 @@ void check(HRESULT result, const char* operation)
 
 struct Apartment {
     HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    Apartment() { check(result, "Initialize COM"); }
+    Apartment() { if (result != RPC_E_CHANGED_MODE) check(result, "Initialize COM"); }
     ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
 };
 
@@ -66,6 +66,37 @@ struct Event {
     HANDLE value = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     ~Event() { if (value) CloseHandle(value); }
 };
+
+std::wstring endpointId(IMMDevice* device)
+{
+    LPWSTR value = nullptr;
+    check(device->GetId(&value), "Read audio output ID");
+    std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned(value, &CoTaskMemFree);
+    return value;
+}
+
+std::string endpointName(IMMDevice* device)
+{
+    std::string name;
+    ComPtr<IPropertyStore> properties;
+    if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &properties))) {
+        PROPVARIANT property;
+        PropVariantInit(&property);
+        if (SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &property)) && property.vt == VT_LPWSTR)
+            name = utf8(property.pwszVal);
+        PropVariantClear(&property);
+    }
+    return name.empty() ? utf8(endpointId(device).c_str()) : name;
+}
+
+std::wstring defaultOutputId(IMMDeviceEnumerator* enumerator)
+{
+    ComPtr<IMMDevice> device;
+    const HRESULT result = enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
+    if (result == E_NOTFOUND) return {};
+    check(result, "Get default audio output");
+    return endpointId(device.Get());
+}
 
 float decode(const BYTE* bytes, int bits, bool floating)
 {
@@ -105,21 +136,19 @@ public:
     Event event;
     std::vector<float> values;
     std::string name;
+    std::wstring id;
     bool floating = false;
     bool started = false;
 
-    Loopback()
+    explicit Loopback(const std::wstring& selectedId = {})
     {
         check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)), "Create device enumerator");
-        check(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device), "Get default audio output");
-        ComPtr<IPropertyStore> properties;
-        if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &properties))) {
-            PROPVARIANT property;
-            PropVariantInit(&property);
-            if (SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &property)) && property.vt == VT_LPWSTR)
-                name = utf8(property.pwszVal);
-            PropVariantClear(&property);
-        }
+        if (selectedId.empty())
+            check(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device), "Get default audio output");
+        else
+            check(enumerator->GetDevice(selectedId.c_str(), &device), "Get selected audio output");
+        id = endpointId(device.Get());
+        name = endpointName(device.Get());
         check(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.GetAddressOf())), "Activate WASAPI");
         check(client->GetMixFormat(&format.value), "Get audio mix format");
         const auto* wave = format.value;
@@ -144,6 +173,15 @@ public:
     }
 
     ~Loopback() { if (started) client->Stop(); }
+
+    bool targetChanged(bool followDefault) const
+    {
+        if (followDefault && defaultOutputId(enumerator.Get()) != id) return true;
+        DWORD state = 0;
+        check(device->GetState(&state), "Read audio output state");
+        if (state != DEVICE_STATE_ACTIVE) throw std::runtime_error("Selected audio output is unavailable; waiting to reconnect");
+        return false;
+    }
 
     bool read(const std::function<void(const float*, std::size_t, int, bool)>& consume)
     {
@@ -338,6 +376,29 @@ public:
 };
 }
 
+std::vector<AudioOutputDevice> audioOutputDevices()
+{
+    Apartment apartment;
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)), "Create device enumerator");
+    const auto defaultId = defaultOutputId(enumerator.Get());
+    ComPtr<IMMDeviceCollection> devices;
+    check(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices), "List audio outputs");
+    UINT count = 0;
+    check(devices->GetCount(&count), "Count audio outputs");
+    std::vector<AudioOutputDevice> result;
+    for (UINT i = 0; i < count; ++i) {
+        ComPtr<IMMDevice> device;
+        check(devices->Item(i, &device), "Read audio output");
+        AudioOutputDevice entry;
+        entry.id = endpointId(device.Get());
+        entry.name = endpointName(device.Get());
+        entry.isDefault = entry.id == defaultId;
+        result.push_back(std::move(entry));
+    }
+    return result;
+}
+
 AudioSession::AudioSession() : worker([this] { run(); }) {}
 AudioSession::~AudioSession() { running = false; if (worker.joinable()) worker.join(); }
 void AudioSession::setPlayback(const MotionPlayback& value)
@@ -385,14 +446,21 @@ void AudioSession::run()
             publish();
             try {
                 if (request.source == MotionSource::System) {
-                    Loopback input;
+                    Loopback input(request.outputDeviceId);
                     const int rate = int(input.format.value->nSamplesPerSec);
                     auto analyser = std::make_unique<MotionAnalyser>(rate, settings.fftSize);
                     const std::vector<float> silence(std::size_t(rate / 100) * input.format.value->nChannels, 0);
                     status.name = input.name;
+                    status.outputDeviceId = input.id;
+                    status.channels = input.format.value->nChannels;
                     status.ready = true;
                     auto lastPacket = Clock::now();
+                    auto lastDeviceCheck = lastPacket;
                     while (!cancelled()) {
+                        if (Clock::now() - lastDeviceCheck >= std::chrono::milliseconds(500)) {
+                            if (input.targetChanged(request.outputDeviceId.empty())) break;
+                            lastDeviceCheck = Clock::now();
+                        }
                         const bool received = input.read([&](const float* values, std::size_t frames, int channels, bool discontinuity) {
                             if (discontinuity) analyser = std::make_unique<MotionAnalyser>(rate, settings.fftSize);
                             analyser->setControls(readControls());
@@ -467,7 +535,9 @@ void AudioSession::run()
                 status.error = error.what();
                 status.ready = false;
                 publish();
-                while (!cancelled()) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                const auto retryAt = Clock::now() + std::chrono::milliseconds(500);
+                while (!cancelled() && (request.source != MotionSource::System || Clock::now() < retryAt))
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
             }
         }
     } catch (const std::exception& error) {

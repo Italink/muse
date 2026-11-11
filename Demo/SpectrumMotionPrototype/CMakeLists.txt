@@ -29,7 +29,11 @@ add_executable(SpectrumMotionCapture EXCLUDE_FROM_ALL
     ../../docs/research/experiments/rhythm-motion-capture.cpp
     MotionAnalyser.cpp
 )
-foreach(research_target IN ITEMS SpectrumAudioDecodeCheck SpectrumMotionCapture)
+add_executable(SpectrumLoopbackCheck EXCLUDE_FROM_ALL
+    ../../docs/research/experiments/loopback-device-check.cpp
+    MotionAnalyser.cpp
+)
+foreach(research_target IN ITEMS SpectrumAudioDecodeCheck SpectrumMotionCapture SpectrumLoopbackCheck)
     target_include_directories(${research_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/3rdparty/fftw3/api)
     target_link_libraries(${research_target} PRIVATE fftw3 prototype_vorbis ole32 uuid propsys winmm mfplat mfreadwrite mfuuid)
     target_compile_definitions(${research_target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
