@@ -1,5 +1,7 @@
 #include "MotionAnalyser.h"
 #include "SpectralNovelty.h"
+#include "BandActivity.h"
+#include "CausalToneBank.h"
 #include <fftw3.h>
 #include <algorithm>
 #include <cmath>
@@ -160,12 +162,16 @@ struct MotionAnalyser::Impl {
     double commonKick = 0, commonKickVelocity = 0;
     double commonSnap = 0, commonSnapVelocity = 0;
     SpectralNovelty<MotionBandCapacity> spectralNovelty;
+    BandActivity<MotionBandCapacity> bandActivity;
+    std::array<MotionBands, 2> localActivityShape{};
     double unifiedMotion = 0, unifiedVelocity = 0, lastUnified = -10;
     bool unifiedArmed = true;
     double continuousLevel = 0;
     MotionBands rawCommonShape{};
     MotionBands fastCommonShape{};
     std::unique_ptr<DetailSpectrum> detail;
+    std::unique_ptr<CausalToneBank<MotionBandCapacity>> tones;
+    std::array<MotionBands, 2> toneShape{};
     std::array<MotionBands, 4> detailStates{};
     std::array<MotionBands, MotionBandCapacity> narrowWeights{};
     std::array<double, MaxChannels> bassFilter{};
@@ -245,6 +251,12 @@ struct MotionAnalyser::Impl {
         result.logFrequency = logarithmic;
         if (value.rhythmStudy) detail = std::make_unique<DetailSpectrum>(rate, value);
         else detail.reset();
+        if (value.rhythmStudy) {
+            tones = std::make_unique<CausalToneBank<MotionBandCapacity>>(rate, size, MotionHop, count, lowFreq, highFreq, logarithmic);
+            result.longestToneWindowMs = tones->windowSamples(0, true) * 1000.0 / rate;
+            result.shortestToneWindowMs = tones->windowSamples(count - 1, true) * 1000.0 / rate;
+            result.shortestCoveredWindowMs = tones->coveredWindowSamples(count - 1) * 1000.0 / rate;
+        } else tones.reset();
         kernelWidth = -1;
     }
 
@@ -303,13 +315,14 @@ struct MotionAnalyser::Impl {
     void analyseRhythm(const MotionBands& bandPower, double gain, double gate, double dt, double time)
     {
         updateKernel();
-        MotionBands magnitude{}, compressed{}, shape{}, impulses{};
+        MotionBands magnitude{}, compressed{}, shape{}, impulses{}, physicalAmplitude{};
         std::array<double, MotionRegionCount> flux{}, energy{}, regionPeaks{};
         std::array<int, MotionRegionCount> bandCounts{};
         std::array<bool, MotionRegionCount> events{};
         for (int i = 0; i < count; ++i) {
             const int region = bandRegion[i];
             const double amplitude = std::sqrt(bandPower[i]);
+            physicalAmplitude[i] = amplitude;
             magnitude[i] = amplitude * gain / 0.16;
             compressed[i] = std::log1p(20 * amplitude / std::max(backgroundRms, 0.004));
             double previous = rhythmHistory[i];
@@ -321,6 +334,17 @@ struct MotionAnalyser::Impl {
             regionPeaks[region] = std::max(regionPeaks[region], magnitude[i]);
             ++bandCounts[region];
         }
+        const auto activity = bandActivity.process(physicalAmplitude, count, dt);
+        result.bandAmplitude = physicalAmplitude;
+        result.bandActivity = activity.residual;
+        result.localActivityRatio = activity.relativeEnergy;
+        const auto toneFrame = tones->analyse(channels);
+        result.toneFixedAmplitude = toneFrame.fixed;
+        result.toneVariableAmplitude = toneFrame.variable;
+        result.toneCoveredAmplitude = toneFrame.covered;
+        result.toneContinuousAmplitude = toneFrame.continuous;
+        MotionBands activityMagnitude{}, activityShape{};
+        for (int i = 0; i < count; ++i) activityMagnitude[i] = activity.residual[i] * gain / 0.16;
         double strongest = 0;
         const double totalAmplitude = std::sqrt(std::accumulate(bandPower.begin(), bandPower.begin() + count, 0.0));
         const double commonRelease = controls.releaseMs / 1000.0;
@@ -441,6 +465,7 @@ struct MotionAnalyser::Impl {
         for (int i = 0; i < count; ++i) {
             for (int j = 0; j < count; ++j) {
                 shape[i] = std::max(shape[i], spatialWeights[i][j] * magnitude[j]);
+                activityShape[i] = std::max(activityShape[i], spatialWeights[i][j] * activityMagnitude[j]);
                 impulses[i] = std::max(impulses[i], spatialWeights[i][j] * rhythmPulse[j]);
             }
             shapePeak = std::max(shapePeak, shape[i]);
@@ -504,6 +529,47 @@ struct MotionAnalyser::Impl {
             result.bars[13][i] = unit(noveltyAmplitude);
             if (noveltyShaped > 1) result.clipped[12] += 1.0 / count;
             if (noveltyAmplitude > 1) result.clipped[13] += 1.0 / count;
+            const double localTarget = std::pow(std::max(0.0, (activityShape[i] - controls.valleyFloor) /
+                (1 - controls.valleyFloor)), controls.contrast);
+            for (int candidate = 0; candidate < 2; ++candidate) {
+                auto& state = localActivityShape[candidate][i];
+                const double localRelease = candidate == 0 ? 0.16 : BandActivity<MotionBandCapacity>::sourceTimeConstant(0.15);
+                state = ema(state, localTarget, dt, localTarget > state ? 0.006 : localRelease);
+                const double value = coherentBed + controls.coupling * (0.15 * rawCommonShape[i] + 0.85 * state);
+                result.bars[14 + candidate][i] = unit(value);
+                if (value > 1) result.clipped[14 + candidate] += 1.0 / count;
+            }
+            const double continuousBody = coherentBed + controls.coupling * rawCommonShape[i];
+            result.bars[16][i] = unit(continuousBody);
+            if (continuousBody > 1) result.clipped[16] += 1.0 / count;
+            std::array<double, 4> toneEnvelope{};
+            for (int j = 0; j < count; ++j) {
+                toneEnvelope[0] = std::max(toneEnvelope[0], spatialWeights[i][j] * toneFrame.fixed[j] * gain / .16);
+                toneEnvelope[1] = std::max(toneEnvelope[1], spatialWeights[i][j] * toneFrame.variable[j] * gain / .16);
+                toneEnvelope[2] = std::max(toneEnvelope[2], spatialWeights[i][j] * toneFrame.covered[j] * gain / .16);
+                toneEnvelope[3] = std::max(toneEnvelope[3], spatialWeights[i][j] * toneFrame.continuous[j] * gain / .16);
+            }
+            for (int candidate = 0; candidate < 2; ++candidate) {
+                const double target = std::pow(std::max(0.0, (toneEnvelope[candidate] - controls.valleyFloor) /
+                    (1 - controls.valleyFloor)), controls.contrast);
+                auto& state = toneShape[candidate][i];
+                state = ema(state, target, dt, target > state ? .006 : .16);
+                const double value = coherentBed + controls.coupling * state;
+                result.bars[17 + candidate][i] = unit(value);
+                if (value > 1) result.clipped[17 + candidate] += 1.0 / count;
+                if (candidate == 1) {
+                    const double nativeValue = coherentBed + controls.coupling * target;
+                    result.bars[19][i] = unit(nativeValue);
+                    if (nativeValue > 1) result.clipped[19] += 1.0 / count;
+                }
+            }
+            for (int candidate = 2; candidate < 4; ++candidate) {
+                const double target = std::pow(std::max(0.0, (toneEnvelope[candidate] - controls.valleyFloor) /
+                    (1 - controls.valleyFloor)), controls.contrast);
+                const double value = coherentBed + controls.coupling * target;
+                result.bars[18 + candidate][i] = unit(value);
+                if (value > 1) result.clipped[18 + candidate] += 1.0 / count;
+            }
             std::array<double, 4> detailed{};
             for (int j = 0; j < count; ++j) {
                 detailed[0] = std::max(detailed[0], spatialWeights[i][j] * longMagnitude[j]);
@@ -678,6 +744,7 @@ void MotionAnalyser::push(const float* values, std::size_t frames, int channels)
     const double bassAlpha = 1 - std::exp(-2 * Pi * 180 / impl->rate);
     for (std::size_t i = 0; i < frames; ++i) {
         if (impl->detail) impl->detail->pushFrame(values + i * channels, impl->channels);
+        if (impl->tones) impl->tones->pushFrame(values + i * channels, impl->channels);
         double energy = 0, bassEnergy = 0;
         for (int ch = 0; ch < impl->channels; ++ch) {
             const float x = values[i * channels + ch];

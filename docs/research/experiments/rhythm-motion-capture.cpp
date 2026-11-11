@@ -78,7 +78,8 @@ int wmain(int argc, wchar_t** argv)
         std::ofstream csv(argv[2]); csv << std::setprecision(9) << "time,rms,accent";
         for (int i = 0; i < MotionRegionCount; ++i) csv << ",events" << i;
         for (int i = 0; i < MotionRegionCount; ++i) csv << ",release" << i;
-        csv << ",commonAccent,commonImpulse,commonFollow,commonKick,commonEvents,commonSnap,continuousLevel,detailRms,detailTrust,detailEnvelopeGain,spectralNovelty,spectralStrength,unifiedImpulse,unifiedMotion,unifiedEvents";
+        csv << ",commonAccent,commonImpulse,commonFollow,commonKick,commonEvents,commonSnap,continuousLevel,detailRms,detailTrust,detailEnvelopeGain,spectralNovelty,spectralStrength,unifiedImpulse,unifiedMotion,unifiedEvents,localActivityRatio,shortestToneWindowMs,longestToneWindowMs,shortestCoveredWindowMs";
+        for (int i = 0; i < c.bandCount; ++i) csv << ",input" << i << ",activity" << i << ",toneFixed" << i << ",toneVariable" << i << ",toneCovered" << i << ",toneContinuous" << i;
         for (int row = 0; row < MotionRhythmVariantCount; ++row) {
             csv << ",mean" << row << ",max" << row << ",clip" << row;
             for (int i = 0; i < c.bandCount; ++i) csv << ",r" << row << "b" << i;
@@ -94,7 +95,10 @@ int wmain(int argc, wchar_t** argv)
             csv << ',' << f.commonAccent << ',' << f.commonImpulse << ',' << f.commonFollow
                 << ',' << f.commonKick << ',' << f.commonEvents << ',' << f.commonSnap << ',' << f.continuousLevel
                 << ',' << f.detailRms << ',' << f.detailTrust << ',' << f.detailEnvelopeGain
-                << ',' << f.spectralNovelty << ',' << f.spectralStrength << ',' << f.unifiedImpulse << ',' << f.unifiedMotion << ',' << f.unifiedEvents;
+                << ',' << f.spectralNovelty << ',' << f.spectralStrength << ',' << f.unifiedImpulse << ',' << f.unifiedMotion << ',' << f.unifiedEvents
+                << ',' << f.localActivityRatio << ',' << f.shortestToneWindowMs << ',' << f.longestToneWindowMs << ',' << f.shortestCoveredWindowMs;
+            for (int i = 0; i < f.bandCount; ++i) csv << ',' << f.bandAmplitude[i] << ',' << f.bandActivity[i]
+                << ',' << f.toneFixedAmplitude[i] << ',' << f.toneVariableAmplitude[i] << ',' << f.toneCoveredAmplitude[i] << ',' << f.toneContinuousAmplitude[i];
             for (int row = 0; row < MotionRhythmVariantCount; ++row) {
                 csv << ',' << f.means[row] << ',' << f.maxima[row] << ',' << f.clipped[row];
                 for (int i = 0; i < f.bandCount; ++i) csv << ',' << f.bars[row][i];

@@ -1,5 +1,7 @@
 # 第六轮：通用 novelty 驱动与频谱分辨率消融
 
+历史记录。当前原型见[第七轮](spectrum-rhythm-iteration7.md)：逐频带活动、变窗原生响应与连续滤波器已接入，用户已认可变窗原生响应作为后续基线。
+
 日期：2026-11-11。基线为 `2d80060`。唯一试听素材仍是用户指定的 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)。本轮不根据该曲的频点、BPM、画面时间或柱高调参，全部候选保持 40–12000 Hz、64 个 log bands。
 
 ## 通用依据与本项目假设

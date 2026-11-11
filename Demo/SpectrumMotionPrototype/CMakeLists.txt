@@ -5,6 +5,7 @@ find_package(Qt6 COMPONENTS Widgets REQUIRED)
 add_executable(SpectrumMotionPrototype WIN32
     main.cpp
     MotionAnalyser.h MotionAnalyser.cpp
+    SpectralNovelty.h BandActivity.h CausalToneBank.h
     AudioSession.h AudioSession.cpp
     reference.qrc
 )

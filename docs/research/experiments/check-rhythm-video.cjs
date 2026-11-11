@@ -3,6 +3,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
   const port = process.argv[2] || '9321';
+  const runLabel = process.argv[3] || 'iteration6';
   let pages;
   for (let attempt = 0; attempt < 40; ++attempt) {
     try { pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); break; }
@@ -28,7 +29,7 @@ async function main() {
     return value.result.result.value;
   };
   await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1700, deviceScaleFactor: 1, mobile: false });
   for (let i = 0; i < 40; ++i) { if (await evaluate('video.readyState>=2')) break; await delay(100); }
   const initial = await evaluate(`({videos:document.querySelectorAll('video').length,audios:document.querySelectorAll('audio').length,selectors:document.querySelectorAll('select').length,canvases:canvases.length,groups:recording.studies.length,duration:video.duration,error:video.error?.message||null,source:video.currentSrc})`);
   if (initial.videos !== 1 || initial.audios !== 0 || initial.selectors !== 0 || initial.canvases !== 3 || initial.duration < 28 || initial.duration > 31 || initial.error) throw new Error(JSON.stringify(initial));
@@ -50,7 +51,7 @@ async function main() {
     const state = await verify();
     if (state.time !== before.time || state.paused !== before.paused) throw new Error('Group switch changed playback');
     const screenshot = await send('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync(`build/prototype-checks/iteration6-group${group}.png`, Buffer.from(screenshot.result.data, 'base64'));
+    fs.writeFileSync(`build/prototype-checks/${runLabel}-group${group}.png`, Buffer.from(screenshot.result.data, 'base64'));
     groups.push(state);
   }
   await evaluate('video.muted=true;video.play()');
@@ -71,7 +72,7 @@ async function main() {
   if (loop.time > 1.5 || loop.frame > 60) throw new Error(JSON.stringify(loop));
   if (errors.length) throw new Error(JSON.stringify(errors));
   const result = { initial, positions, groups, playing, runningSwitch, frozen, loop, errors: errors.length };
-  fs.writeFileSync('build/research/rhythm-motion/iteration6-browser-results.json', JSON.stringify(result, null, 2));
+  fs.writeFileSync(`build/research/rhythm-motion/${runLabel}-browser-results.json`, JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
   await send('Browser.close'); socket.close();
 }

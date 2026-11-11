@@ -22,11 +22,16 @@ const std::array<QString, MotionVariantCount> ShapeNotes{
 };
 const std::array<QString, MotionVariantCount> RhythmNames{
     "频谱跟随", "局部重音 · 短促冲击", "上一版 · 局部弹性", "共同重音 · 弹性跟随", "共同重音 · 冲击弹性", "快起跳 · 慢谱形对照", "连续重音 · 保留幅度", "快起跳 · 快谱形",
-    "长窗 · 功率谱形", "双时标 · 瞬态接管", "双时标 · 窄空间核", "双时标 · 带内峰值", "谱变化 · 同一谱形", "谱变化 · 保留幅度"
+    "长窗 · 功率谱形", "双时标 · 瞬态接管", "双时标 · 窄空间核", "双时标 · 带内峰值", "谱变化 · 同一谱形", "共同动作 · 原幅度",
+    "局部活动 · 原回落", "局部活动 · 短回落", "局部谱体 · 连续对照",
+    "音调谱 · 固定窗", "音调谱 · 频带变窗", "变窗 · 原生响应", "变窗 · 重叠覆盖", "连续滤波器 · 原生响应"
 };
 const std::array<QString, MotionVariantCount> RhythmNotes{
     "持续能量直接驱动 · 共同谱形基线", "独立频段触发 · 密集事件更快收落", "局部谱幅构造目标 · 保留作对照", "相对谱形 × 共同动作尺度", "同一共同事件 · 直接激励速度", "同一谱形 · 起跳与回落分开", "取消逐帧归一化 · 连续响度调制", "谱形 attack 从 35 ms 改为 6 ms",
-    "8192 Hann · 同一频带功率积分", "长窗细节 · 短窗接管上升", "只缩小空间传播核宽", "同一窄核 · 带内峰值聚合", "补充等响度换音的谱变化驱动", "同一新驱动 · 原幅度与持续音底层"
+    "8192 Hann · 同一频带功率积分", "长窗细节 · 短窗接管上升", "只缩小空间传播核宽", "同一窄核 · 带内峰值聚合", "补充等响度换音的谱变化驱动", "第六轮全局 novelty · 弹性动作",
+    "逐频带背景差 · 保留 160 ms 回落", "相同局部活动 · 回落改为 103 ms", "同一原幅度谱形 · 不乘共同动作",
+    "Goertzel · 统一观察窗 · 原平滑", "同一音调谱 · 按带宽选择窗长", "保留已认可的原生变窗版本",
+    "同一变窗 · 最短观察窗为两个 hop", "两级复数谐振器 · 对齐覆盖窗中心时标"
 };
 const auto& rowNames(const MotionFrame& f) { return f.rhythmStudy ? RhythmNames : f.shapeStudy ? ShapeNames : Names; }
 const auto& rowNotes(const MotionFrame& f) { return f.rhythmStudy ? RhythmNotes : f.shapeStudy ? ShapeNotes : Notes; }
@@ -38,6 +43,7 @@ struct Trace {
     double commonAccent;
     double continuousLevel;
     double unifiedMotion;
+    double localActivityRatio;
 };
 
 class SpectrumView : public QWidget {
@@ -55,7 +61,7 @@ public:
     {
         if (value.audioTime < frame.audioTime) history.clear();
         if (value.samples != frame.samples || history.empty()) {
-            history.push_back({value.audioTime, value.means, value.accent, value.commonAccent, value.continuousLevel, value.unifiedMotion});
+            history.push_back({value.audioTime, value.means, value.accent, value.commonAccent, value.continuousLevel, value.unifiedMotion, value.localActivityRatio});
             while (history.size() > 1 && value.audioTime - history.front().time > 6) history.pop_front();
         }
         frame = value;
@@ -64,13 +70,16 @@ public:
 
     void setGroup(int group, bool shape, bool rhythm)
     {
-        if (rhythm) rows = group == 1 ? std::vector<int>{6, 8, 9} : group == 2 ? std::vector<int>{9, 10, 11} :
-            group == 3 ? std::vector<int>{4, 7, 6} : group == 4 ? std::vector<int>{4, 5, 7} : std::vector<int>{7, 12, 13};
+        if (rhythm) rows = group == 1 ? std::vector<int>{13, 15, 19} : group == 2 ? std::vector<int>{13, 14, 15} :
+            group == 3 ? std::vector<int>{17, 18, 19} : group == 4 ? std::vector<int>{16, 17, 18} :
+            group == 5 ? std::vector<int>{16, 14, 15} : group == 6 ? std::vector<int>{7, 12, 13} :
+            group == 7 ? std::vector<int>{6, 8, 9} : group == 8 ? std::vector<int>{9, 10, 11} :
+            group == 9 ? std::vector<int>{4, 7, 6} : group == 10 ? std::vector<int>{4, 5, 7} : std::vector<int>{19, 20, 21};
         else if (shape) rows = group == 1 ? std::vector<int>{0, 1, 2} : group == 2 ? std::vector<int>{1, 3, 4} :
             group == 3 ? std::vector<int>{4, 5} : group == 4 ? std::vector<int>{5, 6} : std::vector<int>{0, 1, 2, 3, 4, 5, 6};
         else rows = group == 1 ? std::vector<int>{0, 1, 2, 3} : group == 2 ? std::vector<int>{1, 4, 5} :
             group == 3 ? std::vector<int>{5, 6} : std::vector<int>{0, 1, 2, 3, 4, 5, 6};
-        if (std::find(rows.begin(), rows.end(), focus) == rows.end()) focus = rows.back();
+        if (std::find(rows.begin(), rows.end(), focus) == rows.end()) focus = rhythm && group == 0 ? rows.front() : rows.back();
         update();
     }
 
@@ -153,7 +162,7 @@ protected:
         p.drawText(QRectF(16, trace.top() + 24, label - 24, 20), Qt::AlignVCenter, "平均柱高");
         p.setPen(Warm);
         p.drawText(QRectF(16, trace.top() + 45, label - 24, 20), Qt::AlignVCenter,
-            frame.rhythmStudy ? focus >= 12 ? "谱变化动作 · 最近 6 秒" : (focus == 6 || (focus >= 8 && focus <= 11)) ? "连续响度包络 · 最近 6 秒" : focus >= 3 ? "共同重音包络 · 最近 6 秒" : "最强局部重音 · 最近 6 秒" : frame.shapeStudy ? "重音包络 · 仅第 7 行驱动" : "共同重音包络 · 最近 6 秒");
+            frame.rhythmStudy ? focus >= 14 ? focus >= 16 ? "局部活动比 · 仅参考" : "局部活动比 · 最近 6 秒" : focus >= 12 ? "谱变化动作 · 最近 6 秒" : (focus == 6 || (focus >= 8 && focus <= 11)) ? "连续响度包络 · 最近 6 秒" : focus >= 3 ? "共同重音包络 · 最近 6 秒" : "最强局部重音 · 最近 6 秒" : frame.shapeStudy ? "重音包络 · 仅第 7 行驱动" : "共同重音包络 · 最近 6 秒");
         if (history.size() > 1) {
             const double now = history.back().time;
             for (int kind = 0; kind < 2; ++kind) {
@@ -161,7 +170,7 @@ protected:
                 bool first = true;
                 for (const auto& point : history) {
                     const double x = trace.right() - (now - point.time) / 6 * trace.width();
-                    const double value = kind == 0 ? point.means[focus] : frame.rhythmStudy && focus >= 12 ? std::max(0.0, point.unifiedMotion) : frame.rhythmStudy && (focus == 6 || (focus >= 8 && focus <= 11)) ? point.continuousLevel : frame.rhythmStudy && focus >= 3 ? point.commonAccent : point.accent;
+                    const double value = kind == 0 ? point.means[focus] : frame.rhythmStudy && focus >= 14 ? point.localActivityRatio : frame.rhythmStudy && focus >= 12 ? std::max(0.0, point.unifiedMotion) : frame.rhythmStudy && (focus == 6 || (focus >= 8 && focus <= 11)) ? point.continuousLevel : frame.rhythmStudy && focus >= 3 ? point.commonAccent : point.accent;
                     const QPointF position(x, trace.bottom() - value * (trace.height() - 5));
                     if (first) path.moveTo(position); else path.lineTo(position);
                     first = false;
@@ -412,7 +421,7 @@ public:
         const bool shape = study->currentIndex() != 2;
         updating = true;
         group->clear();
-        group->addItems(rhythm ? QStringList{"谱变化与通用驱动", "窗口与双时标", "空间核与聚合", "动作与力度", "起跳与谱形消融"} : shape ?
+        group->addItems(rhythm ? QStringList{"原生响应迭代", "上一轮路线", "共同与局部活动", "频带观察时标", "分析器对照", "连续谱体与局部活动", "谱变化与通用驱动", "窗口与双时标", "空间核与聚合", "动作与力度", "起跳与谱形消融"} : shape ?
             QStringList{"全部 7 组参数", "幅度标度", "频率峰形", "峰谷对比", "整体力度"} :
             QStringList{"全部 7 组参数", "时间响应", "柱间联动", "顺滑 / 反弹"});
         fft->setCurrentIndex(rhythm ? 1 : shape ? 2 : 1);
@@ -427,7 +436,7 @@ public:
         coupling.title->setText(rhythm ? "重音力度" : shape ? "第7行力度" : "联动");
         sensitivity.title->setText(shape && !rhythm ? "第7行灵敏度" : "灵敏度");
         accentLabel->setText(rhythm ? "共同重音控制" : shape ? "第7行重音控制" : "重音控制");
-        footer->setText(rhythm ? "默认只补充谱变化驱动，再对照原幅度；各行保持相同频率布局，没有针对曲目的频点或拍点。" : shape ?
+        footer->setText(rhythm ? "保留已认可的原生变窗，独立比较重叠覆盖与连续滤波器；全部保留原频率位置和显示标度。" : shape ?
             "第 1/2/3 行只改变幅度标度；第 2/4/5 行比较空间核；第 5/6 行比较峰谷对比。前 6 行共用起落响应，第 7 行才增加共同重音。" :
             "首轮机制：第 2/5 行比较邻柱联动；第 6/7 行比较同一目标的顺滑与反弹。");
         updating = false;
@@ -523,6 +532,9 @@ public:
         root["spectralNovelty"] = f.spectralNovelty; root["spectralStrength"] = f.spectralStrength;
         root["unifiedImpulse"] = f.unifiedImpulse; root["unifiedMotion"] = f.unifiedMotion;
         root["unifiedEvents"] = double(f.unifiedEvents);
+        root["localActivityRatio"] = f.localActivityRatio;
+        root["shortestToneWindowMs"] = f.shortestToneWindowMs; root["longestToneWindowMs"] = f.longestToneWindowMs;
+        root["shortestCoveredWindowMs"] = f.shortestCoveredWindowMs;
         root["commonEvents"] = double(f.commonEvents);
         QJsonArray strengths, events, releases;
         for (int i = 0; i < MotionRegionCount; ++i) {
@@ -549,7 +561,7 @@ public:
         root["rows"] = rows;
         QJsonArray traces;
         for (const auto& point : view->history) {
-            QJsonObject item; item["time"] = point.time; item["accent"] = point.accent; item["commonAccent"] = point.commonAccent; item["continuousLevel"] = point.continuousLevel; item["unifiedMotion"] = point.unifiedMotion;
+            QJsonObject item; item["time"] = point.time; item["accent"] = point.accent; item["commonAccent"] = point.commonAccent; item["continuousLevel"] = point.continuousLevel; item["unifiedMotion"] = point.unifiedMotion; item["localActivityRatio"] = point.localActivityRatio;
             QJsonArray means; for (double x : point.means) means.append(x); item["means"] = means; traces.append(item);
         }
         root["history"] = traces;

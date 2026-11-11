@@ -9,8 +9,8 @@ constexpr int MotionLegacyBandCount = 48;
 constexpr int MotionShapeBandCount = 116;
 constexpr int MotionBandCapacity = 160;
 constexpr int MotionLegacyVariantCount = 7;
-constexpr int MotionVariantCount = 14;
-constexpr int MotionRhythmVariantCount = 14;
+constexpr int MotionVariantCount = 22;
+constexpr int MotionRhythmVariantCount = 22;
 constexpr int MotionRegionCount = 12;
 constexpr int MotionHop = 256;
 
@@ -62,6 +62,11 @@ struct MotionFrame {
     double spectralStrength = 0;
     double unifiedImpulse = 0;
     double unifiedMotion = 0;
+    double localActivityRatio = 0;
+    MotionBands bandAmplitude{}, bandActivity{};
+    MotionBands toneFixedAmplitude{}, toneVariableAmplitude{}, toneCoveredAmplitude{}, toneContinuousAmplitude{};
+    double shortestToneWindowMs = 0, longestToneWindowMs = 0;
+    double shortestCoveredWindowMs = 0;
     std::uint64_t unifiedEvents = 0;
     std::uint64_t commonEvents = 0;
     std::array<double, MotionRegionCount> regionStrength{};

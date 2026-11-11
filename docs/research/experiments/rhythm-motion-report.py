@@ -19,13 +19,27 @@ VARIANTS = [
     {"key": "velocity", "row": 4, "name": "上一版 · 速度冲击", "note": "保留第四轮的弹簧与慢谱形"},
     {"key": "snap", "row": 7, "name": "快起跳 · 快谱形", "note": "位置起跳与快速谱形，保留弹性回落"},
     {"key": "novelty", "row": 12, "name": "谱变化 · 同一谱形", "note": "能量上升 + spectral novelty · 保留原弹性动作"},
-    {"key": "novelty-amplitude", "row": 13, "name": "谱变化 · 保留幅度", "note": "同一新驱动 · 保留局部强弱与持续音底层"},
+    {"key": "novelty-amplitude", "row": 13, "name": "共同动作 · 原幅度", "note": "第六轮全局 novelty · 原弹性动作"},
+    {"key": "band-activity", "row": 14, "name": "局部活动 · 原回落", "note": "逐频带背景差 · 保留原 160 ms 回落"},
+    {"key": "band-activity-fast", "row": 15, "name": "局部活动 · 短回落", "note": "相同局部活动 · 仅改回落至 103 ms"},
+    {"key": "local-body", "row": 16, "name": "局部谱体 · 连续对照", "note": "同一原幅度谱形 · 不乘共同动作"},
+    {"key": "tone-fixed", "row": 17, "name": "音调谱 · 固定窗", "note": "Goertzel · 统一 2048 观察窗 · 原平滑"},
+    {"key": "tone-variable", "row": 18, "name": "音调谱 · 频带变窗", "note": "同一音调谱 · 按频带带宽选择观察长度"},
+    {"key": "tone-native", "row": 19, "name": "变窗 · 原生响应", "note": "已认可基线 · 主分支不追加时间平滑"},
+    {"key": "tone-covered", "row": 20, "name": "变窗 · 重叠覆盖", "note": "同一变窗 · 最短观察窗为两个 hop"},
+    {"key": "tone-continuous", "row": 21, "name": "连续滤波器 · 原生响应", "note": "逐样本两级谐振器 · 对齐覆盖窗中心时标"},
 ]
 for variant in VARIANTS:
     variant.setdefault("low", 40)
     variant.setdefault("high", 12000)
     variant.setdefault("log", True)
 STUDIES = [
+    {"name": "原生响应迭代", "keys": ["tone-native", "tone-covered", "tone-continuous"], "note": "保留你认可的原生变窗；单独比较重叠覆盖，再比较相同中心时标下的连续滤波器。无共同节拍门控、额外长回落或横向搬运。"},
+    {"name": "当前方案", "keys": ["novelty-amplitude", "band-activity-fast", "tone-native"], "note": "三条完整路线：共同弹性动作、逐频带活动、频带变窗原生响应。使用同一素材、频率位置和固定显示参考；各项差异可在后续分组单独核对。"},
+    {"name": "共同与局部活动", "keys": ["novelty-amplitude", "band-activity", "band-activity-fast"], "note": "先将共同动作换成逐频带活动，再只缩短活动回落。相同短窗、频率布局、空间核、底层比例与显示参考。"},
+    {"name": "频带观察时标", "keys": ["tone-fixed", "tone-variable", "tone-native"], "note": "在同一 Goertzel 音调谱内比较固定窗与频带变窗，再关闭主分支额外平滑。全部只读过去样本。"},
+    {"name": "分析器对照", "keys": ["local-body", "tone-fixed", "tone-variable"], "note": "功率积分与音调峰是不同描述；此组是完整分析器对照，不能视作只改变窗长。"},
+    {"name": "连续谱体对照", "keys": ["local-body", "band-activity", "band-activity-fast"], "note": "检查逐频带背景差的作用：持续成分保留底层，新活动独立出现；不添加横向搬运。"},
     {"name": "谱变化与通用驱动", "keys": ["snap", "novelty", "novelty-amplitude"], "note": "先补充等响度换音的谱变化驱动，再保留原幅度。相同频率布局、谱形时间响应和弹性参数。"},
     {"name": "窗口与双时标", "keys": ["short", "long", "hybrid"], "note": "只换谱形窗口，再加入瞬态接管；控制包络保持相同。"},
     {"name": "空间核与聚合", "keys": ["hybrid", "narrow", "peak"], "note": "先缩小空间核，再换长窗带内峰值；音频和控制包络保持相同。"},
@@ -53,6 +67,7 @@ result = {
     "fps": FPS,
     "plotHeightScale": 3,
     "displayedVariants": STUDIES[0]["keys"],
+    "acceptedBaseline": {"key": "tone-native", "nativeRow": 19, "minimumObservationSamples": 4, "extraMainBranchSmoothing": False},
     "recordedVariants": VARIANTS,
     "studies": STUDIES,
     "commonEventCount": int(values["commonEvents"][-1]),
@@ -61,7 +76,9 @@ result = {
         str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in [ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.cpp",
                      ROOT / "Demo/SpectrumMotionPrototype/MotionAnalyser.h",
-                     ROOT / "Demo/SpectrumMotionPrototype/SpectralNovelty.h"]
+                     ROOT / "Demo/SpectrumMotionPrototype/SpectralNovelty.h",
+                     ROOT / "Demo/SpectrumMotionPrototype/BandActivity.h",
+                     ROOT / "Demo/SpectrumMotionPrototype/CausalToneBank.h"]
     },
     "meanClippedFraction": {v["key"]: float(values[f"clip{v['row']}"].mean()) for v in VARIANTS},
     "allValuesFinite": True,
@@ -99,9 +116,9 @@ details{color:#8b9caf;font-size:12px;margin-top:12px}details p{margin-top:8px;ma
 <div class="schemes">
 <section class="scheme"><div><h2>上一版 · 速度冲击</h2><p>保留第四轮的弹簧与慢谱形</p><output></output></div><canvas aria-label="上一版速度冲击"></canvas></section>
 <section class="scheme"><div><h2>快起跳 · 快谱形</h2><p>上升单独加快，保留弹性回落</p><output></output></div><canvas aria-label="快起跳与快谱形"></canvas></section>
-<section class="scheme preferred"><div><h2>连续重音 · 保留幅度<span class="badge">实验</span></h2><p>恢复强弱变化，持续与渐强也响应</p><output></output></div><canvas aria-label="连续重音与原幅度"></canvas></section>
+<section class="scheme"><div><h2>连续重音 · 保留幅度</h2><p>恢复强弱变化，持续与渐强也响应</p><output></output></div><canvas aria-label="连续重音与原幅度"></canvas></section>
 </div>
-<details><summary>关于本次对比</summary><p>只使用当前指定的 cT2nu16IB3g 视频。切换分组保持视频位置和播放状态。全部保持 40–12000 Hz、64 个 log 频带，没有按本曲频点、BPM 或时间点设置参数。新分支在驱动侧检测能量归一化后的谱形正向变化，显示侧独立比较相对谱形与原幅度；前两行保留相同相对谱形，第三行改变幅度表示并增加持续音底层。窗口组继续检查长窗迟滞、短窗接管，峰形组比较空间核与聚合。事件候选保留峰值谱形归一化，幅度候选共用固定满高参考，均未按整曲最大值另行缩放。分析按音频块顺序计算，页面根据视频当前时间回放对应柱高。素材只用于本地试听对比，原作品权利归原作者。</p></details>
+<details><summary>关于本次对比</summary><p>只使用当前指定的 cT2nu16IB3g 视频。切换分组保持视频位置和播放状态。全部保持 40–12000 Hz、64 个 log 频带，没有按本曲频点、BPM 或时间点设置参数。默认保留已认可的原生变窗快照，再独立比较最短两 hop 的覆盖窗与逐样本连续谐振器。谐振器在中心频率处对齐覆盖窗的群延迟，不宣称频宽与所有瞬态响应也相同。三个主分支均无额外长回落；相同的 15% 旧底层仍有记忆。其他分组保留局部活动、固定与变窗、积分谱与音调谱的完整对照。全部使用固定显示参考，没有横向搬运或逐行拉满。频谱区域高度保持三倍。分析按音频块顺序计算，页面根据视频当前时间回放对应柱高。素材只用于本地试听对比，原作品权利归原作者。</p></details>
 </main>
 <script>
 const recording=__RECORDING__;
@@ -109,12 +126,13 @@ const video=document.querySelector('#video'),status=document.querySelector('#sta
 const canvases=[...document.querySelectorAll('canvas')],outputs=[...document.querySelectorAll('output')];
 const contexts=canvases.map(canvas=>canvas.getContext('2d'));
 const titles=[...document.querySelectorAll('.scheme h2')],notes=[...document.querySelectorAll('.scheme p')];
+const schemePanels=[...document.querySelectorAll('.scheme')];
 let visibleRows=[];
 let lastFrame=-1;
 function chooseStudy(index){
  const study=recording.studies[index];
  visibleRows=study.keys.map(key=>recording.variants.findIndex(variant=>variant.key===key));
- visibleRows.forEach((row,i)=>{titles[i].textContent=recording.variants[row].name;notes[i].textContent=recording.variants[row].note;canvases[i].setAttribute('aria-label',recording.variants[row].name);});
+ visibleRows.forEach((row,i)=>{titles[i].textContent=recording.variants[row].name;notes[i].textContent=recording.variants[row].note;canvases[i].setAttribute('aria-label',recording.variants[row].name);schemePanels[i].classList.toggle('preferred',recording.variants[row].key==='tone-native');});
  document.querySelector('#study-note').textContent=study.note;
  document.querySelectorAll('.studies button').forEach((button,i)=>button.classList.toggle('selected',i===index));
  lastFrame=-1;paint(true);
