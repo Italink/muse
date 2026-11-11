@@ -8,6 +8,8 @@ Qt 默认只显示并选中第 20 行，网页默认以第 20 行为首并标记
 
 主要参考是 [foo_vis_spectrum_analyzer 的 CQTAnalyzer.cpp](https://github.com/stuerp/foo_vis_spectrum_analyzer/blob/69d221d32772a5d07270230e9163c623fc5f930e/Analyzers/CQTAnalyzer.cpp)：按各 band 的带宽选择 Goertzel 观察长度。因果末端取窗、各声道分别分析后平均功率、RMS 音调标定、最短两 hop 的 Hann 重叠覆盖，以及移除主分支统一长回落，是本项目的适配与组合。它不是该组件的完整原样移植，详细边界见下文。
 
+作者链可继续追到 TF3RDL 的 Web FFT/CQT 分析器；Constant-Q 的理论依据及本项目适配边界见[策略来源核查](../research/foo-strategy-provenance.md)。
+
 所有候选继续使用 40–12000 Hz、64 个 log bands、256-sample hop、相同空间核和固定显示参考。没有针对该曲的频点、BPM、画面时间或柱高选参，没有改视频音画偏移，也没有添加网站音乐 case。频谱 UI 高度继续为三倍，显示增益保持原值。
 
 ## 探索中的原生参考：第 19 行
