@@ -1,8 +1,8 @@
 # 音乐频谱运动原型
 
-本原型用同一实时音频比较频率方向峰形、幅度标度与柱体运动，帮助选择视觉方案。当前默认进入第二轮“宽峰谱形”，参照用户指定的 [BV1nuUnBmEXx 前 6 秒左上效果](https://www.bilibili.com/video/BV1nuUnBmEXx/)。首轮“时间与联动”仍可切换。
+本原型用同一实时音频比较柱体的节奏动作。当前默认进入第三轮“节奏动作”，以持续音与重音的力度差别、局部共同起跳、密集节奏里的间隙为迭代目标。之前两轮的七行参数实验保留在下拉框中。
 
-范围依据[设计访谈](../../docs/design/spectrum-motion-interview.md)，机制与证据边界见 [AE 专题](../../docs/research/ae-spectrum-motion.md)。当前是可调参的实验程序，尚未完成真实音乐的主观验收，也未复现或确认 AE 的内部算法。
+范围依据[设计访谈](../../docs/design/spectrum-motion-interview.md)，本轮算法、实际音乐检查和限制见[第三轮记录](../../docs/design/spectrum-rhythm-iteration3.md)。原型已在鼓与贝斯、Jazz、民谣人声上运行；最终动感仍需听着音乐评价。视频作为风格参考，不以逐帧匹配作为优化目标。
 
 ## 启动
 
@@ -18,16 +18,26 @@
 
 ## 观察方式
 
-1. 默认运行无声的“多峰同击”诊断音：250/590/850/1320/1680 Hz 五个分量共用一次冲击包络，便于单独观察空间整形。勾选“播放声音”可听；这些实际生成的 PCM 信号不代表真实音乐验收。
+1. 默认采集系统声音，播放音乐后即可观察。没有声音时显示等待提示。“多峰同击”等合成源仅作诊断，不用来选择最终音乐效果。
 2. 点击“打开音乐”加载真实曲目，或选择“系统声音”采集默认 multimedia 输出设备。文件由 Windows Media Foundation 解码，格式支持取决于系统 codec；原型限制文件时长为 10 分钟。
 3. 输入片段起止秒数后离开输入框，即从该片段重播；结束为“末尾”表示文件末尾。片段需长于分析窗。暂停会暂停播放及文件分析；“冻结画面”只冻结显示，音频继续。修改分析参数会恢复显示并清空旧参数曲线。
-4. 默认用“幅度标度”“频率峰形”“峰谷对比”“整体力度”分组放大观察。点击一行可查看其平均柱高与重音包络曲线；前六行不使用该重音包络。
-5. 调节频率范围、柱数、坐标、峰宽、对比幂和谷底阈值，观察峰顶、肩部与谷底。切到“时间与联动 · 首轮”可继续比较回落与反弹。
-6. 顶部参照是原片 3 秒处的静态帧，非同曲、同步音画 A/B；可以收起。截图同时保存包含参数、柱高、曲线和截顶比例的 JSON。
+4. 主视图有三行：频谱跟随、局部重音的短促冲击、同一局部事件的弹性回落。先听重音是否起得干脆、间隙是否收得下来，再比较反弹是否有益。
+5. “重音力度”调节持续谱形与短促动作的比例；“回落基准”是局部动作的衰减时间上限，密集事件会缩短它；“反弹”只影响第三行。点击某行查看平均柱高与最强局部事件的曲线。
+6. 切到“参数实验”仍可逐项检查幅度标度、峰形和旧时间机制。静态视频参照只保留在峰形实验中。截图同时保存参数、柱高、曲线、12 区域的响应次数和回落时间。
 
 显示增益只作用于显示标度，不改变播放音量和重音检测。电平适应是有限增益的慢速参考跟随，并有输入噪声门；它仍需在真实音乐的弱段和长静音中评价。
 
-## 第二轮：宽峰谱形（默认）
+## 第三轮：节奏动作（默认）
+
+默认使用 40–12000 Hz、64 个 log 频带、2048 点 Hann 窗、256 samples hop；上限受 Nyquist 约束。48 kHz 下窗跨度约 42.7 ms，22.05 kHz 下约 92.9 ms，不将窗跨度当作端到端延迟。
+
+频谱之外增加 12 个频率区域的正向变化检测。每区使用自己的历史均值、偏差、触发滞回和最短间隔。检测不依赖显示增益。局部事件立即启动动作，并在随后 32 ms 内用已收到的音频补足冲击力度；没有等待未来音频后回填时间戳。触发的频段带动邻柱，持续谱形作为较低的背景活动保留。
+
+第二、三行共用事件和动作目标，分别用快速起跳及带速度的弹性响应。局部回落时间取近期事件间隔的 38%，限制在 55 ms 与用户设置的上限之间。它不估计 BPM，也不生成没有音频依据的预测拍点。
+
+本机已有带三段原音乐的[动态对比回放](../../build/research/rhythm-motion/rhythm-comparison.html)，双击 HTML 后点击播放；这是逐块分析输出的录制，可与 Qt 实时运行互相检查。音频只缓存于 ignored 的 `build/research/rhythm-music/`，来源与许可见第三轮记录。
+
+## 第二轮：宽峰谱形参数实验
 
 默认 20–1900 Hz、116 柱、线性频率坐标、4096 点 Hann 窗，在 48 kHz 下覆盖约 85.3 ms。线性坐标与空间核是本轮可切换的实验设置，不能从视频中的参数面板推定它们就是 AE 的内部实现。
 
@@ -77,24 +87,24 @@ power:     P*g*g/(r*r)
 
 ## 实时性与边界
 
-- 默认使用上述第二轮布局，首轮保留 48 个 log 频带。分析 hop 为 256 samples，FFT 可选 1024/2048/4096/8192；第二轮柱数可选 48/64/116/160，频率上限受 Nyquist 约束。
+- 默认使用上述第三轮布局，首轮保留 48 个 log 频带。分析 hop 为 256 samples，FFT 可选 1024/2048/4096/8192；峰形和节奏实验的柱数可选 48/64/116/160，频率上限受 Nyquist 约束。
 - 各声道分别计算功率后平均，避免左右反相在分析前抵消。最多分析 8 声道；多声道文件的试听只播放前两个声道。
 - 文件可完整解码到内存，以便反复播放。特征及运动状态只在播放位置到达时逐块推进，没有对后续音频预分析。开启声音时跟随 `waveOut` 报告的播放位置；无声预览使用单调时钟。
 - 系统声音使用原始 WASAPI mix format，区分 PCM、IEEE float 与 extensible subtype，静音包按零处理；设备切换后可点击“重播 / 重连”。
 - 窗跨度与 hop 显示的是分析条件，不能当作端到端延迟。播放位置精度、采集缓冲、绘制间隔与声卡实际呈现都会影响音画对齐。
-- 当前没有 BPM/拍网格预测；重音控制是带阈值滞回和最小间隔的实验启发式。峰值帽、镜头和粒子未参与两轮比较。
+- 当前没有 BPM/拍网格预测；重音控制是带阈值滞回和最小间隔的实验启发式。峰值帽、镜头和粒子未参与比较。
 
 ## 可重复预览
 
 离屏预览需要将 Qt 安装中的 `plugins/platforms/qoffscreen.dll` 放入可执行文件旁的 `platforms/`；本机已部署。
 
 ```powershell
-& .\build\windows-msvc-release\Demo\SpectrumMotionPrototype\SpectrumMotionPrototype.exe -platform offscreen --source clusters --at 2.9 --offline-export E:\Github\SpectrumEngine\build\prototype-checks\peaks.png
+& .\build\windows-msvc-release\Demo\SpectrumMotionPrototype\SpectrumMotionPrototype.exe -platform offscreen --source demo --at 3.05 --offline-export E:\Github\SpectrumEngine\build\prototype-checks\rhythm.png
 ```
 
 `--source` 可取 `clusters`、`demo`、`rock`、`sparse`、`hit`、`tone`、`silence`。导出 PNG 和同名 `.png.json`，用于检查确定性输入与运动曲线。
 
-可用 `--study motion` 返回首轮；用 `--range 20:1900 --spacing linear --bands 116 --fft 4096` 记录分析布局，用 `--width 3.2 --contrast 1.3 --floor 0.02` 记录空间参数。`--group scales/shape/contrast/accent` 选择第二轮分组，`--drawing line` 改为谱线。`--no-adapt --gain -6` 可检查固定输入的显示标度。
+可用 `--study peaks` 进入第二轮、`--study motion` 返回首轮。用 `--range 20:1900 --spacing linear --bands 116 --fft 4096` 记录分析布局，用 `--width 3.2 --contrast 1.3 --floor 0.02` 记录空间参数。`--group scales/shape/contrast/accent` 选择第二轮分组，`--drawing line` 改为谱线。`--no-adapt --gain -6` 可检查固定输入的显示标度。
 
 实时运行也支持 `--snapshot <PNG>` 在三秒后保存状态，以及 `--quit-after <毫秒>` 自动退出。
 

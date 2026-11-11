@@ -9,6 +9,7 @@ constexpr int MotionLegacyBandCount = 48;
 constexpr int MotionShapeBandCount = 116;
 constexpr int MotionBandCapacity = 160;
 constexpr int MotionVariantCount = 7;
+constexpr int MotionRegionCount = 12;
 constexpr int MotionHop = 256;
 
 using MotionBands = std::array<double, MotionBandCapacity>;
@@ -24,6 +25,7 @@ struct MotionControls {
     int accentMode = 2;
     int fftSize = 4096;
     bool shapeStudy = true;
+    bool rhythmStudy = false;
     int bandCount = MotionShapeBandCount;
     double lowFrequency = 20;
     double highFrequency = 1900;
@@ -45,11 +47,15 @@ struct MotionFrame {
     double flux = 0;
     double relativeEnergy = 0;
     double transient = 0;
+    std::array<double, MotionRegionCount> regionStrength{};
+    std::array<double, MotionRegionCount> regionReleaseMs{};
+    std::array<std::uint64_t, MotionRegionCount> regionEvents{};
     std::uint64_t accents = 0;
     std::uint64_t samples = 0;
     int sampleRate = 48000;
     int fftSize = 4096;
     bool shapeStudy = true;
+    bool rhythmStudy = false;
     int bandCount = MotionShapeBandCount;
     double lowFrequency = 20;
     double highFrequency = 1900;

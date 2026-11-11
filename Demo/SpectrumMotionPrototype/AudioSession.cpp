@@ -304,7 +304,7 @@ void AudioSession::setPlayback(const MotionPlayback& value)
 void AudioSession::setControls(const MotionControls& value)
 {
     std::lock_guard<std::mutex> guard(mutex);
-    const bool rebuild = controls.fftSize != value.fftSize || controls.shapeStudy != value.shapeStudy ||
+    const bool rebuild = controls.fftSize != value.fftSize || controls.shapeStudy != value.shapeStudy || controls.rhythmStudy != value.rhythmStudy ||
         controls.bandCount != value.bandCount || controls.lowFrequency != value.lowFrequency ||
         controls.highFrequency != value.highFrequency || controls.logFrequency != value.logFrequency;
     controls = value;

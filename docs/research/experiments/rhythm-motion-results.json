@@ -1,0 +1,252 @@
+{
+  "date": "2026-11-11",
+  "diagnostics": {
+    "silence": {
+      "merged_event_times_60ms": [],
+      "steady_events_1_2_to_5_0": 0,
+      "steady_mean_height": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "maximum_after_6_5s": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "all_values_finite": true
+    },
+    "sustain": {
+      "merged_event_times_60ms": [
+        0.608,
+        5.504
+      ],
+      "steady_events_1_2_to_5_0": 0,
+      "steady_mean_height": [
+        0.03183861770017794,
+        0.004776218818967971,
+        0.004776301588523132
+      ],
+      "maximum_after_6_5s": [
+        0.00211661419,
+        0.00181235621,
+        0.0021071057
+      ],
+      "all_values_finite": true
+    },
+    "vibrato": {
+      "merged_event_times_60ms": [
+        0.608,
+        5.50933333
+      ],
+      "steady_events_1_2_to_5_0": 0,
+      "steady_mean_height": [
+        0.033672089670640566,
+        0.005051238734128114,
+        0.005051321333096085
+      ],
+      "maximum_after_6_5s": [
+        0.0022535999,
+        0.00198275378,
+        0.00229645134
+      ],
+      "all_values_finite": true
+    },
+    "alternate": {
+      "merged_event_times_60ms": [
+        0.805333333,
+        1.60533333,
+        2.40533333,
+        3.20533333,
+        4.00533333,
+        4.80533333
+      ],
+      "steady_events_1_2_to_5_0": 5,
+      "steady_mean_height": [
+        0.027348916270747328,
+        0.03674939941966014,
+        0.03582904565572597
+      ],
+      "maximum_after_6_5s": [
+        0.000116034291,
+        3.90106116e-05,
+        4.32046691e-05
+      ],
+      "all_values_finite": true,
+      "opposite_frequency_half_peak_ratio": [
+        0.0,
+        0.00738316634,
+        0.00748782379,
+        0.00751279694,
+        0.00743794002,
+        0.0072413969
+      ]
+    },
+    "alternate-quiet": {
+      "merged_event_times_60ms": [
+        0.810666667,
+        1.61066667,
+        2.41066667,
+        3.21066667,
+        4.01066667,
+        4.81066667
+      ],
+      "steady_events_1_2_to_5_0": 5,
+      "steady_mean_height": [
+        0.002688848443964413,
+        0.011689448991620995,
+        0.011115236821533809
+      ],
+      "maximum_after_6_5s": [
+        2.18589338e-05,
+        1.78358567e-05,
+        2.06615614e-05
+      ],
+      "all_values_finite": true
+    },
+    "dense": {
+      "merged_event_times_60ms": [
+        0.805333333,
+        1.30666667,
+        1.808,
+        2.304,
+        2.64,
+        2.97066667,
+        3.30666667,
+        3.55733333,
+        3.808,
+        4.05866667,
+        4.304,
+        4.47466667,
+        4.64,
+        4.81066667,
+        4.976,
+        5.09866667,
+        5.22666667,
+        5.34933333,
+        5.47733333
+      ],
+      "steady_events_1_2_to_5_0": 14,
+      "steady_mean_height": [
+        0.05859501355195729,
+        0.0998238583153025,
+        0.09772365337081851
+      ],
+      "maximum_after_6_5s": [
+        0.00223567395,
+        0.00033536675,
+        0.000335367527
+      ],
+      "all_values_finite": true,
+      "output_peak_times": [
+        0.848,
+        1.34933333,
+        1.856,
+        2.35733333,
+        2.66666667,
+        3.01866667,
+        3.33333333,
+        3.584,
+        3.83466667,
+        4.08533333,
+        4.34133333,
+        4.512,
+        4.67733333,
+        4.84266667,
+        5.008,
+        5.136,
+        5.25866667,
+        5.38666667,
+        5.504
+      ],
+      "minimum_release_ms": 55.0
+    }
+  },
+  "music": {
+    "admiralbob77_-_Choice_-_Drum-bass": {
+      "label": "Admiral Bob · Choice（鼓与贝斯）",
+      "metrics": [
+        {
+          "mean_height": 0.03675765757262836,
+          "p10_over_p90": 0.11355336374771448,
+          "normalized_rise_speed_p95_per_second": 17.605755239148763,
+          "mean_clipped_fraction": 0.0
+        },
+        {
+          "mean_height": 0.059931668177365525,
+          "p10_over_p90": 0.07081867064690116,
+          "normalized_rise_speed_p95_per_second": 43.166930054151166,
+          "mean_clipped_fraction": 0.0006401303538175046
+        },
+        {
+          "mean_height": 0.05783124573234108,
+          "p10_over_p90": 0.07413479118342212,
+          "normalized_rise_speed_p95_per_second": 28.05745104926649,
+          "mean_clipped_fraction": 0.00026187150837988826
+        }
+      ],
+      "recorded_seconds": 25.0195011,
+      "merged_event_count_60ms": 104
+    },
+    "Kevin_MacLeod_-_Vibe_Ace": {
+      "label": "Kevin MacLeod · Vibe Ace（Jazz）",
+      "metrics": [
+        {
+          "mean_height": 0.04596816275402201,
+          "p10_over_p90": 0.28687150787625815,
+          "normalized_rise_speed_p95_per_second": 12.885182259819368,
+          "mean_clipped_fraction": 3.639363354037267e-05
+        },
+        {
+          "mean_height": 0.06538463843320294,
+          "p10_over_p90": 0.1483198698388001,
+          "normalized_rise_speed_p95_per_second": 34.02747910594805,
+          "mean_clipped_fraction": 0.000649019798136646
+        },
+        {
+          "mean_height": 0.06341211946061125,
+          "p10_over_p90": 0.15737521877912378,
+          "normalized_rise_speed_p95_per_second": 21.491757130009262,
+          "mean_clipped_fraction": 0.00024262422360248447
+        }
+      ],
+      "recorded_seconds": 29.9885714,
+      "merged_event_count_60ms": 131
+    },
+    "Karissa_Hobbs_-_Lets_Go_Fishin": {
+      "label": "Karissa Hobbs · Let's Go Fishin'（民谣人声）",
+      "metrics": [
+        {
+          "mean_height": 0.052187822252995106,
+          "p10_over_p90": 0.3801477681866929,
+          "normalized_rise_speed_p95_per_second": 16.393585260055886,
+          "mean_clipped_fraction": 0.0003578707298136646
+        },
+        {
+          "mean_height": 0.08840132520110024,
+          "p10_over_p90": 0.19182987059910286,
+          "normalized_rise_speed_p95_per_second": 41.27363793591588,
+          "mean_clipped_fraction": 0.0005034452639751553
+        },
+        {
+          "mean_height": 0.08571855904828851,
+          "p10_over_p90": 0.2039462378146676,
+          "normalized_rise_speed_p95_per_second": 21.139711551166705,
+          "mean_clipped_fraction": 0.0002001649844720497
+        }
+      ],
+      "recorded_seconds": 29.9885714,
+      "merged_event_count_60ms": 162
+    }
+  },
+  "source_sha256": {
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.cpp": "cad84637821b2861851fdc17aebd4f452d95189698abff23c02c7eb5dd31ffbf",
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.h": "adc0f38e214d37f4723ea1e84c690c7d14f464c438c374c26bc9fa496e5bf60a"
+  },
+  "limits": [
+    "归一化速度与峰谷比例只衡量动作差别，不是主观节奏感评分或音乐 onset 准确率。",
+    "持续音硬切断会产生宽带瞬态，本版仍会触发局部响应；平稳与 vibrato 阶段未重复触发。",
+    "合成加速鼓击验证事件间隙；真实音乐没有人工标注的重音真值。",
+    "音频可以提前解码；特征与运动均由当前和过去的 hop 推进，没有读取未来特征。"
+  ]
+}

@@ -1,0 +1,400 @@
+{
+  "date": "2026-11-11",
+  "source_code_sha256": {
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.cpp": "eae0cd83ac6235b22dd4a40287b4e017c851f9da617fa7237bdc5d34868e666d",
+    "Demo\\SpectrumMotionPrototype\\MotionAnalyser.h": "facdb0077d7a24c1ff9093ce8424128f60a05e4be4343d255ce7425ba0bb2ab2",
+    "Demo\\SpectrumMotionPrototype\\AudioSession.cpp": "980a446fc643155a8cd8c9ab5bba0d880893247300ea1086725eb75e3d4b734d"
+  },
+  "published_mp4_sha256": "4fedf87dc5392302fa44789ac41085e78816aae2fa30093ca3862ab262312c14",
+  "controls": {
+    "fft": 4096,
+    "sample_rate": 48000,
+    "bands": 116,
+    "low_hz": 20,
+    "high_hz": 1900,
+    "spacing": "linear",
+    "peak_width": 3.2,
+    "contrast": 1.3,
+    "floor": 0.02,
+    "attack_ms": 6,
+    "release_ms": 110,
+    "adapt": true,
+    "gain_db": 0
+  },
+  "clusters": {
+    "captured_frames": 370,
+    "last_time": 5.98933333333,
+    "time_step": 0.016000000000000014,
+    "pairs": {
+      "rows_1_2": {
+        "mean_absolute_height_difference": 0.09510631120845332,
+        "median_spatial_cosine": 0.9706853794341891,
+        "mean_height_time_correlation": 0.9672875833491237
+      },
+      "rows_2_4": {
+        "mean_absolute_height_difference": 0.011494594002224315,
+        "median_spatial_cosine": 0.7101302275690338,
+        "mean_height_time_correlation": 0.9995841994573306
+      },
+      "rows_2_5": {
+        "mean_absolute_height_difference": 0.02609905733643125,
+        "median_spatial_cosine": 0.7203420069303264,
+        "mean_height_time_correlation": 0.9826626106126237
+      },
+      "rows_5_6": {
+        "mean_absolute_height_difference": 0.020642848347121635,
+        "median_spatial_cosine": 0.9834462988742485,
+        "mean_height_time_correlation": 0.9921989394729049
+      },
+      "rows_6_7": {
+        "mean_absolute_height_difference": 0.0022605411430086284,
+        "median_spatial_cosine": 0.9999741288665459,
+        "mean_height_time_correlation": 0.9808056442960462
+      }
+    },
+    "mean_target_clipped_fraction_per_row": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "row6_fixed_frequency_peak_time_correlation": [
+      [
+        0.9999999999999999,
+        0.9999915150182933,
+        0.9998358377573011,
+        0.9998252163599134,
+        0.9997960527157119
+      ],
+      [
+        0.9999915150182933,
+        1.0,
+        0.9998903398936897,
+        0.9998525787599141,
+        0.999849746278685
+      ],
+      [
+        0.9998358377573011,
+        0.9998903398936897,
+        1.0,
+        0.9999535285974804,
+        0.9999915113214641
+      ],
+      [
+        0.9998252163599133,
+        0.9998525787599141,
+        0.9999535285974804,
+        0.9999999999999998,
+        0.999974273581318
+      ],
+      [
+        0.9997960527157119,
+        0.9998497462786848,
+        0.9999915113214641,
+        0.999974273581318,
+        1.0
+      ]
+    ]
+  },
+  "published_mix": {
+    "captured_frames": 370,
+    "last_time": 5.98933333333,
+    "time_step": 0.016000000000000014,
+    "pairs": {
+      "rows_1_2": {
+        "mean_absolute_height_difference": 0.30845479642253437,
+        "median_spatial_cosine": 0.7935408219524507,
+        "mean_height_time_correlation": 0.8881223534160022
+      },
+      "rows_2_4": {
+        "mean_absolute_height_difference": 0.02429645028902938,
+        "median_spatial_cosine": 0.8303996941777193,
+        "mean_height_time_correlation": 0.9885181644876814
+      },
+      "rows_2_5": {
+        "mean_absolute_height_difference": 0.04288956474474822,
+        "median_spatial_cosine": 0.8680077303750515,
+        "mean_height_time_correlation": 0.9739743122378605
+      },
+      "rows_5_6": {
+        "mean_absolute_height_difference": 0.03805515406497378,
+        "median_spatial_cosine": 0.9794595649979239,
+        "mean_height_time_correlation": 0.991544501122103
+      },
+      "rows_6_7": {
+        "mean_absolute_height_difference": 0.011309347326760952,
+        "median_spatial_cosine": 0.9998187825393818,
+        "mean_height_time_correlation": 0.9946396272141367
+      }
+    },
+    "mean_target_clipped_fraction_per_row": [
+      0.00034948741845256757,
+      0.00034948741845256757,
+      0.00034948741845256757,
+      0.0,
+      0.0008853681267474055,
+      0.0008853681267474055,
+      0.0005358807082945135
+    ],
+    "row6_fixed_frequency_peak_time_correlation": [
+      [
+        1.0,
+        0.8203538180991473,
+        0.8673088621988229,
+        0.7726676792596644,
+        0.8407894080909669
+      ],
+      [
+        0.8203538180991473,
+        1.0,
+        0.8241220744369445,
+        0.8155156509914949,
+        0.9906649547539373
+      ],
+      [
+        0.8673088621988227,
+        0.8241220744369445,
+        1.0,
+        0.7921515579267788,
+        0.8808464215609999
+      ],
+      [
+        0.7726676792596644,
+        0.8155156509914948,
+        0.7921515579267788,
+        1.0,
+        0.8445797120980476
+      ],
+      [
+        0.8407894080909669,
+        0.9906649547539373,
+        0.8808464215609998,
+        0.8445797120980476,
+        1.0
+      ]
+    ]
+  },
+  "image_measurement": {
+    "windows_x": [
+      [
+        135,
+        190
+      ],
+      [
+        240,
+        290
+      ]
+    ],
+    "window_y": [
+      80,
+      222
+    ],
+    "baseline_y": 224,
+    "threshold": {
+      "max_rgb_gt": 170,
+      "rgb_range_gt": 20
+    },
+    "frames": [
+      {
+        "time": 0.25,
+        "peak_height_pixels": [
+          3,
+          4
+        ]
+      },
+      {
+        "time": 0.5,
+        "peak_height_pixels": [
+          5,
+          0
+        ]
+      },
+      {
+        "time": 0.75,
+        "peak_height_pixels": [
+          7,
+          3
+        ]
+      },
+      {
+        "time": 1.0,
+        "peak_height_pixels": [
+          5,
+          6
+        ]
+      },
+      {
+        "time": 1.25,
+        "peak_height_pixels": [
+          111,
+          144
+        ]
+      },
+      {
+        "time": 1.5,
+        "peak_height_pixels": [
+          98,
+          138
+        ]
+      },
+      {
+        "time": 1.75,
+        "peak_height_pixels": [
+          71,
+          92
+        ]
+      },
+      {
+        "time": 2.0,
+        "peak_height_pixels": [
+          57,
+          80
+        ]
+      },
+      {
+        "time": 2.25,
+        "peak_height_pixels": [
+          52,
+          81
+        ]
+      },
+      {
+        "time": 2.5,
+        "peak_height_pixels": [
+          51,
+          36
+        ]
+      },
+      {
+        "time": 2.75,
+        "peak_height_pixels": [
+          44,
+          43
+        ]
+      },
+      {
+        "time": 3.0,
+        "peak_height_pixels": [
+          36,
+          48
+        ]
+      },
+      {
+        "time": 3.25,
+        "peak_height_pixels": [
+          28,
+          19
+        ]
+      },
+      {
+        "time": 3.5,
+        "peak_height_pixels": [
+          61,
+          101
+        ]
+      },
+      {
+        "time": 3.75,
+        "peak_height_pixels": [
+          51,
+          67
+        ]
+      },
+      {
+        "time": 4.0,
+        "peak_height_pixels": [
+          51,
+          70
+        ]
+      },
+      {
+        "time": 4.25,
+        "peak_height_pixels": [
+          44,
+          58
+        ]
+      },
+      {
+        "time": 4.5,
+        "peak_height_pixels": [
+          42,
+          32
+        ]
+      },
+      {
+        "time": 4.75,
+        "peak_height_pixels": [
+          42,
+          18
+        ]
+      },
+      {
+        "time": 5.0,
+        "peak_height_pixels": [
+          33,
+          19
+        ]
+      },
+      {
+        "time": 5.25,
+        "peak_height_pixels": [
+          22,
+          30
+        ]
+      },
+      {
+        "time": 5.5,
+        "peak_height_pixels": [
+          21,
+          30
+        ]
+      },
+      {
+        "time": 5.75,
+        "peak_height_pixels": [
+          0,
+          115
+        ]
+      }
+    ],
+    "threshold_sensitivity": {
+      "1500": {
+        "140": [
+          98,
+          139
+        ],
+        "170": [
+          98,
+          138
+        ],
+        "200": [
+          98,
+          137
+        ]
+      },
+      "4500": {
+        "140": [
+          43,
+          32
+        ],
+        "170": [
+          42,
+          32
+        ],
+        "200": [
+          41,
+          32
+        ]
+      }
+    }
+  },
+  "limits": [
+    "图片高度是发光及压缩后像素近似值，不是原始频带幅度；测量不能恢复 AE 算法。",
+    "公开视频音轨包含讲解混音，不保证等于左上效果制作时使用的纯音乐。",
+    "0.25 秒抽帧不能测量 attack/release 或证明反弹。",
+    "输出相关性用于解释雷同，不能当作与目标的观感验收。"
+  ]
+}

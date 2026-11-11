@@ -35,6 +35,20 @@ struct MotionAnalyser::Impl {
     std::array<MotionBands, MotionBandCapacity> spatialWeights{};
     int count = MotionShapeBandCount;
     double kernelWidth = -1;
+    struct Region {
+        double fluxMean = 0;
+        double fluxDeviation = 0;
+        double energy = 0;
+        double lastEvent = -10;
+        double interval = 0.4;
+        double strength = 0;
+        double hitStrength = 0;
+        bool armed = true;
+    };
+    std::array<Region, MotionRegionCount> regions{};
+    std::array<int, MotionBandCapacity> bandRegion{};
+    MotionBands rhythmHistory{}, rhythmPulse{}, rhythmFollow{}, rhythmSpring{}, rhythmVelocity{};
+    MotionBands rhythmBaseline{};
     MotionControls controls;
     MotionFrame result;
     MotionBands ar{}, gravity{}, peaks{}, ages{}, previousFall{}, memory{}, previousLog{};
@@ -91,12 +105,15 @@ struct MotionAnalyser::Impl {
                 return logarithmic ? lowFreq * std::pow(highFreq / lowFreq, x) : lowFreq + (highFreq - lowFreq) * x;
             };
             const double low = edge(band), high = edge(band + 1);
+            const double position = std::log(std::sqrt(low * high) / lowFreq) / std::log(highFreq / lowFreq);
+            bandRegion[band] = std::clamp(int(position * MotionRegionCount), 0, MotionRegionCount - 1);
             for (int bin = 1; bin <= size / 2; ++bin) {
                 const double overlap = std::min(high, (bin + 0.5) * width) - std::max(low, (bin - 0.5) * width);
                 if (overlap > 0) weights[band].emplace_back(bin, overlap / width);
             }
         }
         result.shapeStudy = value.shapeStudy;
+        result.rhythmStudy = value.rhythmStudy;
         result.bandCount = count;
         result.lowFrequency = lowFreq;
         result.highFrequency = highFreq;
@@ -152,6 +169,110 @@ struct MotionAnalyser::Impl {
                 result.bars[row][i] = unit(shapeStates[row][i]);
             }
         }
+    }
+
+    void analyseRhythm(const MotionBands& bandPower, double gain, double gate, double dt, double time)
+    {
+        updateKernel();
+        MotionBands magnitude{}, compressed{}, shape{}, impulses{};
+        std::array<double, MotionRegionCount> flux{}, energy{}, regionPeaks{};
+        std::array<int, MotionRegionCount> bandCounts{};
+        std::array<bool, MotionRegionCount> events{};
+        for (int i = 0; i < count; ++i) {
+            const int region = bandRegion[i];
+            const double amplitude = std::sqrt(bandPower[i]);
+            magnitude[i] = amplitude * gain / 0.16;
+            compressed[i] = std::log1p(20 * amplitude / std::max(backgroundRms, 0.004));
+            double previous = rhythmHistory[i];
+            for (int j = std::max(0, i - 1); j <= std::min(count - 1, i + 1); ++j)
+                previous = std::max(previous, rhythmHistory[j]);
+            const double rise = std::max(0.0, compressed[i] - previous);
+            flux[region] += rise * rise;
+            energy[region] += bandPower[i];
+            regionPeaks[region] = std::max(regionPeaks[region], magnitude[i]);
+            ++bandCounts[region];
+        }
+        double strongest = 0;
+        const double totalAmplitude = std::sqrt(std::accumulate(bandPower.begin(), bandPower.begin() + count, 0.0));
+        for (int region = 0; region < MotionRegionCount; ++region) {
+            auto& state = regions[region];
+            const double novelty = std::sqrt(flux[region] / std::max(1, bandCounts[region]));
+            const double threshold = state.fluxMean + 1.5 * state.fluxDeviation + 0.012;
+            const double change = unit((novelty - threshold) / (threshold + 0.035) * controls.sensitivity);
+            const double amplitude = std::sqrt(energy[region]);
+            const double prominence = unit(amplitude / std::max(0.002, state.energy * 1.4));
+            const double strength = change * prominence * gate;
+            if (strength < 0.10) state.armed = true;
+            const double refractory = std::clamp(state.interval * 0.22, 0.045, 0.10);
+            events[region] = initialized && state.armed && strength > 0.24 &&
+                amplitude > std::max(0.0004, totalAmplitude * 0.06) && time - state.lastEvent > refractory;
+            state.strength *= std::exp(-dt / 0.09);
+            if (events[region]) {
+                const double interval = time - state.lastEvent;
+                if (interval > 0.08 && interval < 1.2)
+                    state.interval = std::min(interval, state.interval * 0.65 + interval * 0.35);
+                state.lastEvent = time;
+                state.armed = false;
+                state.strength = strength;
+                state.hitStrength = strength;
+                ++result.regionEvents[region];
+            }
+            const double limited = std::min(novelty, threshold * 3 + 0.03);
+            state.fluxDeviation = ema(state.fluxDeviation, std::abs(limited - state.fluxMean), dt, 0.55);
+            state.fluxMean = ema(state.fluxMean, limited, dt, 0.55);
+            state.energy = ema(state.energy, amplitude, dt, 0.35);
+            result.regionStrength[region] = state.strength;
+            result.regionReleaseMs[region] = std::clamp(state.interval * 0.38, 0.055,
+                std::max(0.055, controls.releaseMs / 1000.0)) * 1000;
+            strongest = std::max(strongest, state.strength);
+        }
+        for (int i = 0; i < count; ++i) {
+            const int region = bandRegion[i];
+            const double release = std::clamp(regions[region].interval * 0.38, 0.055,
+                std::max(0.055, controls.releaseMs / 1000.0));
+            rhythmPulse[i] *= std::exp(-dt / release);
+            if (time - regions[region].lastEvent < 0.032) {
+                const double profile = std::pow(magnitude[i] / std::max(regionPeaks[region], 0.08), 0.75);
+                const double impact = unit(regionPeaks[region] * 2.2) * (0.4 + 0.6 * regions[region].hitStrength);
+                rhythmPulse[i] = std::max(rhythmPulse[i], unit(profile * impact));
+            }
+        }
+        for (int i = 0; i < count; ++i) {
+            for (int j = 0; j < count; ++j) {
+                shape[i] = std::max(shape[i], spatialWeights[i][j] * magnitude[j]);
+                impulses[i] = std::max(impulses[i], spatialWeights[i][j] * rhythmPulse[j]);
+            }
+            const double base = std::pow(std::max(0.0, (shape[i] - controls.valleyFloor) /
+                (1 - controls.valleyFloor)), controls.contrast) * gate;
+            rhythmBaseline[i] = follow(rhythmBaseline[i], unit(base), dt, controls);
+            rhythmFollow[i] = ema(rhythmFollow[i], impulses[i], dt,
+                impulses[i] > rhythmFollow[i] ? controls.attackMs / 1000.0 : 0.012);
+
+            const double release = std::clamp(regions[bandRegion[i]].interval * 0.38, 0.055,
+                std::max(0.055, controls.releaseMs / 1000.0));
+            const double omega = 2 * Pi / std::max(0.12, release * 1.8);
+            const double zeta = std::clamp(1 - controls.rebound * 3.8, 0.32, 0.9999);
+            const double omegaD = omega * std::sqrt(1 - zeta * zeta);
+            const double a = rhythmSpring[i] - impulses[i];
+            const double b = (rhythmVelocity[i] + zeta * omega * a) / omegaD;
+            const double decay = std::exp(-zeta * omega * dt);
+            const double co = std::cos(omegaD * dt), si = std::sin(omegaD * dt);
+            rhythmSpring[i] = impulses[i] + decay * (a * co + b * si);
+            rhythmVelocity[i] = decay * (-zeta * omega * (a * co + b * si) + omegaD * (-a * si + b * co));
+            result.bars[0][i] = unit(rhythmBaseline[i]);
+            if (base > 1) result.clipped[0] += 1.0 / count;
+            const double bed = (1 - controls.coupling) * rhythmBaseline[i];
+            const double punch = controls.coupling * 1.4;
+            const double direct = bed + punch * rhythmFollow[i];
+            const double elastic = bed + punch * std::max(0.0, rhythmSpring[i]);
+            result.bars[1][i] = unit(direct);
+            result.bars[2][i] = unit(elastic);
+            if (direct > 1) result.clipped[1] += 1.0 / count;
+            if (elastic > 1) result.clipped[2] += 1.0 / count;
+            rhythmHistory[i] = ema(rhythmHistory[i], compressed[i], dt, 0.016);
+        }
+        result.accent = strongest;
+        result.accents = std::accumulate(result.regionEvents.begin(), result.regionEvents.end(), std::uint64_t(0));
     }
 
     ~Impl()
@@ -217,7 +338,10 @@ struct MotionAnalyser::Impl {
         const double release = controls.releaseMs / 1000.0;
         const double alpha = std::exp(-dt / std::max(0.012, release * 0.32));
         const double maxLevel = std::max(0.1, *std::max_element(levels.begin(), levels.end()));
-        if (controls.shapeStudy) {
+        if (controls.rhythmStudy) {
+            result.clipped.fill(0);
+            analyseRhythm(bandPower, gain, gate, dt, time);
+        } else if (controls.shapeStudy) {
             analyseShapes(bandPower, gain, gate, dt);
         } else {
         for (int i = 0; i < count; ++i) {
@@ -276,7 +400,7 @@ struct MotionAnalyser::Impl {
         result.samples = samples;
         result.rmsDb = rmsDb;
         result.autoGainDb = 20 * std::log10(adaptation);
-        result.accent = accentEnvelope;
+        if (!controls.rhythmStudy) result.accent = accentEnvelope;
         result.flux = fluxStrength;
         result.relativeEnergy = relative;
         result.transient = event ? strength : 0;
@@ -288,7 +412,7 @@ MotionAnalyser::~MotionAnalyser() = default;
 void MotionAnalyser::setControls(const MotionControls& value)
 {
     const auto& old = impl->controls;
-    if (old.shapeStudy != value.shapeStudy || old.bandCount != value.bandCount ||
+    if (old.shapeStudy != value.shapeStudy || old.rhythmStudy != value.rhythmStudy || old.bandCount != value.bandCount ||
         old.lowFrequency != value.lowFrequency || old.highFrequency != value.highFrequency || old.logFrequency != value.logFrequency)
         impl->configure(value);
     impl->controls = value;
