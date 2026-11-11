@@ -1,6 +1,6 @@
 # 频谱跃动原型：设计访谈
 
-日期：2026-11-11。状态：用户以“开始原型”确认范围；首轮可运行原型已建立，等待视觉试用。机制依据见[研究报告](../research/realtime-audio-visualization.md)，领域术语见 [CONTEXT.md](../../CONTEXT.md)。
+日期：2026-11-11。状态：第三轮已获得试听反馈，用户认可弹性回落方向，作为后续迭代主候选。具体反馈与比较基点见[第三轮记录](spectrum-rhythm-iteration3.md)。机制依据见[研究报告](../research/realtime-audio-visualization.md)，领域术语见 [CONTEXT.md](../../CONTEXT.md)。
 
 ## 已确认的边界
 
@@ -72,7 +72,7 @@
 
 代码与使用方法见 [SpectrumMotionPrototype](../../Demo/SpectrumMotionPrototype/README.md)，位于 `prototype/spectrum-motion` 分支。首轮包含七条纵向候选及音源、片段、参数和运动曲线控制；具体实现偏离参考项目的部分已在原型文档中注明。
 
-当前仅完成可运行性、合成诊断信号和音频链路检查；真实多风格音乐的主观验收尚未完成，没有选定优胜组合。
+首轮只完成了可运行性、合成诊断信号和音频链路检查。第三轮增加真实音乐的动态对比后，用户反馈“弹性回落感觉可以哦”，据此选为后续主候选；具体参数仍通过试听迭代。
 
 ## 具体 AE 参照补充
 
