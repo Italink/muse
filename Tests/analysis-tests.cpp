@@ -35,9 +35,15 @@ int main()
             const auto actual = analyser.snapshot(); const auto expected = reference.frame();
             if (!expected.samples) continue;
             require(actual.samples == expected.samples, "Sample clock changed");
+            require(actual.audioTime == expected.audioTime, "Audio time changed");
+            require(std::abs(actual.rmsDb - expected.rmsDb) <= 1e-12, "Input level changed");
+            require(std::abs(actual.autoGainDb - expected.autoGainDb) <= 1e-12, "Input level adaptation changed");
             require(actual.heights.size() == 64, "Band count changed");
-            for (int i = 0; i < 64; ++i)
+            for (int i = 0; i < 64; ++i) {
+                require(std::isfinite(actual.heights[i]) && actual.heights[i] >= 0 && actual.heights[i] <= 1,
+                    "Spectrum height is not finite and bounded");
                 difference = std::max(difference, std::abs(actual.heights[i] - expected.bars[20][i]));
+            }
         }
         require(difference <= 1e-12, "Confirmed spectrum output changed");
         std::cout << "Confirmed spectrum maximum difference: " << difference << '\n';
