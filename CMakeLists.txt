@@ -90,8 +90,8 @@ write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfi
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/SpectrumEngine)
 install(FILES README.md docs/design/production-engine.md docs/design/production-engine-validation.md docs/design/engine-performance.md docs/design/rhythm-frame.md docs/design/rhythm-lock-fix.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/SpectrumEngine)
-install(FILES docs/design/realtime-core.md docs/design/realtime-core-performance.json
-    docs/design/realtime-session.md docs/design/realtime-session-performance.json
+install(FILES docs/design/realtime-core.md docs/design/realtime-core-performance.json docs/design/realtime-core-review.md
+    docs/design/realtime-session.md docs/design/realtime-session-performance.json docs/design/realtime-session-review.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/SpectrumEngine)
 install(FILES Tests/sdk-consumer/CMakeLists.txt Tests/sdk-consumer/main.cpp DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/SpectrumEngine/examples/sdk-consumer)
 install(FILES 3rdparty/fftw3/COPYING DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/SpectrumEngine RENAME FFTW-COPYING)

@@ -99,6 +99,8 @@ MSVC 中文输出下，CMake 对 `/showIncludes` 的自动前缀检测可能转�
 - 独立安装 consumer 验证 PCM、Ogg、新旧 analyzer 和 session 接口；只链接导出 target，自动继承 C++17 与依赖。
 - 真实 WASAPI 验证默认和指定 endpoint，48 kHz stereo，仓库 fixture 经输出设备捕获的 RMS 为 -25.94 dBFS；捕获中成功应用版本 1、96 柱，并验证切流后配置保留和时钟推进。没有修改默认设备。
 - Qt 截图核对 1200×1040 界面、360 px 谱区、96 柱与已应用状态；截图及原始日志位于 ignored `build/workflow/realtime/`，不包含用户音乐。
+- 部署 ZIP 解压后核对 manifest 中全部文件的 SHA256；在 PATH 仅保留包内 bin 和 Windows 系统目录时，Qt 插件加载、Ogg 分析和截图通过。包内示例直接通过包内 SDK 的 `find_package` 构建运行，不依赖开发树。
+- [双轴审查](realtime-session-review.md)：Standards 0 项；Spec 发现 1 项恢复播放标记的瞬态不一致，已用首次 feed 前更新状态修复。快速 reader 连续观察 16 次暂停/恢复，修前失败、修后通过，独立复核无未解决确认缺陷。
 
 本轮同机复测 30 秒 48 kHz stereo，默认频谱最大差为 0：
 
