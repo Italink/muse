@@ -1,6 +1,6 @@
 # RhythmFrame：流式节奏数据
 
-日期：2026-11-12；任务：[GitHub #6](https://github.com/Italink/SpectrumEngine/issues/6)。基于正式引擎 `829bf9b`，公共 SDK 版本更新为 0.3.0。
+日期：2026-11-12；任务：[GitHub #6](https://github.com/Italink/SpectrumEngine/issues/6)。基于正式引擎 `829bf9b`，初次接入版本为 0.3.0，当前 SDK 为 0.3.1。[锁定修复](rhythm-lock-fix.md)记录真实音乐反馈后的回归与算法调整。
 
 ## 目标与验收
 
@@ -46,7 +46,7 @@ const auto sessionRhythm = state.rhythm;
 | lastOnsetTime / lastAccentTime | 最近事件的窗中心近似时间；没有事件时为 `-1` |
 | tempoBpm | 40–240 BPM 范围内的周期估计；证据不足、尚未锁定或失效时为 `0` |
 | beatPhase | 已锁定节拍在当前 audioTime 的相位，`0` 为拍点；未锁定时为 `0`，需同时检查 tempoBpm |
-| confidence | 周期相关性、相位集中度及历史支持形成的启发式值，`[0,1]`，不是概率 |
+| confidence | 周期相关性、折叠相位的局部峰支持及历史形成的启发式值，`[0,1]`，不是概率 |
 | beatCount / lastBeatTime | 已到达的预测拍点累计数与最后时间；不将未来拍点提前计数，没有拍点时为 `-1` |
 
 计数支持低频轮询，调用者可以比较前后计数差。快照只保留最后一次事件的时间，不是完整事件队列；大块 PCM 中若有多个事件，其全部时间戳不能从最后快照恢复。时间都相对于当前音频流；文件的曲目位置仍使用 `SessionSnapshot.position`。
@@ -58,8 +58,8 @@ const auto sessionRhythm = state.rhythm;
 1. 对各声道分别计算已有的 2048 点 Hann FFT，再平均单边功率，避免反相抵消。节奏读取显示 gate、gain、adapt 和谱形处理前的数据。
 2. 固定 32 个 log 频率区域覆盖可用的 30–16000 Hz，计算 `log1p(1000 * sqrt(power))` 的正向变化。首帧只初始化历史；自适应均值与偏差形成阈值，-75 dBFS 门限抑制极低输入，一 hop local peak 和 90 ms 最小间隔选择事件。
 3. 音头相对于近期原始 RMS 的突出程度形成重音强度；这一启发式不识别鼓种、拍号或小节首拍。
-4. ODF 按固定 hop 的整数倍降采样到约 100 Hz，低采样率保持原 hop，使用最多 8 秒、1024 项固定历史。每约 250 ms 计算归一化 autocorrelation；至少积累 2.5 秒、候选的三个周期及四个实际音头后才尝试获取速度。
-5. 对多个相关峰做局部插值，并结合 ODF 相位的圆周集中度评分，避免只选最大相关峰而落入倍周期。接近同分时偏向较短周期；超过 8% 的速度变化需要三次一致候选，已有相位只做有限校正。
+4. Tempo 专用 ODF 使用 25 ms 因果平滑，再按固定 hop 的整数倍降采样到约 100 Hz；低采样率保持原 hop，使用最多 8 秒、1024 项固定历史。每约 250 ms 计算归一化 autocorrelation；至少积累 2.5 秒、候选的三个周期及四个实际音头后才尝试获取速度。
+5. 使用四个周期倍数、按 `1/h` 加权的 harmonic comb 及四分之一 envelope sample 网格形成候选。将 ODF 折叠到 64 个相位区域，按采样曝光量归一化，以局部峰相对背景的支持评分，允许一拍内出现多个音头。选取与最强证据相差不超过 10% 的较短周期；超过 8% 的速度变化需要三次一致候选，已有相位只做有限校正，并补偿平滑的相位延迟。
 6. 置信度达到 0.35 后输出 BPM/相位和预测拍点。没有新音头超过三个跟踪周期、且至少等待约 1.5 秒时，撤销节拍状态；音头和节拍证据始终分开，预测事件不回灌检测器。
 
 默认路径共用频谱 FFT。为保持调参独立性，另保留每声道 2048 samples 的镜像原始 PCM 历史（16 KiB/声道）：显示历史重建期间，或重建后的显示 hop 与节奏 hop 不对齐时，使用同一个 FFT plan 在节奏 hop 补算 FFT。正常对齐时不重复变换。稳定 push、tempo acquisition 和复用快照均不进行 C++ new/new[] 分配；构造、重置和显示布局重建允许分配。
@@ -70,7 +70,7 @@ const auto sessionRhythm = state.rhythm;
 
 这些合成测试证明上述行为，不代表在通用音乐数据集上的 BPM 准确率。强切分、持续音占主导、速度快速变化以及半速/倍速解释仍会造成不确定性；相位不等于 downbeat，低置信度时不输出有效 BPM。8 kHz 下 FFT 窗跨度为 256 ms、hop 为 32 ms；192 kHz 下频率 bin 间隔为 93.75 Hz。窗中心时间只近似定位声音事件，不能替代端到端延迟测量。
 
-同机 Release 的连续 stereo 基准：加入节奏前 30 秒分析耗时约 0.2492 / 0.2811 秒，加入后约 0.2634 / 0.2969 秒（44.1 / 48 kHz），约增加 6%。已知 120 BPM 稀疏脉冲输入约 0.1149 / 0.1208 秒；它有较长的精确静音区间，会触发既有静音优化，不能与连续输入直接比较收益。原始日志位于 ignored 的 `build/workflow/rhythm-frame/`。
+初次接入时，同机 Release 的连续 stereo 基准为：加入节奏前 30 秒分析耗时约 0.2492 / 0.2811 秒，加入后约 0.2634 / 0.2969 秒（44.1 / 48 kHz），约增加 6%。锁定修复后重新测得约 0.3190 / 0.3576 秒，RTF 约 0.0106 / 0.0119，额外的候选计算和相位折叠有实际开销。已知 120 BPM 稀疏脉冲约 0.1405 / 0.1470 秒；其精确静音区间触发既有优化，不能与连续输入直接比较。日志位于 ignored 的 `build/workflow/rhythm-frame/` 和 `build/workflow/rhythm-lock/`。
 
 ```powershell
 cmake --build --preset windows-msvc-release --parallel 8
@@ -85,7 +85,7 @@ cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
 | --- | --- |
 | AVX2 Release 全部 CTest | 6 项通过，包括实际文件播放获取 BPM 后的 Qt 调参 |
 | 关闭 SIMD、无需 Qt 的构建 | 4 项 CTest 通过 |
-| 已知脉冲的速度矩阵 | 本轮最终 BPM 误差均小于 0.5%，相位误差最大约 0.099 拍，出现在 8 kHz 输入；只代表上述合成输入 |
+| 严格周期脉冲的速度矩阵 | 当前最终 BPM 误差均小于 0.5%，相位误差最大约 0.149 拍，出现在 8 kHz 输入；只代表上述合成输入 |
 | 确认频谱 oracle 与完整 5009 帧参考 | 仍与原型一致，完整 CSV 时间/柱高最大差均为 0，导出为 9 位有效数字 |
 | C++ new/new[] 分配计数 | 活跃/静音、复用快照及实际 tempo acquisition 均为 0；不拦截第三方 malloc |
 | 独立安装的 SDK consumer | 显式包含 Rhythm.h、读取 rhythmSnapshot 与 SessionSnapshot.rhythm，编译运行通过 |

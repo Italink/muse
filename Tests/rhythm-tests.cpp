@@ -66,6 +66,72 @@ void checkTempo(int rate, double bpm, bool gaps = false)
     analyser.push(silence.data(), silence.size());
     require(analyser.rhythmSnapshot().beatCount == stopped, "Beat events continued indefinitely through silence");
 }
+void checkExpressiveTiming()
+{
+    constexpr int rate = 48000;
+    std::vector<std::pair<double, double>> events;
+    std::uint32_t seed = 0x1847;
+    for (int i = 0; i < 35; ++i) {
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        const double jitter = double(seed) / 4294967295.0 * .08 - .04;
+        events.emplace_back(.173 + i * .5 + jitter, .5);
+    }
+    const auto pcm = pulses(rate, 18, events);
+    spectrum::SpectrumAnalyzer analyser(rate, 1);
+    int considered = 0, locked = 0;
+    for (std::size_t offset = 0; offset + 256 <= pcm.size(); offset += 256) {
+        analyser.push(pcm.data() + offset, 256);
+        const auto frame = analyser.rhythmSnapshot();
+        if (frame.audioTime > 6) {
+            ++considered;
+            if (frame.tempoBpm > 0 && std::abs(frame.tempoBpm - 120) < 4) ++locked;
+        }
+    }
+    const double fraction = double(locked) / considered;
+    std::cout << "120 BPM with expressive timing: locked fraction " << fraction << '\n';
+    require(fraction >= .75, "Known expressive pulse train remained unlocked or selected a wrong tempo");
+}
+void checkSubdivisions()
+{
+    constexpr int rate = 48000;
+    std::vector<std::pair<double, double>> events;
+    for (int i = 0; .173 + i * .125 < 18; ++i)
+        events.emplace_back(.173 + i * .125, i % 4 == 0 ? .5 : .08);
+    const auto pcm = pulses(rate, 18, events);
+    spectrum::SpectrumAnalyzer analyser(rate, 1);
+    int considered = 0, locked = 0;
+    for (std::size_t offset = 0; offset + 256 <= pcm.size(); offset += 256) {
+        analyser.push(pcm.data() + offset, 256); const auto frame = analyser.rhythmSnapshot();
+        if (frame.audioTime > 6) {
+            ++considered;
+            if (std::abs(frame.tempoBpm - 120) < 4 || std::abs(frame.tempoBpm - 240) < 4) ++locked;
+        }
+    }
+    const double fraction = double(locked) / considered;
+    std::cout << "Multiple onsets per beat: locked fraction " << fraction << '\n';
+    require(fraction >= .75, "Musical subdivisions cancelled the periodic beat evidence");
+}
+void checkIrregularAttacks()
+{
+    constexpr int rate = 48000;
+    std::vector<std::pair<double, double>> events;
+    std::uint32_t seed = 0x59381;
+    for (double time = .173; time < 24;) {
+        events.emplace_back(time, .5);
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        time += .1 + double(seed) / 4294967295.0 * .8;
+    }
+    const auto pcm = pulses(rate, 24, events);
+    spectrum::SpectrumAnalyzer analyser(rate, 1);
+    int considered = 0, locked = 0;
+    for (std::size_t offset = 0; offset + 256 <= pcm.size(); offset += 256) {
+        analyser.push(pcm.data() + offset, 256); const auto frame = analyser.rhythmSnapshot();
+        if (frame.audioTime > 6) { ++considered; if (frame.tempoBpm > 0) ++locked; }
+    }
+    const double fraction = double(locked) / considered;
+    std::cout << "Irregular attacks: locked fraction " << fraction << '\n';
+    require(fraction < .1, "Irregular attacks fabricated a persistent confident beat");
+}
 }
 
 int main()
@@ -96,6 +162,8 @@ int main()
         require(std::abs(transients.lastOnsetTime - 2) < .06, "Onset timestamp lost alignment with audio");
         require(transients.accentCount > 0 && transients.accentCount <= transients.onsetCount, "Prominent attacks did not produce bounded accent events");
         std::cout << "Separated onsets, timestamps and accents: OK\n";
+        checkExpressiveTiming();
+        checkSubdivisions(); checkIrregularAttacks();
         spectrum::SpectrumAnalyzer baseline(rate, 1), visual(rate, 1);
         spectrum::AnalysisConfig appearance;
         appearance.gainDb = 24; appearance.peakWidth = 8; appearance.contrast = 2; appearance.valleyFloor = .2;

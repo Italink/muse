@@ -20,10 +20,12 @@ private:
     double lastObservedOnsetTime = -1;
     bool initialized = false;
     std::array<double, 1024> envelope{}, envelopeTime{};
-    std::array<double, 256> correlations{};
+    std::array<double, 513> correlations{};
+    std::array<double, 1024> periodicity{};
     int tempoStride = 1, tempoStep = 0, envelopeWrite = 0, envelopeCount = 0;
     int maximumEnvelope = 0, estimateStride = 1, sinceEstimate = 0, pendingCount = 0;
     double tempoDt = 0, tempoPeak = 0, tempoPeakTime = 0;
+    double tempoFiltered = 0, tempoFilterDecay = 0;
     double period = 0, nextBeat = -1, pendingPeriod = 0;
 
     void updateTempo(double strength) noexcept;

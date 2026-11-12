@@ -150,12 +150,39 @@ void captureClock()
         throw std::runtime_error("Live capture clock drifted from wall time");
 }
 
+void traceRhythm(int seconds, const std::filesystem::path& path)
+{
+    std::ofstream output(path);
+    if (!output) throw std::runtime_error("Cannot create rhythm trace");
+    output << "wallTime,audioTime,samples,rmsDb,onsets,accents,bpm,phase,confidence,beats\n" << std::setprecision(12);
+    spectrum::AudioSession session;
+    spectrum::SourceConfig source; source.source = spectrum::AudioSource::Output; session.setSource(source);
+    auto status = waitFor(session, [](const auto& value) { return value.ready && value.rhythm.samples > 0; });
+    const auto start = Clock::now(); std::uint64_t previous = 0; int observations = 0, locked = 0;
+    while (std::chrono::duration<double>(Clock::now() - start).count() < seconds) {
+        session.snapshot(status);
+        if (!status.error.empty()) throw std::runtime_error(status.error);
+        const auto& frame = status.rhythm;
+        if (frame.samples != previous) {
+            previous = frame.samples; ++observations; if (frame.tempoBpm > 0) ++locked;
+            output << std::chrono::duration<double>(Clock::now() - start).count() << ',' << frame.audioTime << ',' << frame.samples
+                << ',' << frame.rmsDb << ',' << frame.onsetCount << ',' << frame.accentCount << ',' << frame.tempoBpm
+                << ',' << frame.beatPhase << ',' << frame.confidence << ',' << frame.beatCount << '\n';
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    session.stop();
+    if (!output) throw std::runtime_error("Cannot write rhythm trace");
+    std::cout << "{\"observations\":" << observations << ",\"locked\":" << locked << "}\n";
+}
+
 int wmain(int argc, wchar_t** argv)
 {
     try {
         std::cout << std::setprecision(12);
         const std::wstring mode = argc > 1 ? argv[1] : L"";
         if (mode == L"--clock") captureClock();
+        else if (mode == L"--rhythm-live" && argc == 4) traceRhythm(std::clamp(std::stoi(argv[2]), 1, 60), argv[3]);
         else if (mode == L"--benchmark-silence") { benchmark(44100, true); benchmark(48000, true); }
         else if (mode == L"--benchmark-rhythm") { benchmark(44100, false, true); benchmark(48000, false, true); }
         else if (mode == L"--benchmark") { benchmark(44100); benchmark(48000); }
@@ -180,6 +207,6 @@ int wmain(int argc, wchar_t** argv)
                 output << frame.audioTime; for (double value : frame.heights) output << ',' << value; output << '\n';
             }
             if (!output) throw std::runtime_error("Cannot write reference spectrum");
-        } else throw std::runtime_error("Use --benchmark, --benchmark-silence, --benchmark-rhythm, --clock, --hardware [seconds], --devices, or --reference pcm csv rate channels");
+        } else throw std::runtime_error("Use --benchmark, --benchmark-silence, --benchmark-rhythm, --clock, --rhythm-live seconds csv, --hardware [seconds], --devices, or --reference pcm csv rate channels");
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
