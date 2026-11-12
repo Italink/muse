@@ -1,54 +1,79 @@
 # SpectrumEngine
 
-Windows 上的 C++17 音频频谱项目，通过 WASAPI 采集音频，使用随仓库提供的 FFTW 计算频谱，并提供 ConsoleDemo 与 Qt Widgets Demo。
+Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认的“变窗 · 重叠覆盖”：按频带带宽分配因果观察窗，保留局部声音的进入与消退。支持输出设备 WASAPI Loopback，以及内置 Ogg Vorbis 和 Media Foundation 文件播放。
 
-## 构建环境
+## 构建与运行
 
-本次验证使用 Windows x64、MSVC 2022、Windows SDK 10.0.26100.0、CMake 4.4.2、Ninja 1.13.2，以及源码构建的 Qt 6.13.0-alpha1（qtbase dev）。使用该 Qt 版本时，CMake 至少需要 3.25。
-
-本机 Qt 安装目录为 `E:\Qt\qtbase-dev\install`。在仓库根目录执行：
+本机使用 Windows x64、MSVC 2022、Windows SDK 10.0.26100.0、CMake 4.4.2、Ninja 和源码构建的 Qt 6.13.0-alpha1（qtbase dev）。当前 Qt 至少需要 CMake 3.25。使用其他 Qt 6 时先加载对应 MSVC 开发环境并设置 QTDIR。
 
 ```powershell
 . E:\Qt\qtbase-dev\enable-dev-env.ps1
 cmake --preset windows-msvc-release
-cmake --build --preset windows-msvc-release --parallel 16
-```
-
-使用其他 Qt 安装时，先打开 MSVC x64 Developer PowerShell，将 Qt 的 `bin` 与 Ninja 加入 PATH，并将 `QTDIR` 设置为 Qt 安装目录。中文 MSVC 环境应使用 UTF-8 控制台编码，确保 Ninja 正确读取头文件依赖。
-
-[CMakePresets.json](CMakePresets.json) 通过 `QTDIR` 查找 Qt，并设置 `CMAKE_POLICY_VERSION_MINIMUM=3.5`，使旧版 FFTW 的 CMake 配置能在 CMake 4 上执行。配置时可能出现旧 policy 的 deprecation 提示。
-
-## 构建产物
-
-| 路径 | 产物 |
-| --- | --- |
-| `build/windows-msvc-release/SpectrumEngine.lib` | 引擎 static library |
-| `build/windows-msvc-release/3rdParty/fftw3/fftw3.lib` | FFTW static library |
-| `build/windows-msvc-release/Demo/ConsoleDemo/ConsoleDemo.exe` | ConsoleDemo |
-| `build/windows-msvc-release/Demo/QtDemo/QtDemo.exe` | QtDemo |
-
-QtDemo 的运行依赖可通过以下命令部署到可执行文件所在目录；本次构建已完成部署：
-
-```powershell
-windeployqt --release --no-translations .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe
-```
-
-## 运行
-
-```powershell
+cmake --build --preset windows-msvc-release --parallel 8
+ctest --test-dir build/windows-msvc-release --output-on-failure
+windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/QtDemo.exe
 & .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe
 ```
 
-Demo 使用枚举到的第一个音频输出设备进行 loopback 采集。运行时需要可用的 Windows 音频输出设备，播放音频后可查看频谱。
+默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
 
-本次验证覆盖配置、编译、链接、preset 重复构建与 Qt 运行依赖部署；尚未验证实际音频采集和界面交互。本次构建日志保存在 `build/windows-msvc-release/logs/`。
-
-## 频谱运动对比原型
-
-[SpectrumMotionPrototype](Demo/SpectrumMotionPrototype/README.md) 提供两轮各七行的实时同源对比：默认“宽峰谱形”比较幅度标度、邻频平均、保峰包络与峰谷整形；“时间与联动”保留首轮回落/反弹实验。支持音乐文件、系统声音、诊断信号、片段重播、冻结观察及调参。在仓库根目录执行：
+“打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
 
 ```powershell
-.\Demo\SpectrumMotionPrototype\run.ps1
+& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --file 'C:\Music\music.ogg'
+& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
 ```
 
-原型以修正频谱为共同基础，第二轮参照用户指定的 AE 左上成簇宽峰画面。可运行性、音频链路及若干标度/峰宽数值检查已完成，真实多风格音乐的视觉优胜方案仍待试用。
+## 公共 C++ 接口
+
+正式入口位于 [Analysis.h](Src/Spectrum/Analysis.h) 和 [Session.h](Src/Spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。接口和线程、格式、错误约束见[正式接入记录](docs/design/production-engine.md)。
+
+```cpp
+#include <Spectrum/Analysis.h>
+
+spectrum::SpectrumAnalyzer analyzer(48000, 2);
+analyzer.push(interleavedFloatPcm, frameCount);
+auto frame = analyzer.snapshot();
+```
+
+分析器输入为 interleaved float PCM；实例由调用者串行使用。默认输出 64 个 log bands，40–12000 Hz，hop 为 256 samples。输出柱高位于 [0, 1]，低采样率下实际频带受 Nyquist 限制。多声道分别分析后平均功率，反相立体声不会在分析前抵消。
+
+```cpp
+#include <Spectrum/Session.h>
+
+spectrum::AudioSession session;
+spectrum::SourceConfig source;
+source.source = spectrum::AudioSource::Output;
+session.setSource(source);
+auto state = session.snapshot();
+session.stop();
+```
+
+会话构造后停止，设置源后运行。命令与快照可跨线程调用；销毁前需结束其他调用。stop 同步等待旧任务释放，可重复调用并再次启动。文件暂停不推进分析；更改配置会清除历史并从片段起点重播。设备运行错误进入快照并自动重试，文件错误等待新的请求。
+
+仅构建库不需要 Qt：
+
+```powershell
+cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF '-DCMAKE_POLICY_VERSION_MINIMUM=3.5'
+cmake --build build/core --parallel 8
+cmake --install build/core --prefix build/sdk
+```
+
+安装后使用 `find_package(SpectrumEngine CONFIG REQUIRED)`，链接 `SpectrumEngine::SpectrumEngine`，并将安装目录加入 `CMAKE_PREFIX_PATH`。静态依赖由 target 传递。旧的全局 SpectrumEngine/SpectrumProvider 接口与 ConsoleDemo 保留编译兼容，正式 QtDemo 使用新接口。
+
+## 验证与打包
+
+普通 CTest 不依赖真实设备或用户音乐，包含确认输出逐帧对照、分块一致性、反相声道、静音收敛、reset、输入校验，以及文件/会话生命周期和 Qt 启动检查。
+
+```powershell
+cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
+& .\build\windows-msvc-release\Tests\SpectrumEngineCheck.exe --benchmark
+& .\build\windows-msvc-release\Tests\SpectrumEngineCheck.exe --hardware 300
+.\tools\package.ps1 -QtSource E:\Qt\qtbase-dev\src
+```
+
+打包脚本完成构建、测试、安装、Qt 插件与运行库部署，并收集依赖授权和对应项目源码。产物位于 `build/dist/`，解压后运行 `bin/QtDemo.exe`；manifest 记录源版本和文件 SHA256。用户音乐与 ignored 研究缓存不进入包。测试结果与限制见[交付验证](docs/design/production-engine-validation.md)，第三方来源见[授权记录](docs/THIRD_PARTY_NOTICES.md)。
+
+## 研究原型
+
+[保留的原型](Demo/SpectrumMotionPrototype/README.md)用于核对已确认效果与历史候选。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。原型与正式库使用相同默认频谱输出；正式运行路径只计算确认方案的实际依赖。

@@ -1,0 +1,9 @@
+SpectrumEngine：实时音乐频谱
+
+运行 bin/QtDemo.exe，在界面选择输出设备或打开音乐文件。
+
+正式 C++ 接口和构建文档位于 share/doc/SpectrumEngine；头文件位于 include，静态库位于 lib。
+对应项目及 FFTW 源码位于 source/SpectrumEngine-source.zip。
+第三方依赖授权位于 share/licenses/SpectrumEngine。
+
+默认方案为已确认的“变窗 · 重叠覆盖”。用户音乐和本机研究缓存未包含在包中。

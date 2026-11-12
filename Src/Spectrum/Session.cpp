@@ -456,7 +456,7 @@ struct AudioSession::Impl {
                         auto analyser = std::make_unique<SpectrumAnalyzer>(rate, channels, config);
                         const std::vector<float> silence(std::size_t(rate / 100) * channels, 0);
                         status.name = input.name; status.outputDeviceId = input.id; status.ready = true;
-                        auto lastPacket = Clock::now(), lastDeviceCheck = lastPacket;
+                        auto lastPacket = Clock::now(), lastDeviceCheck = lastPacket, silenceClock = lastPacket;
                         while (!cancelled()) {
                             if (Clock::now() - lastDeviceCheck >= std::chrono::milliseconds(500)) {
                                 if (input.targetChanged(request.outputDeviceId.empty())) break;
@@ -464,10 +464,18 @@ struct AudioSession::Impl {
                             }
                             const bool received = input.read([&](const float* values, std::size_t frames, int, bool discontinuity) {
                                 if (discontinuity) analyser->reset();
-                                analyser->push(values, frames); lastPacket = Clock::now();
+                                analyser->push(values, frames); lastPacket = Clock::now(); silenceClock = lastPacket;
                             }, cancelled);
-                            if (!received && Clock::now() - lastPacket > std::chrono::milliseconds(60))
-                                analyser->push(silence.data(), silence.size() / channels);
+                            const auto now = Clock::now();
+                            if (!received && now - lastPacket > std::chrono::milliseconds(60)) {
+                                const auto missing = std::size_t(std::chrono::duration<double>(now - silenceClock).count() * rate);
+                                std::size_t remaining = missing;
+                                while (remaining && !cancelled()) {
+                                    const auto length = std::min(remaining, silence.size() / channels);
+                                    analyser->push(silence.data(), length); remaining -= length;
+                                }
+                                silenceClock += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(missing - remaining) / rate));
+                            }
                             status.spectrum = analyser->snapshot(); status.position = status.spectrum.audioTime;
                             publish();
                         }

@@ -125,12 +125,28 @@ void benchmark(int rate)
     if (wall >= seconds) throw std::runtime_error("Default analysis is slower than realtime");
 }
 
+void captureClock()
+{
+    spectrum::AudioSession session;
+    spectrum::SourceConfig source; source.source = spectrum::AudioSource::Output; session.setSource(source);
+    auto status = waitFor(session, [](const auto& value) { return value.ready && value.spectrum.samples >= 2048; });
+    const auto start = Clock::now(); const auto initialTime = status.spectrum.audioTime;
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    status = session.snapshot();
+    const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+    const double audioElapsed = status.spectrum.audioTime - initialTime;
+    std::cout << "{\"wallElapsed\":" << elapsed << ",\"audioElapsed\":" << audioElapsed << "}\n";
+    if (!status.error.empty() || std::abs(audioElapsed - elapsed) > .2)
+        throw std::runtime_error("Live capture clock drifted from wall time");
+}
+
 int wmain(int argc, wchar_t** argv)
 {
     try {
         std::cout << std::setprecision(12);
         const std::wstring mode = argc > 1 ? argv[1] : L"";
-        if (mode == L"--benchmark") { benchmark(44100); benchmark(48000); }
+        if (mode == L"--clock") captureClock();
+        else if (mode == L"--benchmark") { benchmark(44100); benchmark(48000); }
         else if (mode == L"--hardware") hardware(argc > 2 ? std::clamp(std::stoi(argv[2]), 1, 3600) : 5);
         else if (mode == L"--devices") {
             for (const auto& device : spectrum::audioOutputDevices())
