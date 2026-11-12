@@ -24,10 +24,32 @@ add_library(SpectrumEngine STATIC
     Src/Spectrum/Session.h Src/Spectrum/Session.cpp
 )
 target_compile_options(SpectrumEngine PRIVATE /utf-8)
+option(SPECTRUM_ENABLE_SIMD "Build an AVX2 kernel with automatic runtime CPU dispatch" ON)
+if(MSVC AND SPECTRUM_ENABLE_SIMD AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^(x64|X86)$")
+    add_library(spectrum_avx2 OBJECT Src/Spectrum/detail/ToneKernelAvx2.cpp)
+    target_compile_options(spectrum_avx2 PRIVATE /utf-8 /W4 /arch:AVX2 /fp:precise)
+    set_target_properties(spectrum_avx2 PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE INTERPROCEDURAL_OPTIMIZATION_RELEASE FALSE FOLDER "Engine")
+    target_compile_definitions(spectrum_avx2 PRIVATE SPECTRUM_AVX2_BACKEND)
+    target_compile_definitions(SpectrumEngine PRIVATE SPECTRUM_AVX2_BACKEND)
+    target_sources(SpectrumEngine PRIVATE $<TARGET_OBJECTS:spectrum_avx2>)
+endif()
 set_source_files_properties(Src/Spectrum/Analysis.cpp Src/Spectrum/Session.cpp PROPERTIES
     COMPILE_DEFINITIONS "NOMINMAX;WIN32_LEAN_AND_MEAN" COMPILE_OPTIONS "/W4")
 set_target_properties(fftw3 PROPERTIES 
                       FOLDER "3rdParty")
+foreach(optimized_target IN ITEMS SpectrumEngine spectrum_vorbis fftw3)
+    target_compile_options(${optimized_target} PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot;/GF;/Gy;/Gw;/fp:precise>")
+endforeach()
+option(SPECTRUM_ENABLE_IPO "Enable Release link-time optimization with a compatible compiler" ON)
+if(SPECTRUM_ENABLE_IPO)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT spectrum_ipo_supported OUTPUT spectrum_ipo_error)
+    if(spectrum_ipo_supported)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+        set_property(TARGET SpectrumEngine spectrum_vorbis fftw3 PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    endif()
+endif()
+add_link_options("$<$<CONFIG:Release>:/OPT:REF;/OPT:ICF>")
 
 target_link_libraries(SpectrumEngine PUBLIC $<BUILD_INTERFACE:fftw3> $<INSTALL_INTERFACE:FFTW3::fftw3>)
 target_link_libraries(SpectrumEngine PRIVATE spectrum_vorbis ole32 uuid propsys winmm mfplat mfreadwrite mfuuid)
@@ -48,7 +70,7 @@ if(BUILD_TESTING)
 endif()
 
 install(TARGETS SpectrumEngine spectrum_vorbis EXPORT SpectrumEngineTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-install(DIRECTORY Src/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
+install(DIRECTORY Src/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h" PATTERN "detail" EXCLUDE)
 install(EXPORT SpectrumEngineTargets NAMESPACE SpectrumEngine:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/SpectrumEngine)
 configure_package_config_file(cmake/SpectrumEngineConfig.cmake.in
     ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfig.cmake INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/SpectrumEngine)
@@ -56,7 +78,7 @@ write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfi
     VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/SpectrumEngine)
-install(FILES README.md docs/design/production-engine.md docs/design/production-engine-validation.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/SpectrumEngine)
+install(FILES README.md docs/design/production-engine.md docs/design/production-engine-validation.md docs/design/engine-performance.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/SpectrumEngine)
 install(FILES 3rdparty/fftw3/COPYING DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/SpectrumEngine RENAME FFTW-COPYING)
 install(FILES 3rdparty/stb_vorbis/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/SpectrumEngine RENAME stb_vorbis-LICENSE)
 

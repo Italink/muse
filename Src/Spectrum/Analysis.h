@@ -13,6 +13,11 @@ struct AnalysisConfig {
     double highFrequency = 12000;
     double gainDb = 0;
     bool adapt = true;
+    double bandwidthOffset = 1;
+    double peakWidth = 1.5;
+    double contrast = 1.2;
+    double valleyFloor = .02;
+    double toneWeight = .85;
 };
 
 struct SpectrumFrame {
@@ -26,6 +31,8 @@ struct SpectrumFrame {
     double longestWindowMs = 0;
     int sampleRate = 0;
     int channels = 0;
+    int hopSize = 256;
+    double processingMilliseconds = 0;
 };
 
 class SpectrumAnalyzer {
@@ -38,7 +45,9 @@ public:
     SpectrumAnalyzer& operator=(const SpectrumAnalyzer&) = delete;
     void push(const float* interleaved, std::size_t frames);
     SpectrumFrame snapshot() const;
+    void snapshot(SpectrumFrame& destination) const;
     void reset();
+    void setConfig(const AnalysisConfig& config);
 
 private:
     struct Impl;

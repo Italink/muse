@@ -62,6 +62,16 @@ int wmain(int argc, wchar_t** argv)
         if (session.snapshot().position != pausedAt) throw std::runtime_error("Paused audio analysis advanced");
         session.setPaused(false);
         waitFor([&](const auto& value) { return value.position > pausedAt + .05; });
+        const auto beforeMapping = session.snapshot();
+        spectrum::AnalysisConfig mapped; mapped.gainDb = -3; mapped.peakWidth = .8;
+        session.setAnalysisConfig(mapped);
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        if (session.snapshot().position < beforeMapping.position || session.snapshot().spectrum.samples < beforeMapping.spectrum.samples)
+            throw std::runtime_error("Live mapping parameters restarted file playback");
+        auto layout = mapped; layout.bandCount = 32; layout.bandwidthOffset = .5;
+        session.setAnalysisConfig(layout);
+        waitFor([&](const auto& value) { return value.spectrum.heights.size() == 32 && value.position >= beforeMapping.position; });
+        session.setAnalysisConfig({});
         source.begin = .25; source.end = .55;
         const auto version = session.snapshot().generation;
         session.setSource(source);

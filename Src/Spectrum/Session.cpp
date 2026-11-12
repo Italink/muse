@@ -174,6 +174,9 @@ public:
             0, 0, wave, nullptr), "Initialize loopback");
         check(client->SetEventHandle(event.value), "Set audio event");
         check(client->GetService(IID_PPV_ARGS(&capture)), "Get audio capture service");
+        UINT32 bufferFrames = 0;
+        check(client->GetBufferSize(&bufferFrames), "Get audio buffer size");
+        values.resize(std::size_t(bufferFrames) * wave->nChannels);
         check(client->Start(), "Start audio capture");
         started = true;
     }
@@ -189,7 +192,8 @@ public:
         return false;
     }
 
-    bool read(const std::function<void(const float*, std::size_t, int, bool)>& consume, const std::function<bool()>& cancelled)
+    template<class Consume, class Cancelled>
+    bool read(const Consume& consume, const Cancelled& cancelled)
     {
         if (WaitForSingleObject(event.value, 10) == WAIT_FAILED) throw std::runtime_error("Audio wait failed");
         UINT32 available = 0;
@@ -201,11 +205,15 @@ public:
             DWORD flags = 0;
             check(capture->GetBuffer(&bytes, &frames, &flags, nullptr, nullptr), "Read audio packet");
             const auto* wave = format.value;
-            values.resize(std::size_t(frames) * wave->nChannels);
+            const auto count = std::size_t(frames) * wave->nChannels;
+            if (values.size() < count) values.resize(count);
             const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) || !bytes;
-            for (UINT32 i = 0; i < frames; ++i)
+            if (silent) std::fill_n(values.data(), count, 0.0f);
+            else if (floating && wave->wBitsPerSample == 32 && wave->nBlockAlign == wave->nChannels * sizeof(float))
+                std::memcpy(values.data(), bytes, count * sizeof(float));
+            else for (UINT32 i = 0; i < frames; ++i)
                 for (int ch = 0; ch < wave->nChannels; ++ch)
-                    values[std::size_t(i) * wave->nChannels + ch] = silent ? 0 :
+                    values[std::size_t(i) * wave->nChannels + ch] =
                         decode(bytes + std::size_t(i) * wave->nBlockAlign + ch * (wave->wBitsPerSample / 8), wave->wBitsPerSample, floating);
             check(capture->ReleaseBuffer(frames), "Release audio packet");
             consume(values.data(), frames, wave->nChannels, (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0);
@@ -407,7 +415,33 @@ struct AudioSession::Impl {
     SessionSnapshot current;
     std::atomic<bool> running{true}, paused{false};
     std::atomic<unsigned> generation{0};
+    std::atomic<unsigned> configRevision{0};
     std::thread worker;
+
+    struct Stream {
+        SpectrumAnalyzer analyser;
+        unsigned revision;
+        Stream(int rate, int channels, const AnalysisConfig& value, unsigned version)
+            : analyser(rate, channels, value), revision(version) {}
+    };
+
+    template<class Cancelled>
+    std::size_t feed(Stream& stream, const float* values, std::size_t frames, int channels, const Cancelled& cancelled)
+    {
+        std::size_t offset = 0;
+        while (offset < frames && !cancelled()) {
+            if (stream.revision != configRevision.load()) {
+                AnalysisConfig value; unsigned revision;
+                {
+                    std::lock_guard<std::mutex> lock(mutex); value = settings; revision = configRevision.load();
+                }
+                stream.analyser.setConfig(value); stream.revision = revision;
+            }
+            const auto length = std::min(frames - offset, std::size_t(SpectrumAnalyzer::HopSize));
+            stream.analyser.push(values + offset * channels, length); offset += length;
+        }
+        return offset;
+    }
 
     Impl() : worker([this] { run(); }) {}
     ~Impl()
@@ -426,12 +460,13 @@ struct AudioSession::Impl {
             std::shared_ptr<AudioData> cached;
             std::wstring cachedPath;
             while (running) {
-                unsigned version;
+                unsigned version, settingsVersion;
                 SourceConfig request;
                 AnalysisConfig config;
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     version = generation.load(); request = source; config = settings;
+                    settingsVersion = configRevision.load();
                 }
                 SessionSnapshot status;
                 status.source = request.source; status.generation = version;
@@ -453,7 +488,7 @@ struct AudioSession::Impl {
                         Loopback input(request.outputDeviceId);
                         const int rate = int(input.format.value->nSamplesPerSec);
                         const int channels = input.format.value->nChannels;
-                        auto analyser = std::make_unique<SpectrumAnalyzer>(rate, channels, config);
+                        Stream stream(rate, channels, config, settingsVersion);
                         const std::vector<float> silence(std::size_t(rate / 100) * channels, 0);
                         status.name = input.name; status.outputDeviceId = input.id; status.ready = true;
                         auto lastPacket = Clock::now(), lastDeviceCheck = lastPacket, silenceClock = lastPacket;
@@ -463,8 +498,8 @@ struct AudioSession::Impl {
                                 lastDeviceCheck = Clock::now();
                             }
                             const bool received = input.read([&](const float* values, std::size_t frames, int, bool discontinuity) {
-                                if (discontinuity) analyser->reset();
-                                analyser->push(values, frames); lastPacket = Clock::now(); silenceClock = lastPacket;
+                                if (discontinuity) stream.analyser.reset();
+                                feed(stream, values, frames, channels, cancelled); lastPacket = Clock::now(); silenceClock = lastPacket;
                             }, cancelled);
                             const auto now = Clock::now();
                             if (!received && now - lastPacket > std::chrono::milliseconds(60)) {
@@ -472,11 +507,11 @@ struct AudioSession::Impl {
                                 std::size_t remaining = missing;
                                 while (remaining && !cancelled()) {
                                     const auto length = std::min(remaining, silence.size() / channels);
-                                    analyser->push(silence.data(), length); remaining -= length;
+                                    remaining -= feed(stream, silence.data(), length, channels, cancelled);
                                 }
                                 silenceClock += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(missing - remaining) / rate));
                             }
-                            status.spectrum = analyser->snapshot(); status.position = status.spectrum.audioTime;
+                            stream.analyser.snapshot(status.spectrum); status.position = status.spectrum.audioTime;
                             publish();
                         }
                     } else {
@@ -495,7 +530,7 @@ struct AudioSession::Impl {
                             throw std::runtime_error("Clip must be longer than the analysis window");
                         bool repeat = true;
                         while (!cancelled() && repeat) {
-                            SpectrumAnalyzer analyser(audio.rate, audio.channels, config);
+                            Stream stream(audio.rate, audio.channels, config, settingsVersion);
                             std::unique_ptr<Player> player;
                             if (request.audible) player = std::make_unique<Player>(audio, begin, end);
                             status.ready = true; status.ended = false;
@@ -513,10 +548,9 @@ struct AudioSession::Impl {
                                 const auto played = isPaused ? analysed : std::min(end - begin,
                                     player ? (player->done() ? end - begin : player->position()) : std::size_t(virtualTime * audio.rate));
                                 if (played > analysed) {
-                                    analyser.push(audio.samples.data() + (begin + analysed) * audio.channels, played - analysed);
-                                    analysed = played;
+                                    analysed += feed(stream, audio.samples.data() + (begin + analysed) * audio.channels, played - analysed, audio.channels, cancelled);
                                 }
-                                status.spectrum = analyser.snapshot(); status.position = double(begin + analysed) / audio.rate;
+                                stream.analyser.snapshot(status.spectrum); status.position = double(begin + analysed) / audio.rate;
                                 status.paused = isPaused; publish();
                                 if (analysed >= end - begin) break;
                                 std::unique_lock<std::mutex> lock(mutex);
@@ -560,10 +594,7 @@ void AudioSession::setAnalysisConfig(const AnalysisConfig& config)
 {
     validateAnalysisConfig(config);
     std::lock_guard<std::mutex> lock(impl->mutex);
-    const auto& old = impl->settings;
-    if (old.bandCount == config.bandCount && old.lowFrequency == config.lowFrequency && old.highFrequency == config.highFrequency &&
-        old.gainDb == config.gainDb && old.adapt == config.adapt) return;
-    impl->settings = config; ++impl->generation; impl->changed.notify_all();
+    impl->settings = config; ++impl->configRevision; impl->changed.notify_all();
 }
 void AudioSession::setPaused(bool value) { impl->paused = value; impl->changed.notify_all(); }
 void AudioSession::restart()
@@ -581,6 +612,10 @@ void AudioSession::stop()
 SessionSnapshot AudioSession::snapshot() const
 {
     std::lock_guard<std::mutex> lock(impl->mutex); return impl->current;
+}
+void AudioSession::snapshot(SessionSnapshot& destination) const
+{
+    std::lock_guard<std::mutex> lock(impl->mutex); destination = impl->current;
 }
 
 }

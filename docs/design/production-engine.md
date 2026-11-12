@@ -14,13 +14,33 @@ analyzer.push(interleavedFloatPcm, frameCount);
 auto frame = analyzer.snapshot();
 ```
 
-`frameCount` 为音频帧数，每帧含构造时指定的全部声道。PCM 为 interleaved float，NaN/Inf 当作 0，超范围样本裁剪至 [-1, 1]。采样率支持 8000–192000 Hz，声道数为 1–8。分析器调用由调用者串行进行；`reset()` 清除历史并保留格式与配置。更换格式或配置时构造新实例。
+`frameCount` 为音频帧数，每帧含构造时指定的全部声道。PCM 为 interleaved float，NaN/Inf 当作 0，超范围样本裁剪至 [-1, 1]。采样率支持 8000–192000 Hz，声道数为 1–8。分析器调用由调用者串行进行；`reset()` 清除历史并保留格式与配置。更换格式时构造新实例。`setConfig()` 用于实时修改效果：峰宽、曲线、谷底、混合、增益和电平适应保留分析历史；频带布局或变窗响应改变时清空分析历史。
 
 默认 64 个 log bands、40–12000 Hz、256-sample hop，基础 FFT 固定为 2048 点。频带数支持 16–160，最低频率至少 1 Hz，最大请求上限 96000 Hz；实际布局按 Nyquist 与既有低频规则裁剪。显示增益范围 ±24 dB。格式和配置不合法时同步抛出 `std::invalid_argument`。
 
-输出 `heights` 位于 [0, 1]，`frequencies` 为实际中心 Hz；时间及 `samples` 属于最近完成的分析 hop，首个结果在累计 2048 samples 后出现。`shortestWindowMs/longestWindowMs` 是分析窗跨度，不代表系统端到端延迟。
+输出 `heights` 位于 [0, 1]，`frequencies` 为实际中心 Hz；时间及 `samples` 属于最近完成的分析 hop，首个结果在累计 2048 samples 后出现；布局重置后重新累计。文件会话的 `position` 始终表示曲目位置，独立于分析历史时钟。`shortestWindowMs/longestWindowMs` 是分析窗跨度，不代表系统端到端延迟。
+
+`SpectrumAnalyzer` 和 `AudioSession` 都保留按值返回的 `snapshot()`，另提供 `snapshot(destination)` 复用调用者的向量与字符串容量。逐帧调用时可复用同一个目标对象；首次复制或频带布局增大时仍可能扩容。分析器调用仍须串行，会话快照仍在 mutex 保护下复制。Release 的 SIMD、内存与编译优化及测量边界见[性能记录](engine-performance.md)。
 
 主方案只计算确认输出及必要依赖：因果变窗 Goertzel、两 hop 覆盖、声道功率平均、RMS 音调标定、频率方向保峰包络和 15% 基础谱体。参数保持确认值。未把其他实验候选搬入运行路径。
+
+## 可调效果参数
+
+Qt 面板提供效果参数、统一应用和恢复默认。显示增益与电平适应即时提交；其余效果点击“应用效果参数”。内部 hop 与历史容量固定，用户无需调节执行预算。
+
+| 公共字段 | Qt 名称 | 默认值 / 范围 | 效果 |
+| --- | --- | --- | --- |
+| bandCount | 柱数 | 64 / 16–160 | 频率方向的显示密度 |
+| lowFrequency / highFrequency | 起始 / 截止 Hz | 40–12000 Hz | 关注的音域，实际受 Nyquist 限制 |
+| bandwidthOffset | 变窗响应 | 1 / 0–8 | 值大缩短观察窗，响应更快，低频分辨率下降 |
+| peakWidth | 峰宽 / 柱 | 1.5 / 0.25–12 | 峰簇宽度与邻柱联动范围 |
+| contrast | 幅度曲线 | 1.2 / 0.5–3 | 较大时突出强峰，较小时保留更多细节 |
+| valleyFloor | 谷底阈值 | 0.02 / 0–0.3 | 削弱弱谱体、加深峰谷 |
+| toneWeight | 原生谱体比例 | 0.85 / 0–1 | 原生变窗谱体与基础谱体的混合比例 |
+| gainDb | 显示增益 | 0 / ±24 dB | 整体显示高度 |
+| adapt | 电平适应 | true | 随输入电平保持可见活力 |
+
+主方案的所有默认值保持确认结果。改变变窗响应会改变时间与频率分辨率取舍；UI tooltip 和观察窗指标说明实际影响。`processingMilliseconds` 为最近一次分析的实测耗时，不包含捕获缓冲和绘制。
 
 ## 音频会话
 
@@ -39,7 +59,7 @@ session.stop();
 
 文件源使用宽字符路径。单/双声道 Ogg Vorbis 内置解码；其他格式依赖系统 Media Foundation codec，最多分析八声道，试听只播放前两个声道。Opus、多声道或 chained Vorbis、旧 floor 0、加密音乐不在支持范围。文件上限十分钟，解码缓存只供播放，特征随播放位置推进。`begin/end` 以秒计，end=0 表示末尾；有效片段需长于基础分析窗和 0.1 秒。
 
-`setSource()`、`setAnalysisConfig()`、`setPaused()`、`restart()`、`stop()` 与 `snapshot()` 可从不同线程调用，会话内通过工作线程执行 I/O 与分析。调用者须保证销毁不与其他调用并发。配置改变会取消旧任务、重置分析并从片段起点重播。`stop()` 等待先前任务释放后返回，可重复调用且会话可复用。取消在数据块之间生效，不能抢占正在执行的 Windows I/O 调用。多个线程同时发命令时，后提交的命令可以覆盖前命令；不得把并发 start 与 stop 理解为永久停止保证。
+`setSource()`、`setAnalysisConfig()`、`setPaused()`、`restart()`、`stop()` 与 `snapshot()` 可从不同线程调用，会话内通过工作线程执行 I/O 与分析。调用者须保证销毁不与其他调用并发。效果配置在后续 PCM 数据到达时生效，保留音源和播放位置；布局或变窗响应改变只重建分析历史。暂停中没有新的 PCM，恢复后应用效果。`stop()` 等待先前任务释放后返回，可重复调用且会话可复用。取消在数据块之间生效，不能抢占正在执行的 Windows I/O 调用。多个线程同时发命令时，后提交的命令可以覆盖前命令；不得把并发 start 与 stop 理解为永久停止保证。
 
 无效请求参数同步抛出异常；解码、播放与设备运行错误进入快照 `error`。文件错误等待新请求，设备错误自动重试。暂停仅作用于文件，实时捕获持续推进。播放器按声卡报告的位置分析，静音文件预览按单调时钟推进。换设备或发生数据不连续时重建分析历史。
 

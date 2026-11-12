@@ -89,6 +89,63 @@ int main()
             spectrum::SpectrumAnalyzer invalidFrequency(rate, 2, config);
         } catch (const std::invalid_argument&) { rejected = true; }
         require(rejected, "An unstable frequency range was accepted");
+        spectrum::SpectrumAnalyzer adjustable(rate, 2);
+        spectrum::SpectrumAnalyzer unchanged(rate, 2);
+        adjustable.push(pcm.data(), pcm.size() / 2);
+        unchanged.push(pcm.data(), pcm.size() / 2);
+        const auto original = adjustable.snapshot();
+        spectrum::AnalysisConfig mapped;
+        mapped.gainDb = -6; mapped.peakWidth = .5; mapped.contrast = 1; mapped.valleyFloor = 0; mapped.toneWeight = 1;
+        adjustable.setConfig(mapped);
+        require(adjustable.snapshot().samples == original.samples, "Mapping parameters reset the audio clock");
+        adjustable.push(pcm.data(), 256);
+        unchanged.push(pcm.data(), 256);
+        require(adjustable.snapshot().samples == original.samples + 256, "Mapping update did not continue streaming");
+        require(adjustable.snapshot().heights != unchanged.snapshot().heights, "Mapping parameters did not affect output");
+        auto layout = mapped;
+        layout.bandCount = 32; layout.lowFrequency = 80; layout.highFrequency = 8000;
+        layout.bandwidthOffset = .5;
+        adjustable.setConfig(layout);
+        require(adjustable.snapshot().samples == 0, "Layout update did not clear old analysis history");
+        adjustable.push(pcm.data(), 2048);
+        const auto configured = adjustable.snapshot();
+        require(configured.heights.size() == 32 && configured.hopSize == 256, "Custom band or hop configuration was ignored");
+        require(configured.shortestWindowMs >= 512 * 1000.0 / rate, "Custom windows lost two-hop coverage");
+        rejected = false;
+        try { auto bad = layout; bad.bandwidthOffset = -1; adjustable.setConfig(bad); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "Invalid window response was accepted");
+        rejected = false;
+        try { auto bad = layout; bad.valleyFloor = 1; adjustable.setConfig(bad); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "Invalid shaping configuration was accepted");
+        require(adjustable.snapshot().samples == configured.samples, "Rejected configuration changed the running analyser");
+        std::vector<float> surround(single.size() * 8);
+        for (std::size_t i = 0; i < single.size(); ++i)
+            for (int ch = 0; ch < 8; ++ch) surround[i * 8 + ch] = ch % 2 ? -single[i] : single[i];
+        spectrum::SpectrumAnalyzer eightChannel(rate, 8); eightChannel.push(surround.data(), single.size());
+        const auto surroundFrame = eightChannel.snapshot(), monoFrame = mono.snapshot();
+        for (int i = 0; i < 64; ++i)
+            require(std::abs(surroundFrame.heights[i] - monoFrame.heights[i]) < 1e-12, "Multichannel power aggregation changed");
+        spectrum::AnalysisConfig quick; quick.bandwidthOffset = 4;
+        spectrum::SpectrumAnalyzer quickResponse(rate, 2, quick);
+        require(quickResponse.snapshot().longestWindowMs < original.longestWindowMs, "Window response did not change observation time");
+        quick.bandwidthOffset = 0; quick.lowFrequency = 1; quick.highFrequency = 1.00000000000001;
+        spectrum::SpectrumAnalyzer narrowRange(rate, 2, quick);
+        for (double frequency : narrowRange.snapshot().frequencies)
+            require(std::isfinite(frequency), "Narrow custom frequency range produced invalid bands");
+        spectrum::AnalysisConfig partial; partial.bandCount = 17;
+        spectrum::SpectrumAnalyzer monoPartial(rate, 1, partial); monoPartial.push(single.data(), 4096);
+        const auto monoPartialFrame = monoPartial.snapshot();
+        for (int channels = 1; channels <= 8; ++channels) {
+            std::vector<float> input(4096 * channels);
+            for (int i = 0; i < 4096; ++i)
+                for (int ch = 0; ch < channels; ++ch) input[i * channels + ch] = ch % 2 ? -single[i] : single[i];
+            spectrum::SpectrumAnalyzer candidate(rate, channels, partial); candidate.push(input.data(), 4096);
+            const auto result = candidate.snapshot();
+            for (int i = 0; i < 17; ++i)
+                require(std::abs(result.heights[i] - monoPartialFrame.heights[i]) < 1e-12, "Partial SIMD batch or channel power aggregation changed");
+        }
         std::cout << "Chunk independence, opposite-polarity stereo, reset, silence and input validation: OK\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; return 1;

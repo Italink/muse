@@ -1,21 +1,50 @@
 #include "Analysis.h"
+#include "detail/ToneKernel.h"
 #include <fftw3.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <mutex>
+#include <map>
 #include <numeric>
 #include <stdexcept>
 #include <utility>
+#ifdef SPECTRUM_AVX2_BACKEND
+#include <intrin.h>
+#endif
 
 namespace spectrum {
 namespace {
 constexpr double Pi = 3.14159265358979323846;
 constexpr int HistorySize = 8192;
 std::mutex planMutex;
+bool supportsAvx2() noexcept
+{
+#ifdef SPECTRUM_AVX2_BACKEND
+    int cpu[4]{}; __cpuid(cpu, 0);
+    if (cpu[0] < 7) return false;
+    __cpuid(cpu, 1);
+    if ((cpu[2] & ((1 << 27) | (1 << 28))) != ((1 << 27) | (1 << 28)) || (_xgetbv(0) & 6) != 6) return false;
+    __cpuidex(cpu, 7, 0); return (cpu[1] & (1 << 5)) != 0;
+#else
+    return false;
+#endif
+}
 double unit(double value) { return std::clamp(value, 0.0, 1.0); }
 double ema(double value, double target, double dt, double seconds)
 { return target + (value - target) * std::exp(-dt / seconds); }
+using Neighbors = std::vector<std::vector<std::pair<int, double>>>;
+Neighbors spatialWeights(int count, double width)
+{
+    Neighbors weights(count);
+    for (int i = 0; i < count; ++i)
+        for (int j = 0; j < count; ++j) {
+            const double distance = (i - j) / width;
+            if (std::abs(distance) <= 4) weights[i].emplace_back(j, std::exp(-.5 * distance * distance));
+        }
+    return weights;
+}
 }
 
 void validateAnalysisConfig(const AnalysisConfig& config)
@@ -25,27 +54,38 @@ void validateAnalysisConfig(const AnalysisConfig& config)
         config.lowFrequency < 1 || config.highFrequency <= config.lowFrequency ||
         config.highFrequency > 96000 || !std::isfinite(config.gainDb) || std::abs(config.gainDb) > 24)
         throw std::invalid_argument("Invalid spectrum configuration");
+    if (!std::isfinite(config.bandwidthOffset) || config.bandwidthOffset < 0 || config.bandwidthOffset > 8 ||
+        !std::isfinite(config.peakWidth) || config.peakWidth < .25 || config.peakWidth > 12 ||
+        !std::isfinite(config.contrast) || config.contrast < .5 || config.contrast > 3 ||
+        !std::isfinite(config.valleyFloor) || config.valleyFloor < 0 || config.valleyFloor > .3 ||
+        !std::isfinite(config.toneWeight) || config.toneWeight < 0 || config.toneWeight > 1)
+        throw std::invalid_argument("Invalid spectrum response or shaping configuration");
 }
 
 struct SpectrumAnalyzer::Impl {
     struct Band {
         double cosine = 0, sine = 0, windowSum = 0;
-        std::vector<double> window;
+        int length = 0;
+        std::shared_ptr<const detail::ToneWindow> window;
         std::vector<std::pair<int, double>> bins;
     };
     int rate, channels, write = 0;
+    int nonzeroSamples = 0;
     AnalysisConfig config;
     std::uint64_t samples = 0;
     std::vector<std::vector<float>> history;
     std::vector<Band> bands;
-    std::vector<std::vector<double>> spatial;
+    Neighbors spatial;
     std::vector<double> window, power, baseline;
     double windowPower = 0, backgroundRms = .03;
+    double attackDecay = 0, releaseDecay = 0;
     bool initialized = false;
     double* input = nullptr;
     fftw_complex* output = nullptr;
     fftw_plan plan = nullptr;
     SpectrumFrame frame;
+    bool vectorized = supportsAvx2();
+    std::vector<detail::ToneBatch> toneBatches;
 
     Impl(int sampleRate, int channelCount, const AnalysisConfig& settings)
         : rate(sampleRate), channels(channelCount), config(settings)
@@ -53,12 +93,15 @@ struct SpectrumAnalyzer::Impl {
         validateAnalysisConfig(config);
         if (rate < 8000 || rate > 192000 || channels < 1 || channels > 8)
             throw std::invalid_argument("Expected 8000-192000 Hz and 1-8 channels");
-        history.assign(channels, std::vector<float>(HistorySize));
+        history.assign(channels, std::vector<float>(2 * HistorySize));
         bands.resize(config.bandCount);
         baseline.resize(config.bandCount);
-        spatial.assign(config.bandCount, std::vector<double>(config.bandCount));
+        spatial = spatialWeights(config.bandCount, config.peakWidth);
         window.resize(FftSize); power.resize(FftSize / 2 + 1);
         frame.sampleRate = rate; frame.channels = channels;
+        frame.hopSize = HopSize;
+        attackDecay = std::exp(-(double(HopSize) / rate) / .006);
+        releaseDecay = std::exp(-(double(HopSize) / rate) / .180);
         frame.heights.resize(config.bandCount); frame.frequencies.resize(config.bandCount);
         for (int i = 0; i < FftSize; ++i) {
             window[i] = .5 - .5 * std::cos(2 * Pi * i / (FftSize - 1));
@@ -68,6 +111,7 @@ struct SpectrumAnalyzer::Impl {
         const double high = std::max(low + 1, std::min(config.highFrequency, rate / 2.0));
         const auto edge = [&](int i) { return low * std::pow(high / low, double(i) / config.bandCount); };
         const double binWidth = double(rate) / FftSize;
+        std::map<int, std::shared_ptr<const detail::ToneWindow>> windows;
         for (int i = 0; i < config.bandCount; ++i) {
             auto& band = bands[i];
             const double first = edge(i), last = edge(i + 1);
@@ -75,24 +119,51 @@ struct SpectrumAnalyzer::Impl {
             frame.frequencies[i] = frequency;
             const double omega = 2 * Pi * frequency / rate;
             band.cosine = std::cos(omega); band.sine = std::sin(omega);
-            const double bandwidth = last - first + double(rate) / HistorySize;
-            const int length = std::clamp(int(rate / bandwidth), 2 * HopSize, HistorySize);
-            band.window.resize(length);
-            for (int n = 0; n < length; ++n) {
-                band.window[n] = .5 - .5 * std::cos(2 * Pi * n / (length - 1));
-                band.windowSum += band.window[n];
+            const double bandwidth = last - first + double(rate) / HistorySize * config.bandwidthOffset;
+            const double requested = bandwidth > 0 ? rate / bandwidth : HistorySize;
+            const int length = int(std::clamp(requested, double(2 * HopSize), double(HistorySize)));
+            auto found = windows.find(length);
+            if (found == windows.end()) {
+                auto values = std::make_shared<detail::ToneWindow>(); values->values.resize(length);
+                for (int n = 0; n < length; ++n) {
+                    values->values[n] = .5 - .5 * std::cos(2 * Pi * n / (length - 1));
+                    values->sum += values->values[n];
+                }
+                found = windows.emplace(length, std::move(values)).first;
             }
+            band.window = found->second; band.length = length; band.windowSum = band.window->sum;
             for (int bin = 1; bin <= FftSize / 2; ++bin) {
                 const double overlap = std::min(last, (bin + .5) * binWidth) - std::max(first, (bin - .5) * binWidth);
                 if (overlap > 0) band.bins.emplace_back(bin, overlap / binWidth);
             }
-            for (int j = 0; j < config.bandCount; ++j) {
-                const double distance = (i - j) / 1.5;
-                spatial[i][j] = std::abs(distance) > 4 ? 0 : std::exp(-.5 * distance * distance);
-            }
         }
-        frame.shortestWindowMs = bands.back().window.size() * 1000.0 / rate;
-        frame.longestWindowMs = bands.front().window.size() * 1000.0 / rate;
+        frame.shortestWindowMs = bands.back().length * 1000.0 / rate;
+        frame.longestWindowMs = bands.front().length * 1000.0 / rate;
+        if (vectorized) {
+            toneBatches.reserve((config.bandCount + 3) / 4);
+            for (int first = 0; first < config.bandCount; first += 4) {
+                detail::ToneBatch batch; batch.firstBand = first; batch.count = std::min(4, config.bandCount - first);
+                bool shared = true;
+                for (int lane = 0; lane < batch.count; ++lane) {
+                    const auto& band = bands[first + lane];
+                    batch.length = std::max(batch.length, band.length);
+                    shared = shared && band.length == bands[first].length;
+                    batch.coefficient[lane] = 2 * band.cosine; batch.cosine[lane] = band.cosine; batch.sine[lane] = band.sine;
+                    batch.denominator[lane] = band.windowSum * band.windowSum * channels;
+                }
+                if (shared) batch.sharedWindow = bands[first].window;
+                else {
+                    batch.paddedWindow.resize(batch.length);
+                    for (int lane = 0; lane < batch.count; ++lane) {
+                        const auto& band = bands[first + lane];
+                        const int offset = batch.length - band.length;
+                        for (int n = 0; n < band.length; ++n) batch.paddedWindow[offset + n].values[lane] = band.window->values[n];
+                    }
+                }
+                toneBatches.push_back(std::move(batch));
+            }
+            for (auto& band : bands) band.window.reset();
+        }
         input = static_cast<double*>(fftw_malloc(sizeof(double) * FftSize));
         output = static_cast<fftw_complex*>(fftw_malloc(sizeof(fftw_complex) * power.size()));
         if (input && output) {
@@ -111,12 +182,33 @@ struct SpectrumAnalyzer::Impl {
         fftw_free(input); fftw_free(output);
     }
 
-    void analyse()
+    template<int ChannelCount>
+    double tonePower(const Band& band, int start) const noexcept
+    {
+        std::array<double, ChannelCount> first{}, second{};
+        std::array<const float*, ChannelCount> source{};
+        for (int ch = 0; ch < ChannelCount; ++ch) source[ch] = history[ch].data() + start;
+        const auto* coefficients = band.window->values.data();
+        for (int n = 0; n < band.length; ++n)
+            for (int ch = 0; ch < ChannelCount; ++ch) {
+                const double next = source[ch][n] * coefficients[n] + 2 * band.cosine * first[ch] - second[ch];
+                second[ch] = first[ch]; first[ch] = next;
+            }
+        double accumulatedPower = 0;
+        for (int ch = 0; ch < ChannelCount; ++ch) {
+            const double real = first[ch] - second[ch] * band.cosine, imaginary = second[ch] * band.sine;
+            accumulatedPower += (real * real + imaginary * imaginary) / (band.windowSum * band.windowSum * channels);
+        }
+        return accumulatedPower;
+    }
+
+    __declspec(noinline) void analyseActive() noexcept
     {
         std::fill(power.begin(), power.end(), 0);
-        for (int ch = 0; ch < channels; ++ch) {
+        for (int ch = 0; nonzeroSamples && ch < channels; ++ch) {
+            const auto* recent = history[ch].data() + write + HistorySize - FftSize;
             for (int i = 0; i < FftSize; ++i)
-                input[i] = history[ch][(write + HistorySize - FftSize + i) % HistorySize] * window[i];
+                input[i] = recent[i] * window[i];
             fftw_execute(plan);
             for (int k = 0; k <= FftSize / 2; ++k) {
                 const double side = k == 0 || k == FftSize / 2 ? 1 : 2;
@@ -130,21 +222,35 @@ struct SpectrumAnalyzer::Impl {
         if (!initialized && rms > .001) backgroundRms = std::max(rms, .025);
         const double adaptation = config.adapt ? std::clamp(.12 / std::max(backgroundRms, .004), .25, 16.0) : 1;
         const double gain = adaptation * std::pow(10.0, config.gainDb / 20);
-        std::array<double, 160> magnitudes{}, tones{};
-        for (int i = 0; i < config.bandCount; ++i) {
+        std::array<double, 160> magnitudes, tones;
+#ifdef SPECTRUM_AVX2_BACKEND
+        std::array<double, 160> vectorPower;
+        if (nonzeroSamples && vectorized) {
+            std::array<const float*, 8> historyEnd{};
+            for (int ch = 0; ch < channels; ++ch) historyEnd[ch] = history[ch].data() + write + HistorySize;
+            detail::analyseToneAvx2(toneBatches.data(), toneBatches.size(), historyEnd.data(), channels, vectorPower.data());
+        }
+#endif
+        for (int i = 0; nonzeroSamples && i < config.bandCount; ++i) {
             const auto& band = bands[i];
             double integrated = 0;
             for (const auto& bin : band.bins) integrated += power[bin.first] * bin.second;
             magnitudes[i] = std::sqrt(integrated) * gain / .16;
+#ifdef SPECTRUM_AVX2_BACKEND
+            if (vectorized) { tones[i] = std::sqrt(2 * vectorPower[i]); continue; }
+#endif
             double tonePower = 0;
-            const int length = int(band.window.size());
-            for (int ch = 0; ch < channels; ++ch) {
+            const int length = band.length;
+            const int start = write + HistorySize - length;
+            if (channels == 1) tonePower = this->tonePower<1>(band, start);
+            else if (channels == 2) tonePower = this->tonePower<2>(band, start);
+            else for (int ch = 0; ch < channels; ++ch) {
                 double first = 0, second = 0;
-                int index = (write + HistorySize - length) % HistorySize;
+                const auto* source = history[ch].data() + start;
+                const auto* coefficients = band.window->values.data();
                 for (int n = 0; n < length; ++n) {
-                    const double next = history[ch][index] * band.window[n] + 2 * band.cosine * first - second;
+                    const double next = source[n] * coefficients[n] + 2 * band.cosine * first - second;
                     second = first; first = next;
-                    if (++index == HistorySize) index = 0;
                 }
                 const double real = first - second * band.cosine, imaginary = second * band.sine;
                 tonePower += (real * real + imaginary * imaginary) / (band.windowSum * band.windowSum * channels);
@@ -154,19 +260,35 @@ struct SpectrumAnalyzer::Impl {
         const double dt = double(HopSize) / rate;
         for (int i = 0; i < config.bandCount; ++i) {
             double shape = 0, tone = 0;
-            for (int j = 0; j < config.bandCount; ++j) {
-                shape = std::max(shape, spatial[i][j] * magnitudes[j]);
-                tone = std::max(tone, spatial[i][j] * tones[j] * gain / .16);
+            for (const auto& neighbor : spatial[i]) {
+                shape = std::max(shape, neighbor.second * magnitudes[neighbor.first]);
+                tone = std::max(tone, neighbor.second * tones[neighbor.first] * gain / .16);
             }
-            const double base = std::pow(std::max(0.0, (shape - .02) / (1 - .02)), 1.2) * gate;
-            baseline[i] = ema(baseline[i], unit(base), dt, base > baseline[i] ? .006 : .180);
-            const double target = std::pow(std::max(0.0, (tone - .02) / (1 - .02)), 1.2);
-            frame.heights[i] = unit((1 - .85) * baseline[i] + .85 * target);
+            const double base = std::pow(std::max(0.0, (shape - config.valleyFloor) / (1 - config.valleyFloor)), config.contrast) * gate;
+            baseline[i] = unit(base) + (baseline[i] - unit(base)) * (base > baseline[i] ? attackDecay : releaseDecay);
+            const double target = std::pow(std::max(0.0, (tone - config.valleyFloor) / (1 - config.valleyFloor)), config.contrast);
+            frame.heights[i] = unit((1 - config.toneWeight) * baseline[i] + config.toneWeight * target);
         }
         if (rms > .0002) backgroundRms = ema(backgroundRms, rms, dt, rms > backgroundRms ? .7 : 7.0);
         initialized = true;
         frame.samples = samples; frame.audioTime = double(samples) / rate;
         frame.rmsDb = rmsDb; frame.autoGainDb = 20 * std::log10(adaptation);
+    }
+
+    void analyse() noexcept
+    {
+        const auto started = std::chrono::steady_clock::now();
+        if (nonzeroSamples) analyseActive();
+        else {
+            const double adaptation = config.adapt ? std::clamp(.12 / std::max(backgroundRms, .004), .25, 16.0) : 1;
+            for (int i = 0; i < config.bandCount; ++i) {
+                baseline[i] *= releaseDecay;
+                frame.heights[i] = unit((1 - config.toneWeight) * baseline[i]);
+            }
+            initialized = true; frame.samples = samples; frame.audioTime = double(samples) / rate;
+            frame.rmsDb = -120; frame.autoGainDb = 20 * std::log10(adaptation);
+        }
+        frame.processingMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     }
 };
 
@@ -174,16 +296,32 @@ SpectrumAnalyzer::SpectrumAnalyzer(int sampleRate, int channels, const AnalysisC
     : impl(std::make_unique<Impl>(sampleRate, channels, config)) {}
 SpectrumAnalyzer::~SpectrumAnalyzer() = default;
 SpectrumFrame SpectrumAnalyzer::snapshot() const { return impl->frame; }
+void SpectrumAnalyzer::snapshot(SpectrumFrame& destination) const { destination = impl->frame; }
 void SpectrumAnalyzer::reset() { impl = std::make_unique<Impl>(impl->rate, impl->channels, impl->config); }
+void SpectrumAnalyzer::setConfig(const AnalysisConfig& config)
+{
+    validateAnalysisConfig(config);
+    const auto& old = impl->config;
+    if (old.bandCount != config.bandCount || old.lowFrequency != config.lowFrequency || old.highFrequency != config.highFrequency ||
+        old.bandwidthOffset != config.bandwidthOffset) {
+        impl = std::make_unique<Impl>(impl->rate, impl->channels, config);
+    } else {
+        if (old.peakWidth != config.peakWidth) impl->spatial = spatialWeights(config.bandCount, config.peakWidth);
+        impl->config = config;
+    }
+}
 void SpectrumAnalyzer::push(const float* values, std::size_t frames)
 {
     if (!values && frames) throw std::invalid_argument("PCM pointer is null");
     for (std::size_t i = 0; i < frames; ++i) {
         for (int ch = 0; ch < impl->channels; ++ch) {
             const float x = values[i * impl->channels + ch];
-            impl->history[ch][impl->write] = std::isfinite(x) ? std::clamp(x, -1.0f, 1.0f) : 0;
+            const float sample = std::isfinite(x) ? std::clamp(x, -1.0f, 1.0f) : 0;
+            impl->nonzeroSamples += int(sample != 0) - int(impl->history[ch][impl->write] != 0);
+            impl->history[ch][impl->write] = sample;
+            impl->history[ch][impl->write + HistorySize] = sample;
         }
-        impl->write = (impl->write + 1) % HistorySize;
+        impl->write = (impl->write + 1) & (HistorySize - 1);
         if (++impl->samples >= FftSize && impl->samples % HopSize == 0) impl->analyse();
     }
 }

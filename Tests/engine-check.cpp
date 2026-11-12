@@ -102,11 +102,11 @@ void hardware(int seconds)
     if (stopMs > 2000) throw std::runtime_error("Loaded capture did not promptly cancel");
 }
 
-void benchmark(int rate)
+void benchmark(int rate, bool silent = false)
 {
     constexpr int seconds = 30;
     std::vector<float> pcm(std::size_t(rate) * seconds * 2);
-    for (int i = 0; i < rate * seconds; ++i) {
+    for (int i = 0; !silent && i < rate * seconds; ++i) {
         const double t = double(i) / rate;
         pcm[i * 2] = float(.12 * std::sin(6.283185307179586 * 120 * t) * (.5 + .5 * std::sin(6.283185307179586 * 2 * t)));
         pcm[i * 2 + 1] = float(.08 * std::sin(6.283185307179586 * 1600 * t));
@@ -120,7 +120,7 @@ void benchmark(int rate)
     }
     const double wall = std::chrono::duration<double>(Clock::now() - start).count();
     std::sort(hops.begin(), hops.end());
-    std::cout << "{\"rate\":" << rate << ",\"channels\":2,\"audioSeconds\":30,\"wallSeconds\":" << wall << ",\"cpuSeconds\":" << cpuTime() - cpu
+    std::cout << "{\"rate\":" << rate << ",\"silent\":" << (silent ? "true" : "false") << ",\"channels\":2,\"audioSeconds\":30,\"wallSeconds\":" << wall << ",\"cpuSeconds\":" << cpuTime() - cpu
         << ",\"realTimeFactor\":" << wall / seconds << ",\"hopP95Ms\":" << hops[hops.size() * 95 / 100] << ",\"hopMaximumMs\":" << hops.back() << "}\n";
     if (wall >= seconds) throw std::runtime_error("Default analysis is slower than realtime");
 }
@@ -146,6 +146,7 @@ int wmain(int argc, wchar_t** argv)
         std::cout << std::setprecision(12);
         const std::wstring mode = argc > 1 ? argv[1] : L"";
         if (mode == L"--clock") captureClock();
+        else if (mode == L"--benchmark-silence") { benchmark(44100, true); benchmark(48000, true); }
         else if (mode == L"--benchmark") { benchmark(44100); benchmark(48000); }
         else if (mode == L"--hardware") hardware(argc > 2 ? std::clamp(std::stoi(argv[2]), 1, 3600) : 5);
         else if (mode == L"--devices") {

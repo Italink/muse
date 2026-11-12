@@ -43,6 +43,9 @@ struct ExampleWidget::Impl {
     QPushButton *play;
     QCheckBox *audible, *loop, *adapt;
     QDoubleSpinBox *begin, *end, *gain;
+    QSpinBox* bandCount;
+    QDoubleSpinBox *low, *high, *response, *peakWidth, *contrast, *floor, *bodyMix;
+    spectrum::AnalysisConfig appliedConfig;
     QLabel *status, *metrics;
     SpectrumView* view;
     QWidget *deviceControls, *fileControls;
@@ -77,9 +80,37 @@ struct ExampleWidget::Impl {
         clips->addWidget(new QLabel("片段")); clips->addWidget(begin); clips->addWidget(new QLabel("至")); clips->addWidget(end);
         audible = new QCheckBox("播放声音"); audible->setChecked(true); loop = new QCheckBox("循环"); loop->setChecked(true);
         clips->addWidget(audible); clips->addWidget(loop); clips->addStretch(); layout->addWidget(fileControls);
+        auto* effects = new QGroupBox("效果参数"); auto* effectLayout = new QGridLayout(effects);
+        bandCount = new QSpinBox; bandCount->setRange(16, 160); bandCount->setSingleStep(16);
+        const auto number = [](double minimum, double maximum, double step, int decimals) {
+            auto* value = new QDoubleSpinBox; value->setRange(minimum, maximum); value->setSingleStep(step); value->setDecimals(decimals); return value;
+        };
+        low = number(1, 96000, 10, 1); high = number(1, 96000, 100, 1);
+        response = number(0, 8, .25, 2); peakWidth = number(.25, 12, .25, 2);
+        contrast = number(.5, 3, .1, 2); floor = number(0, 30, 1, 1); floor->setSuffix("%");
+        bodyMix = number(0, 100, 5, 0); bodyMix->setSuffix("%");
+        bandCount->setObjectName("effectBandCount"); low->setObjectName("effectLowFrequency"); high->setObjectName("effectHighFrequency");
+        peakWidth->setObjectName("effectPeakWidth"); response->setObjectName("effectResponse");
+        const auto field = [&](int row, int column, const QString& label, QWidget* editor) {
+            effectLayout->addWidget(new QLabel(label), row, column * 2); effectLayout->addWidget(editor, row, column * 2 + 1);
+        };
+        field(0, 0, "柱数", bandCount); field(0, 1, "起始 Hz", low); field(0, 2, "截止 Hz", high); field(0, 3, "变窗响应", response);
+        field(1, 0, "峰宽 / 柱", peakWidth); field(1, 1, "幅度曲线", contrast); field(1, 2, "谷底阈值", floor); field(1, 3, "原生谱体", bodyMix);
+        response->setToolTip("值越大，观察窗越短、响应越快，低频分辨率会下降；默认 1。");
+        peakWidth->setToolTip("相邻柱形成峰簇的宽度；值大时峰更宽、邻柱联动更明显。");
+        contrast->setToolTip("大于 1 时压低肩部、突出强峰；小于 1 时抬起细小变化。");
+        floor->setToolTip("压低较弱的谱体，突出峰谷差异。");
+        bodyMix->setToolTip("原生变窗谱体的占比，其余为基础谱体；默认 85%。");
+        auto* apply = new QPushButton("应用效果参数"); auto* defaults = new QPushButton("恢复默认效果");
+        apply->setObjectName("applyEffects"); defaults->setObjectName("resetEffects");
+        effectLayout->addWidget(apply, 2, 4, 1, 2); effectLayout->addWidget(defaults, 2, 6, 1, 2);
+        auto* effectHint = new QLabel("调参保留播放进度；改变柱数、频段或变窗响应时，频谱需短暂重新积累。");
+        effectHint->setWordWrap(true); effectHint->setStyleSheet("color:#8ea7b8;");
+        effectLayout->addWidget(effectHint, 3, 0, 1, 8);
+        layout->addWidget(effects);
         auto* settings = new QHBoxLayout;
         gain = new QDoubleSpinBox; gain->setRange(-24, 24); gain->setSingleStep(3); gain->setSuffix(" dB");
-        gain->setToolTip("调节显示幅度；变更后清空分析历史并从片段起点重播。");
+        gain->setToolTip("即时调节显示幅度，保留音乐播放位置。");
         adapt = new QCheckBox("电平适应"); adapt->setChecked(true);
         settings->addWidget(new QLabel("显示增益")); settings->addWidget(gain); settings->addWidget(adapt); settings->addStretch(); layout->addLayout(settings);
         status = new QLabel; status->setTextFormat(Qt::PlainText); status->setWordWrap(true); layout->addWidget(status);
@@ -100,16 +131,41 @@ struct ExampleWidget::Impl {
         for (auto* box : {audible, loop}) QObject::connect(box, &QCheckBox::toggled, window, [this] { applySource(); });
         for (auto* spin : {begin, end}) QObject::connect(spin, &QDoubleSpinBox::editingFinished, window, [this] { applySource(); });
         const auto configure = [this] {
-            spectrum::AnalysisConfig config; config.gainDb = gain->value(); config.adapt = adapt->isChecked(); session.setAnalysisConfig(config);
+            if (updating) return;
+            appliedConfig.gainDb = gain->value(); appliedConfig.adapt = adapt->isChecked(); session.setAnalysisConfig(appliedConfig);
         };
         QObject::connect(gain, &QDoubleSpinBox::valueChanged, window, configure);
         QObject::connect(adapt, &QCheckBox::toggled, window, configure);
+        QObject::connect(apply, &QPushButton::clicked, window, [this] { applyEffects(); });
+        QObject::connect(defaults, &QPushButton::clicked, window, [this] { window->setAnalysisConfig({}); });
         QObject::connect(&timer, &QTimer::timeout, window, [this] { update(); }); timer.start(16);
         QObject::connect(&devicesTimer, &QTimer::timeout, window, [this] {
             if (!device->view()->isVisible() && source->currentData().toInt() == int(spectrum::AudioSource::Output)) refreshDevices();
         });
+        loadEffects({});
         refreshDevices();
         devicesTimer.start(2000); applySource();
+    }
+
+    void loadEffects(const spectrum::AnalysisConfig& config)
+    {
+        spectrum::validateAnalysisConfig(config);
+        updating = true;
+        bandCount->setValue(config.bandCount); low->setValue(config.lowFrequency); high->setValue(config.highFrequency);
+        response->setValue(config.bandwidthOffset); peakWidth->setValue(config.peakWidth); contrast->setValue(config.contrast);
+        floor->setValue(config.valleyFloor * 100); bodyMix->setValue(config.toneWeight * 100);
+        gain->setValue(config.gainDb); adapt->setChecked(config.adapt); updating = false;
+        session.setAnalysisConfig(config); appliedConfig = config; uiError.clear();
+    }
+    void applyEffects()
+    {
+        spectrum::AnalysisConfig config;
+        config.bandCount = bandCount->value(); config.lowFrequency = low->value(); config.highFrequency = high->value();
+        config.bandwidthOffset = response->value(); config.peakWidth = peakWidth->value(); config.contrast = contrast->value();
+        config.valleyFloor = floor->value() / 100; config.toneWeight = bodyMix->value() / 100;
+        config.gainDb = gain->value(); config.adapt = adapt->isChecked();
+        try { session.setAnalysisConfig(config); appliedConfig = config; uiError.clear(); }
+        catch (const std::exception& error) { uiError = "效果参数未应用 · " + QString::fromUtf8(error.what()); }
     }
 
     void applySource()
@@ -146,7 +202,10 @@ struct ExampleWidget::Impl {
 
     void update()
     {
-        latest = session.snapshot(); view->frame = latest.spectrum; view->update();
+        session.snapshot(latest);
+        const bool redraw = view->frame.heights != latest.spectrum.heights || view->frame.frequencies != latest.spectrum.frequencies;
+        view->frame = latest.spectrum;
+        if (redraw) view->update();
         const auto error = uiError.isEmpty() ? QString::fromStdString(latest.error) : uiError;
         const auto name = latest.source == spectrum::AudioSource::File ? QFileInfo(QString::fromStdString(latest.name)).fileName() : QString::fromStdString(latest.name);
         if (!error.isEmpty()) status->setText((latest.source == spectrum::AudioSource::Output ? "捕获暂不可用，正在重连 · " : "音频状态 · ") + error);
@@ -157,8 +216,10 @@ struct ExampleWidget::Impl {
         status->setStyleSheet(error.isEmpty() ? "color:#becfda;" : "color:#f49b91;"); status->setToolTip(QString::fromStdString(latest.name));
         play->setText(latest.paused || latest.ended ? "播放" : "暂停");
         const auto& frame = latest.spectrum;
-        metrics->setText(frame.sampleRate ? QString("%1 Hz · %2 声道 · %3 柱 · 输入 %4 dBFS · 电平适应 %5 dB")
-            .arg(frame.sampleRate).arg(frame.channels).arg(frame.heights.size()).arg(frame.rmsDb, 0, 'f', 1).arg(frame.autoGainDb, 0, 'f', 1) : QString());
+        metrics->setText(frame.sampleRate ? QString("%1 Hz · %2 声道 · %3 柱 · 输入 %4 dBFS · 电平适应 %5 dB · 分析 %6 ms")
+            .arg(frame.sampleRate).arg(frame.channels).arg(frame.heights.size()).arg(frame.rmsDb, 0, 'f', 1).arg(frame.autoGainDb, 0, 'f', 1)
+            .arg(frame.processingMilliseconds, 0, 'f', 3) : QString());
+        metrics->setToolTip(QString("当前观察窗 %1–%2 ms；单次分析耗时不含音频缓冲和界面绘制。").arg(frame.shortestWindowMs, 0, 'f', 1).arg(frame.longestWindowMs, 0, 'f', 1));
     }
 };
 
@@ -178,6 +239,8 @@ void ExampleWidget::selectOutput(const QString& id)
     impl->updating = false; impl->applySource();
 }
 void ExampleWidget::setSilent(bool silent) { impl->audible->setChecked(!silent); }
+void ExampleWidget::setAnalysisConfig(const spectrum::AnalysisConfig& config) { impl->loadEffects(config); }
+
 bool ExampleWidget::saveSnapshot(const QString& path)
 {
     impl->update();
@@ -186,10 +249,17 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     QJsonObject state; state["ready"] = latest.ready;
     state["error"] = impl->uiError.isEmpty() ? QString::fromStdString(latest.error) : impl->uiError;
     state["source"] = int(latest.source); state["name"] = QString::fromStdString(latest.name);
+    state["generation"] = int(latest.generation);
     state["deviceId"] = QString::fromStdWString(latest.outputDeviceId); state["deviceSelection"] = impl->device->currentData().toString();
     state["position"] = latest.position; state["duration"] = latest.duration; state["audioTime"] = frame.audioTime;
     state["sampleRate"] = frame.sampleRate; state["channels"] = frame.channels; state["rmsDb"] = frame.rmsDb;
     state["audible"] = impl->audible->isChecked(); state["deviceControlsEnabled"] = impl->deviceControls->isEnabled();
+    const auto& config = impl->appliedConfig;
+    QJsonObject parameters;
+    parameters["bandCount"] = config.bandCount; parameters["lowFrequency"] = config.lowFrequency; parameters["highFrequency"] = config.highFrequency;
+    parameters["bandwidthOffset"] = config.bandwidthOffset; parameters["peakWidth"] = config.peakWidth; parameters["contrast"] = config.contrast;
+    parameters["valleyFloor"] = config.valleyFloor; parameters["toneWeight"] = config.toneWeight; parameters["gainDb"] = config.gainDb; parameters["adapt"] = config.adapt;
+    state["parameters"] = parameters; state["processingMilliseconds"] = frame.processingMilliseconds;
     QJsonArray heights; for (double value : frame.heights) heights.append(value); state["heights"] = heights;
     QJsonArray devices;
     for (int i = 0; i < impl->device->count(); ++i) { QJsonObject device; device["id"] = impl->device->itemData(i).toString(); device["name"] = impl->device->itemText(i); devices.append(device); }

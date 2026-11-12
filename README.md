@@ -17,6 +17,8 @@ windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/Q
 
 默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
 
+效果面板可调柱数、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。调参保留音乐播放位置；改变布局或观察窗只清空分析历史。显示增益与电平适应即时生效。
+
 “打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
 
 ```powershell
@@ -49,7 +51,7 @@ auto state = session.snapshot();
 session.stop();
 ```
 
-会话构造后停止，设置源后运行。命令与快照可跨线程调用；销毁前需结束其他调用。stop 同步等待旧任务释放，可重复调用并再次启动。文件暂停不推进分析；更改配置会清除历史并从片段起点重播。设备运行错误进入快照并自动重试，文件错误等待新的请求。
+会话构造后停止，设置源后运行。命令与快照可跨线程调用；销毁前需结束其他调用。stop 同步等待旧任务释放，可重复调用并再次启动。文件暂停不推进分析；效果映射调整保留历史，布局或变窗调整清除分析历史，音乐播放位置保持。设备运行错误进入快照并自动重试，文件错误等待新的请求。
 
 仅构建库不需要 Qt：
 
@@ -64,6 +66,8 @@ cmake --install build/core --prefix build/sdk
 ## 验证与打包
 
 普通 CTest 不依赖真实设备或用户音乐，包含确认输出逐帧对照、分块一致性、反相声道、静音收敛、reset、输入校验，以及文件/会话生命周期和 Qt 启动检查。
+
+Release 默认启用运行时 CPU 检测的四频带 AVX2 和可用时的 IPO/LTCG。处理 30 秒 stereo 的同机基准约为 0.25/0.28 秒（44.1/48 kHz），较本轮最初降低约 83%；不支持 AVX2 时自动回退。实时调用可预分配并复用 `SpectrumFrame` 或 `SessionSnapshot`，再调用 `snapshot(destination)`。实现取舍、零 C++ 堆分配检查和复测命令见[性能记录](docs/design/engine-performance.md)。
 
 ```powershell
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck

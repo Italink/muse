@@ -53,6 +53,7 @@ public:
     void restart();
     void stop();
     SessionSnapshot snapshot() const;
+    void snapshot(SessionSnapshot& destination) const;
 
 private:
     struct Impl;

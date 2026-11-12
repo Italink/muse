@@ -9,6 +9,16 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [Console]::OutputEncoding
 
+function Invoke-PackageNative([string]$Executable, [string[]]$Arguments) {
+    $nativeErrorPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $Executable @Arguments
+        $nativeExitCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $nativeErrorPreference }
+    if ($nativeExitCode -ne 0) { throw "$Executable failed with exit code $nativeExitCode" }
+}
+
 function Copy-NativeDependencies([string]$BinDirectory) {
     $nativeQueue = New-Object 'System.Collections.Generic.Queue[string]'
     $nativeCopied = New-Object 'System.Collections.Generic.List[string]'
@@ -51,29 +61,25 @@ if (-not (Test-Path -LiteralPath $packageQtLicenses)) { throw 'Pass -QtSource po
 Push-Location -LiteralPath $packageRoot
 try {
     if (-not $SkipBuild) {
-        cmake --preset windows-msvc-release -B $BuildDirectory
-        if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
-        cmake --build $BuildDirectory --parallel 8
-        if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
-        ctest --test-dir $BuildDirectory --output-on-failure
-        if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
+        Invoke-PackageNative -Executable cmake -Arguments @('--preset', 'windows-msvc-release', '-B', $BuildDirectory)
+        Invoke-PackageNative -Executable cmake -Arguments @('--build', $BuildDirectory, '--parallel', '8')
+        Invoke-PackageNative -Executable ctest -Arguments @('--test-dir', $BuildDirectory, '--output-on-failure')
     }
     $packageRevision = (git rev-parse --short HEAD).Trim()
     $packageName = 'SpectrumEngine-windows-x64-' + $packageRevision + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
     $packagePath = Join-Path ([System.IO.Path]::GetFullPath($OutputDirectory)) $packageName
     [void](New-Item -ItemType Directory -Path $packagePath)
-    cmake --install $BuildDirectory --prefix $packagePath
-    if ($LASTEXITCODE -ne 0) { throw 'Install failed.' }
+    Invoke-PackageNative -Executable cmake -Arguments @('--install', $BuildDirectory, '--prefix', $packagePath)
     $packageBin = Join-Path $packagePath 'bin'
     $packageExe = Join-Path $packageBin 'QtDemo.exe'
-    windeployqt --release --compiler-runtime --no-translations --include-plugins qoffscreen --skip-plugin-types generic,networkinformation,tls --dir $packageBin $packageExe
-    if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed.' }
+    Invoke-PackageNative -Executable windeployqt -Arguments @('--release', '--compiler-runtime', '--no-translations',
+        '--include-plugins', 'qoffscreen', '--skip-plugin-types', 'generic,networkinformation,tls', '--dir', $packageBin, $packageExe)
     if ($env:VCToolsRedistDir) {
         $packageCrt = Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT'
         if (Test-Path -LiteralPath $packageCrt) {
             Get-ChildItem -LiteralPath $packageCrt -Filter '*.dll' -File | Copy-Item -Destination $packageBin
-        }
-    }
+        } else { throw 'The MSVC app-local CRT directory was not found.' }
+    } else { throw 'VCToolsRedistDir is missing; load the MSVC developer environment first.' }
     $packageNativeDependencies = @(Copy-NativeDependencies $packageBin)
     $packageLicenseRoot = Join-Path $packagePath 'share/licenses/SpectrumEngine'
     Copy-Item -LiteralPath $packageQtLicenses -Destination (Join-Path $packageLicenseRoot 'Qt') -Recurse
