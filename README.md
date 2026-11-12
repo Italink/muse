@@ -11,8 +11,8 @@ Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认�
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
-windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/QtDemo.exe
-& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe
+windeployqt --release --no-translations build/windows-msvc-release/demo/qtdemo/QtDemo.exe
+& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe
 ```
 
 默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
@@ -24,18 +24,18 @@ windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/Q
 “打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
 
 ```powershell
-& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --file 'C:\Music\music.ogg'
-& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
-& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --microphone
-& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --file 'C:\Music\music.ogg'
+& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --microphone
+& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
 ```
 
 ## 公共 C++ 接口
 
-正式入口位于 [Realtime.h](Src/Spectrum/Realtime.h) 和 [Session.h](Src/Spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。PCM 分析、每线程独立 reader、节奏事件和热配置见[实时核心](docs/design/realtime-core.md)，托管音源、错误与迁移约定见[统一会话](docs/design/realtime-session.md)。
+正式入口位于 [Realtime.h](src/spectrum/Realtime.h) 和 [Session.h](src/spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。PCM 分析、每线程独立 reader、节奏事件和热配置见[实时核心](docs/design/realtime-core.md)，托管音源、错误与迁移约定见[统一会话](docs/design/realtime-session.md)。
 
 ```cpp
-#include <Spectrum/Realtime.h>
+#include <spectrum/Realtime.h>
 
 spectrum::AudioAnalyzer analyzer({48000, 2});
 auto reader = analyzer.reader();
@@ -48,7 +48,7 @@ const auto& frame = reader.read();
 `frame.rhythm` 提供原始低/中/高频能量、音头/重音状态、节拍状态与可选 BPM/相位估计，`frame.events` 提供本次读取期间的类型化事件。节奏使用显示处理前的 FFT power，显示调参和布局重建不会重置已跟踪节奏。Qt 已提供节奏面板；积累数秒且证据足够后才显示 BPM。算法来源与局限见 [RhythmFrame 说明](docs/design/rhythm-frame.md)。
 
 ```cpp
-#include <Spectrum/Session.h>
+#include <spectrum/Session.h>
 
 spectrum::AudioSession session;
 auto reader = session.reader();
@@ -63,17 +63,17 @@ const auto& state = reader.read();
 session.stop();
 ```
 
-会话构造后停止，启动音源后自行驱动分析。控制命令可跨线程调用，每个读取线程使用独立 reader；销毁前需结束其他成员调用。stop 同步等待旧任务释放，可重复调用并再次启动。暂停期间可准备参数，恢复后在库内 Tick 应用；停止保留目标。循环、重播和换源产生新 streamId，reader 与配置保留。设备运行错误进入 `input.error` 并自动重试，文件错误等待新的请求。旧 `SpectrumAnalyzer`、`SourceConfig`、`snapshot()` 及全局 SpectrumEngine/SpectrumProvider 入口保留兼容适配。
+会话构造后停止，启动音源后自行驱动分析。控制命令可跨线程调用，每个读取线程使用独立 reader；销毁前需结束其他成员调用。stop 同步等待旧任务释放，可重复调用并再次启动。暂停期间可准备参数，恢复后在库内 Tick 应用；停止保留目标。循环、重播和换源产生新 streamId，reader 与配置保留。设备运行错误进入 `input.error` 并自动重试，文件错误等待新的请求。`SpectrumAnalyzer`、`SourceConfig` 和会话 `snapshot()` 适配入口继续可用。
 
 仅构建库不需要 Qt：
 
 ```powershell
-cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF '-DCMAKE_POLICY_VERSION_MINIMUM=3.5'
+cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF
 cmake --build build/core --parallel 8
 cmake --install build/core --prefix build/sdk
 ```
 
-安装后使用 `find_package(SpectrumEngine CONFIG REQUIRED)`，链接 `SpectrumEngine::SpectrumEngine`，并将安装目录加入 `CMAKE_PREFIX_PATH`。静态依赖由 target 传递。旧的全局 SpectrumEngine/SpectrumProvider 接口与 ConsoleDemo 保留编译兼容，正式 QtDemo 使用新接口。
+安装后使用 `find_package(SpectrumEngine CONFIG REQUIRED)`，链接 `SpectrumEngine::SpectrumEngine`，并将安装目录加入 `CMAKE_PREFIX_PATH`。静态依赖由 target 传递。公共头路径统一为小写目录，例如 `<spectrum/Session.h>`；旧全局 SpectrumEngine/SpectrumProvider、ConsoleDemo 和研究原型已移除，迁移与清理范围见[仓库清理](docs/design/repository-cleanup.md)。
 
 ## 验证与打包
 
@@ -83,13 +83,13 @@ Release 默认启用运行时 CPU 检测的四频带 AVX2 和可用时的 IPO/LT
 
 ```powershell
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& .\build\windows-msvc-release\Tests\SpectrumEngineCheck.exe --benchmark
-& .\build\windows-msvc-release\Tests\SpectrumEngineCheck.exe --hardware 300
+& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --benchmark
+& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --hardware 300
 .\tools\package.ps1 -QtSource E:\Qt\qtbase-dev\src
 ```
 
 打包脚本完成构建、测试、安装、Qt 插件与运行库部署，并收集依赖授权和对应项目源码。产物位于 `build/dist/`，解压后运行 `bin/QtDemo.exe`；manifest 记录源版本和文件 SHA256。用户音乐与 ignored 研究缓存不进入包。测试结果与限制见[交付验证](docs/design/production-engine-validation.md)，第三方来源见[授权记录](docs/THIRD_PARTY_NOTICES.md)。
 
-## 研究原型
+## 研究记录
 
-[保留的原型](Demo/SpectrumMotionPrototype/README.md)用于核对已确认效果与历史候选。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。原型与正式库使用相同默认频谱输出；正式运行路径只计算确认方案的实际依赖。
+历史原型保留在[清理前 commit](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype)。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。清理前原型的 338 帧独立输出已固化为 [oracle](tests/fixtures/README.md)，正式库逐帧对照该 fixture。

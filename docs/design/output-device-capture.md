@@ -1,5 +1,7 @@
 # Qt 实时捕获输出设备
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+
 日期：2026-11-12。为现有系统声音路径补充输出设备选择与重连，分析算法及参数保持已确认的“变窗 · 重叠覆盖”。
 
 ## 使用方式
@@ -15,7 +17,7 @@
 默认启动即实时捕获。也可指定设备 ID：
 
 ```powershell
-.\Demo\SpectrumMotionPrototype\run.ps1 -OutputDeviceId '{0.0.0.00000000}.{endpoint-guid}'
+.\demo\SpectrumMotionPrototype\run.ps1 -OutputDeviceId '{0.0.0.00000000}.{endpoint-guid}'
 ```
 
 ## 验证
@@ -23,11 +25,11 @@
 ```powershell
 . E:\Qt\qtbase-dev\enable-dev-env.ps1
 cmake --build --preset windows-msvc-release --target SpectrumMotionPrototype SpectrumLoopbackCheck --parallel 8
-& .\build\windows-msvc-release\Demo\SpectrumMotionPrototype\SpectrumLoopbackCheck.exe --list
-& .\build\windows-msvc-release\Demo\SpectrumMotionPrototype\SpectrumLoopbackCheck.exe '音乐路径.ogg'
+& .\build\windows-msvc-release\demo\SpectrumMotionPrototype\SpectrumLoopbackCheck.exe --list
+& .\build\windows-msvc-release\demo\SpectrumMotionPrototype\SpectrumLoopbackCheck.exe '音乐路径.ogg'
 ```
 
-[硬件检查器](../research/experiments/loopback-device-check.cpp)使用实际 AudioSession、设备枚举和 WASAPI，检查无效 ID 报错、切回默认设备后恢复、音频分析推进和逐个显式选择设备。传入音乐时额外短暂播放该文件，确认默认设备采集得到非零频谱；不改变系统默认设备。
+[硬件检查器](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/loopback-device-check.cpp)使用实际 AudioSession、设备枚举和 WASAPI，检查无效 ID 报错、切回默认设备后恢复、音频分析推进和逐个显式选择设备。传入音乐时额外短暂播放该文件，确认默认设备采集得到非零频谱；不改变系统默认设备。
 
 本机 6 个 active 输出均成功建立采集；其中 5 个为 48 kHz，虚拟输出为 44.1 kHz。默认设备捕获用户提供的 Ogg 时，第 20 行最大柱高约 0.935，输入峰值 RMS 约 -7.52 dBFS。断开真实硬件及更改 Windows 默认输出的自动恢复仍需对应环境下验证；本轮没有切换用户的系统默认设备。
 

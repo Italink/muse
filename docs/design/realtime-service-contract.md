@@ -82,7 +82,7 @@ AnalysisFrame
 
 ## 调用示例
 
-以下为已实现 interface 的调用示意。`Result<T>` 表示成功值或错误；示例中的绘图、错误显示与事件处理函数由调用方提供。可直接构建的完整 consumer 位于 `Tests/sdk-consumer`，也随 SDK 安装。
+以下为已实现 interface 的调用示意。`Result<T>` 表示成功值或错误；示例中的绘图、错误显示与事件处理函数由调用方提供。可直接构建的完整 consumer 位于 `tests/sdk-consumer`，也随 SDK 安装。
 
 创建会话，并为不同读取线程各创建一个 reader：
 

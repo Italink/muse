@@ -1,5 +1,7 @@
 # 第六轮：通用 novelty 驱动与频谱分辨率消融
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+
 历史记录。当前原型见[第七轮](spectrum-rhythm-iteration7.md)：逐频带活动、变窗原生响应与连续滤波器已接入，用户已认可变窗原生响应作为后续基线。
 
 日期：2026-11-11。基线为 `2d80060`。唯一试听素材仍是用户指定的 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)。本轮不根据该曲的频点、BPM、画面时间或柱高调参，全部候选保持 40–12000 Hz、64 个 log bands。
@@ -24,7 +26,7 @@ novelty + motion state + amplitude -> displayed height
 
 第五轮默认综合模式的共同重音，主要由短时总能量和低频能量的相对上升决定。总能量近似不变而音符改变时，该路径可能没有新事件。原有局部区域虽有谱变化检测，其结果没有完整补入这一共同驱动。
 
-新增 [SpectralNovelty.h](../../Demo/SpectrumMotionPrototype/SpectralNovelty.h)，在短窗功率上计算：
+新增 [SpectralNovelty.h](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/SpectralNovelty.h)，在短窗功率上计算：
 
 ```text
 q[b] = sqrt(P[b] / sum(P))
@@ -60,7 +62,7 @@ score = clamp((novelty-threshold) / max(0.04, 3*d), 0, 1)
 
 ## 与曲目无关的性质验证
 
-[spectral-novelty-check.cpp](../research/experiments/spectral-novelty-check.cpp)直接调用实际 C++ 模块，用非音频的功率向量验证数学性质，不向网站增加其他音乐 case：
+[spectral-novelty-check.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectral-novelty-check.cpp)直接调用实际 C++ 模块，用非音频的功率向量验证数学性质，不向网站增加其他音乐 case：
 
 | 检查 | 结果 |
 |---|---|
@@ -110,9 +112,9 @@ score = clamp((novelty-threshold) / max(0.04, 3*d), 0, 1)
 
 ## 页面、Qt 与复现
 
-[本机对比页](../../build/research/rhythm-motion/rhythm-comparison.html)默认显示第 7/12/13 行；另外可切换窗口、空间核与聚合、第五轮动作组。每组只显示三行，始终只有同一个视频。切组不改变播放状态或位置，canvas 已标出物理频率。
+本机对比页（历史生成文件 `build/research/rhythm-motion/rhythm-comparison.html`）默认显示第 7/12/13 行；另外可切换窗口、空间核与聚合、第五轮动作组。每组只显示三行，始终只有同一个视频。切组不改变播放状态或位置，canvas 已标出物理频率。
 
-Qt Release 构建通过；同一视频分别运行 rhythm、peaks、motion，导出行数为 14/7/7。网页验证了播放、暂停冻结、前后拖动、循环、四组数据与标题映射，以及播放中切组；未发现 JavaScript 异常。正式 `Src/` 引擎未改动。
+Qt Release 构建通过；同一视频分别运行 rhythm、peaks、motion，导出行数为 14/7/7。网页验证了播放、暂停冻结、前后拖动、循环、四组数据与标题映射，以及播放中切组；未发现 JavaScript 异常。正式 `src/` 引擎未改动。
 
 采集器与性质检查使用现有 MSVC 环境构建。完整采集方式沿用上一轮；另用同一输入的 `scale=0.5`、`scale=0.25` 和 `maxSeconds=8` 分别生成 `-half-gain.csv`、`-quarter-gain.csv`、`-prefix.csv`，无需新增素材。
 
@@ -124,6 +126,6 @@ python docs/research/experiments/rhythm-iteration6-analysis.py
 python docs/research/experiments/rhythm-motion-report.py
 ```
 
-[测量脚本](../research/experiments/rhythm-iteration6-analysis.py)保留旧基线 CSV 与本轮窗口候选 CSV 的核对，文件位于 ignored 的本机缓存中；重现历史对照需要相应基线采集。详细记录见 [results.json](../research/experiments/rhythm-iteration6-results.json)。[浏览器检查脚本](../research/experiments/check-rhythm-video.cjs)使用 Node 内置 WebSocket 和独立 Edge CDP 实例，端口可通过命令行指定；音视频缓存均不提交。
+[测量脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-iteration6-analysis.py)保留旧基线 CSV 与本轮窗口候选 CSV 的核对，文件位于 ignored 的本机缓存中；重现历史对照需要相应基线采集。详细记录见 [results.json](../research/experiments/rhythm-iteration6-results.json)。[浏览器检查脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/check-rhythm-video.cjs)使用 Node 内置 WebSocket 和独立 Edge CDP 实例，端口可通过命令行指定；音视频缓存均不提交。
 
 当前得到的是有公式依据、可检验的独立候选。仍需继续验证颤音和密集重触发、低频分辨率与弱声部的表现；没有将事件数、峰谷比或更高的柱体当作已经达到 AE 节奏感的证据。

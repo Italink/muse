@@ -1,0 +1,6 @@
+find_package(Qt6 COMPONENTS Widgets REQUIRED)
+add_executable(QtDemo WIN32 ExampleWidget.h ExampleWidget.cpp main.cpp)
+target_link_libraries(QtDemo PRIVATE Qt6::Widgets SpectrumEngine)
+target_compile_options(QtDemo PRIVATE /utf-8 /W4)
+set_target_properties(QtDemo PROPERTIES FOLDER "demo")
+install(TARGETS QtDemo RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

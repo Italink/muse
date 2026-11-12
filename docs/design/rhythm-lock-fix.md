@@ -40,7 +40,7 @@ ctest --test-dir build/windows-msvc-release -R '^spectrum.rhythm$' --output-on-f
 
 ```powershell
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& ./build/windows-msvc-release/Tests/SpectrumEngineCheck.exe --rhythm-live 15 build/rhythm-live.csv
+& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --rhythm-live 15 build/rhythm-live.csv
 ```
 
 CSV 包含墙钟、音频时钟、采样计数、原始电平、音头/重音计数、BPM、相位、置信度和拍点计数。录音重放 harness 与临时诊断日志均保留在明确的 ignored debug 位置 `build/workflow/rhythm-lock/`，不进入正式库或发布包。源码中的临时调试打印已移除。

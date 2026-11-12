@@ -1,6 +1,6 @@
 # stb_vorbis
 
-用于 Qt 原型的内置 Ogg Vorbis 解码，不依赖 Windows Media Foundation 的 Ogg codec。
+用于正式 AudioSession 的内置 Ogg Vorbis 解码，不依赖 Windows Media Foundation 的 Ogg codec。
 
 - 上游：https://github.com/nothings/stb
 - 固定 commit：`4e9b368bfc071e97206ea5c6adba68dd0cbf8897`

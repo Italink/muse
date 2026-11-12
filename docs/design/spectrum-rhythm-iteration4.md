@@ -1,5 +1,7 @@
 # 第四轮：从局部谱幅跟随转向共同重音动作
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+
 日期：2026-11-11。用户指出现有方案与 AE 视频在节奏动感上仍有明显差距，并把当前唯一素材改为 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)。本轮针对实际驱动路径做了源码审计、同视频比较和算法实验，未把“已经有弹簧”当作问题解决。
 
 后续审计和当前页面已进入[第五轮](spectrum-rhythm-iteration5.md)；本文保留第四轮的实现与比较基点。
@@ -27,7 +29,7 @@
 | 共同重音 · 弹性跟随 | 较慢变化的相对谱形权重，乘一个共同的弹性动作尺度 | 检查共同动作与谱形解耦的作用 |
 | 共同重音 · 冲击弹性 | 与上一行共用谱形和触发；事件直接激励弹簧速度，随后自由衰减 | 检查独立的起跳、回收和轻微回弹 |
 
-具体变化位于 [MotionAnalyser.cpp](../../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)：
+具体变化位于 [MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)：
 
 1. 每个 hop 累计原始各声道的平方能量，再计算 RMS；另有 180 Hz 单极低通的低频能量。短包络时间常数为 8 ms，背景参考约 65 ms，44100 Hz 下 hop 约 5.8 ms。使用当前及过去样本，不从未来音频取峰。
 2. 根据相对背景的总能量与低频上升生成共同强调程度，加触发滞回、100 ms 最短间隔和输入门。它选择声音强调，不输出 BPM 或音乐拍网格；49 次响应也不代表人工标注的 49 个拍点。
@@ -50,7 +52,7 @@
 
 ## 运行与复现
 
-打开[视频对比页面](../../build/research/rhythm-motion/rhythm-comparison.html)，播放、暂停、拖动和循环都使用同一个视频时钟。页面只保留当前 YouTube 视频，其他素材未加入本轮。
+打开视频对比页面（历史生成文件 `build/research/rhythm-motion/rhythm-comparison.html`），播放、暂停、拖动和循环都使用同一个视频时钟。页面只保留当前 YouTube 视频，其他素材未加入本轮。
 
 Qt 仍可从 `Demo/SpectrumMotionPrototype/run.ps1` 启动，同样提供旧局部弹性、共同目标跟随与冲击弹性三行。采集器编译方式见[第三轮记录](spectrum-rhythm-iteration3.md)，当前视频的采集和页面生成命令为：
 
@@ -59,7 +61,7 @@ Qt 仍可从 `Demo/SpectrumMotionPrototype/run.ps1` 启动，同样提供旧局�
 python docs/research/experiments/rhythm-motion-report.py
 ```
 
-图表与基线差异检查由 [rhythm-iteration4-analysis.py](../research/experiments/rhythm-iteration4-analysis.py)生成，需先将历史采集结果保存为 `build/research/rhythm-motion/youtube-cT2nu16IB3g-baseline.csv`。
+图表与基线差异检查由 [rhythm-iteration4-analysis.py](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-iteration4-analysis.py)生成，需先将历史采集结果保存为 `build/research/rhythm-motion/youtube-cT2nu16IB3g-baseline.csv`。
 
 ## 尚未解决的差距
 

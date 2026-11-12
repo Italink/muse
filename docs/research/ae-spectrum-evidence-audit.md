@@ -1,5 +1,7 @@
 # AE 目标的证据审计
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+
 日期：2026-11-11。针对“多行看起来一样”和“改动必须有依据”的反馈，本次仅复核证据，不引入新算法或修改界面。既有研究见 [AE 专题](ae-spectrum-motion.md)。
 
 本文记录的是第三轮迭代前、`2af4108` 基线的审计结论。用户随后明确以动态节奏感为目标，新的实际算法迭代见[第三轮记录](../design/spectrum-rhythm-iteration3.md)，不再以视频逐帧对齐作为优化目标。下方旧输出的复现需使用该基线的分析代码。
@@ -28,7 +30,7 @@
 
 ## 实测：为什么当前展示像复制
 
-本轮没有修改 `Demo/` 或 `Src/`。采集器直接复用现有 `loadAudio()` 和 `MotionAnalyser`，只记录输出，不实现另一套分析公式。对默认诊断信号和公开视频混音分别从头逐块输入前 6 秒，各采样 370 帧输出，间隔约 16 ms；参数、源码 SHA-256 和结果见 [JSON](experiments/spectrum-motion-audit-results.json)。
+本轮没有修改 `demo/` 或 `src/`。采集器直接复用现有 `loadAudio()` 和 `MotionAnalyser`，只记录输出，不实现另一套分析公式。对默认诊断信号和公开视频混音分别从头逐块输入前 6 秒，各采样 370 帧输出，间隔约 16 ms；参数、源码 SHA-256 和结果见 [JSON](experiments/spectrum-motion-audit-results.json)。
 
 ### 代码中能直接确认的原因
 
@@ -45,7 +47,7 @@
 | 第 6/7 行输出高度的平均绝对差，满高为 1 | 0.002261 | 0.011309 | 两行在这两段输入上差异较小，不能充当强差异方案 |
 | 各行平均目标截顶比例 | 均为 0 | 各行均小于 0.09% | 本次雷同主要不能归因于截顶 |
 
-峰高相关性只统计五处峰都高于 0.02 的帧，频率邻域为标称 band 的前后两柱；完整定义在[分析脚本](experiments/spectrum-motion-audit.py)。余弦相似度会忽略整体尺度，须结合高度差一起读；这些数值不是视觉质量评分。
+峰高相关性只统计五处峰都高于 0.02 的帧，频率邻域为标称 band 的前后两柱；完整定义在[分析脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-motion-audit.py)。余弦相似度会忽略整体尺度，须结合高度差一起读；这些数值不是视觉质量评分。
 
 ![现有七行的输出，以及参考画面两个区域的峰高变化](figures/spectrum-motion-audit.png)
 
@@ -64,12 +66,12 @@
 ```powershell
 . E:\Qt\qtbase-dev\enable-dev-env.ps1
 New-Item -ItemType Directory -Force build/research/motion-evidence-audit | Out-Null
-cl.exe /nologo /EHsc /std:c++17 /O2 /utf-8 /MD /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I Demo/SpectrumMotionPrototype /I 3rdparty/fftw3/api docs/research/experiments/spectrum-motion-audit.cpp Demo/SpectrumMotionPrototype/MotionAnalyser.cpp /Fo:build/research/motion-evidence-audit/ /Fe:build/research/motion-evidence-audit/capture.exe /link build/windows-msvc-release/3rdParty/fftw3/fftw3.lib ole32.lib uuid.lib propsys.lib winmm.lib mfplat.lib mfreadwrite.lib mfuuid.lib
+cl.exe /nologo /EHsc /std:c++17 /O2 /utf-8 /MD /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I Demo/SpectrumMotionPrototype /I 3rdparty/fftw3/api docs/research/experiments/spectrum-motion-audit.cpp Demo/SpectrumMotionPrototype/MotionAnalyser.cpp /Fo:build/research/motion-evidence-audit/ /Fe:build/research/motion-evidence-audit/capture.exe /link build/windows-msvc-release/3rdparty/fftw3/fftw3.lib ole32.lib uuid.lib propsys.lib winmm.lib mfplat.lib mfreadwrite.lib mfuuid.lib
 & build/research/motion-evidence-audit/capture.exe build/research/ae-reference-bv1nuUnBmEXx/reference.mp4 build/research/motion-evidence-audit/clusters.csv build/research/motion-evidence-audit/published-mix.csv
 python docs/research/experiments/spectrum-motion-audit.py
 ```
 
-采集器见 [C++ 源码](experiments/spectrum-motion-audit.cpp)，图表和指标脚本需要 Python、NumPy、Pillow 和 Matplotlib。CSV 留在 ignored 的 `build/research/`，不将原视频音频作为仓库素材发布。
+采集器见 [C++ 源码](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-motion-audit.cpp)，图表和指标脚本需要 Python、NumPy、Pillow 和 Matplotlib。CSV 留在 ignored 的 `build/research/`，不将原视频音频作为仓库素材发布。
 
 ## 当前有依据的下一步
 

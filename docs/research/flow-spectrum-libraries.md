@@ -1,5 +1,7 @@
 # 频谱本体的流动：audioMotion 与连续滤波器组核查
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+
 日期：2026-11-12。问题是谱峰、峰簇怎样随音乐生长、消退并产生位置变化；不把峰值标记、背景反馈或画布横移统称为频谱本体流动。本文只核查一手源码并提出实验，不修改算法，不按当前歌曲的音高、BPM、时间点或画面柱高调参。
 
 ## 1. 维护状态与固定版本
@@ -137,7 +139,7 @@ peak:    value = max(factor*oldValue, scaledAmplitude)
 
 ## 6. 对当前原型的直接诊断
 
-依据当前 [MotionAnalyser.cpp](../../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的实现，存在四个与曲目无关的限制：
+依据当前 [MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的实现，存在四个与曲目无关的限制：
 
 - **共同包络不提供横向自由度。** 除底层外，`height_b≈shape_b*commonMotion`。正的共同标量只能改变整体尺度；各 band 的相对比例由 shape 决定。新增全局 novelty 能补充起跳，却不会自行移动谱峰。底层混合可改变相对比例，但不能替代局部频谱时序。
 - **长而相同的谱形记忆可能留下旧峰。** 当前 fast/raw shape 都使用 6 ms attack、160 ms release；旧音退出 100 ms 后仍保留约 53.5% 的指数记忆。新峰建立时旧峰可能仍然明显，音符交替被表现为叠加和齐跳。它是否过长要实验判断，不能先认定某个更短值最佳。

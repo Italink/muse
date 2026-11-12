@@ -1,5 +1,7 @@
 # 第三轮：用局部重音驱动频谱节奏动作
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+
 日期：2026-11-11。用户明确要求真实迭代动态节奏感，不以逐帧对齐某段 AE 视频作为目标。本轮已实现到 Qt 原型，主视图从七组参数实验切换为三种动态响应；旧实验可切换。
 
 本文保留第三轮的实现与反馈历史。用户之后指出节奏动感仍有明显差距，并换用 YouTube cT2nu16IB3g；当前实现和唯一网页素材见[第四轮记录](spectrum-rhythm-iteration4.md)。
@@ -24,7 +26,7 @@
 
 ## 实现与依据
 
-实现位于 [MotionAnalyser.cpp](../../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `analyseRhythm()`，不是只改标题或显示增益。
+实现位于 [MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `analyseRhythm()`，不是只改标题或显示增益。
 
 1. 每声道分别计算 FFT 功率后平均，再进入显示频带。默认 64 个 log 频带、40–12000 Hz、2048 点 Hann、256 samples hop。高频上限受 Nyquist 限制；低采样率文件的窗跨度会更长。
 2. 将频带分入 12 个 log 频率区域。用未乘显示增益的幅度构造 `log1p(20*a/max(backgroundRms,0.004))`，与约 16 ms 历史跟随值的邻频最大值比较，取正向变化。邻频参考用于降低小幅频率摆动带来的误触发；没有声称实现完整 SuperFlux 或乐器分离。
@@ -63,10 +65,10 @@
 ## 直接试用
 
 ```powershell
-.\Demo\SpectrumMotionPrototype\run.ps1
+.\demo\SpectrumMotionPrototype\run.ps1
 ```
 
-Qt 中播放系统音乐即可观察，或点击“打开音乐”。当前[网页对比](../../build/research/rhythm-motion/rhythm-comparison.html)按用户最新要求，仅使用 [BV1Wy4y1h74j](https://www.bilibili.com/video/BV1Wy4y1h74j/)：上方视频，下方当前三种方案；原先的素材选择和其他 case 已从页面移除。
+Qt 中播放系统音乐即可观察，或点击“打开音乐”。当前网页对比（历史生成文件 `build/research/rhythm-motion/rhythm-comparison.html`）按用户最新要求，仅使用 [BV1Wy4y1h74j](https://www.bilibili.com/video/BV1Wy4y1h74j/)：上方视频，下方当前三种方案；原先的素材选择和其他 case 已从页面移除。
 
 ### 当前指定视频：BV1Wy4y1h74j
 
@@ -83,7 +85,7 @@ Qt 中播放系统音乐即可观察，或点击“打开音乐”。当前[网�
 ```powershell
 . E:\Qt\qtbase-dev\enable-dev-env.ps1
 New-Item -ItemType Directory -Force build/research/rhythm-motion | Out-Null
-cl.exe /nologo /EHsc /std:c++17 /O2 /utf-8 /MD /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I Demo/SpectrumMotionPrototype /I 3rdparty/fftw3/api docs/research/experiments/rhythm-motion-capture.cpp Demo/SpectrumMotionPrototype/MotionAnalyser.cpp /Fo:build/research/rhythm-motion/ /Fe:build/research/rhythm-motion/capture.exe /link build/windows-msvc-release/3rdParty/fftw3/fftw3.lib ole32.lib uuid.lib propsys.lib winmm.lib mfplat.lib mfreadwrite.lib mfuuid.lib
+cl.exe /nologo /EHsc /std:c++17 /O2 /utf-8 /MD /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I Demo/SpectrumMotionPrototype /I 3rdparty/fftw3/api docs/research/experiments/rhythm-motion-capture.cpp Demo/SpectrumMotionPrototype/MotionAnalyser.cpp /Fo:build/research/rhythm-motion/ /Fe:build/research/rhythm-motion/capture.exe /link build/windows-msvc-release/3rdparty/fftw3/fftw3.lib ole32.lib uuid.lib propsys.lib winmm.lib mfplat.lib mfreadwrite.lib mfuuid.lib
 & build/research/rhythm-motion/capture.exe build/research/video-BV1Wy4y1h74j/reference.mp4 build/research/rhythm-motion/video-BV1Wy4y1h74j.csv 1 89
 python docs/research/experiments/rhythm-motion-report.py
 ```

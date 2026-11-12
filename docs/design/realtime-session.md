@@ -5,7 +5,7 @@
 ## 调用方式
 
 ```cpp
-#include <Spectrum/Session.h>
+#include <spectrum/Session.h>
 
 spectrum::AudioSession session;
 auto visual = session.reader();
@@ -77,15 +77,15 @@ QtDemo 使用 `session.reader()`、`start()` 和字段 patch。即时增益与�
 
 ```powershell
 cmake --install build/windows-msvc-release --prefix build/sdk-realtime-session
-cmake -S Tests/sdk-consumer -B build/sdk-session-consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/build/sdk-realtime-session"
+cmake -S tests/sdk-consumer -B build/sdk-session-consumer -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/build/sdk-realtime-session"
 cmake --build build/sdk-session-consumer
-& ./build/sdk-session-consumer/SpectrumSdkConsumer.exe ./Tests/fixtures/tone.ogg
+& ./build/sdk-session-consumer/SpectrumSdkConsumer.exe ./tests/fixtures/tone.ogg
 ```
 
 可选真实设备检查会播放仓库内短音频 fixture，同时验证默认输出、指定 endpoint 和热配置：
 
 ```powershell
-& ./build/sdk-session-consumer/SpectrumSdkConsumer.exe --capture ./Tests/fixtures/tone.ogg
+& ./build/sdk-session-consumer/SpectrumSdkConsumer.exe --capture ./tests/fixtures/tone.ogg
 ```
 
 普通 CTest 不使用真实设备：覆盖 Ogg、Unicode WAV、异步错误、元数据回收、暂停准备/恢复、循环/重播、关闭后读取、不同速度线程独立消费事件，以及 Qt 效果状态和节奏独立性。Native/AVX2、scalar 和 ASan 的结果及部署记录见交付验证段。

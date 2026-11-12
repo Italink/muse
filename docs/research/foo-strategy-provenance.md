@@ -1,5 +1,7 @@
 # foo_vis 变窗策略的来源与依据
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+
 核查日期：2026-11-12。本文回答当前“变窗 · 重叠覆盖”的来源，区分作者归属、通用理论和本项目适配；不修改已确认算法。
 
 ## 直接来源：作者链已明确
@@ -30,6 +32,6 @@ Brown 与 Miller S. Puckette 在 1992 年提出用预计算核将 DFT 转成 CQT
 
 ## 本项目做了哪些适配
 
-当前主方案保留带宽决定窗长的思路，并采用因果末端取窗、逐声道分析后平均功率、RMS 音调标定，关闭主分支额外的统一长回落。最短 `2 * hop` 的 Hann 覆盖下限也是本项目增加的约束：避免高频短窗短于分析间隔，导致两次读取之间的瞬态被遗漏或严重减弱。默认 hop 为 256 samples，故下限为 512 samples。[本项目实现](../../Demo/SpectrumMotionPrototype/CausalToneBank.h)、[第七轮实施记录](../design/spectrum-rhythm-iteration7.md)
+当前主方案保留带宽决定窗长的思路，并采用因果末端取窗、逐声道分析后平均功率、RMS 音调标定，关闭主分支额外的统一长回落。最短 `2 * hop` 的 Hann 覆盖下限也是本项目增加的约束：避免高频短窗短于分析间隔，导致两次读取之间的瞬态被遗漏或严重减弱。默认 hop 为 256 samples，故下限为 512 samples。[本项目实现](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/CausalToneBank.h)、[第七轮实施记录](../design/spectrum-rhythm-iteration7.md)
 
 该覆盖约束有采样覆盖的工程理由，但不是从 foo_vis 原样抄来的参数，也不等于已经满足严格的 COLA 或完美重建条件。本项目只提取幅度供绘制，并不重建波形；有限历史、额外带宽项和最短窗截限也使它不应被描述为全频段严格恒定 Q 的标准 CQT。主观效果的证据来自同一素材的受控对照与用户确认；其适用性仍需在其他音乐上观察，不能由来源或算法名代替验证。

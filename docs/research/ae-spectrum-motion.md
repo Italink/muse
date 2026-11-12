@@ -1,5 +1,7 @@
 # AE 频谱本体运动：多频段、共享控制与谱形重构
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+
 研究日期：2026-11-11。本文补充[总研究](realtime-audio-visualization.md)，专门回答“AE 的效果是否不只是单个柱子上下平滑”。**公开的一手实现证明，确实还包括多份分频谱、共同幅度控制、频率坐标重排，以及对整个谱图的几何加工。**这些因素会改变频谱本体，不能统一归入每柱 attack/release。
 
 用户已明确[目标视频](https://www.bilibili.com/video/BV1nuUnBmEXx/)前 6 秒的**左上成簇宽峰柱列**。本轮已取得该公开视频的 720p 版本，查看前 6 秒按 0.25 秒间隔提取的画面，并核对后续教程的参数面板；尚未取得 AE 工程、执行 AE 重渲染或完成逐拍音画对齐测量。因此，目标片段观察、教程可见设置与其他作品的制作方法在下文分别记录。
@@ -177,7 +179,7 @@ FreqReact 官网列出 Pulse、Oscillate、Elastic、Trigger 等 Reactors，并�
 | 分频职责 | 一套 48-band 频谱服务所有行 | 多份独立频率范围、band 数、组增益及高度尺度；独立分组控制量 |
 | 几何 | 各候选统一画法，便于时间响应比较 | shape points 重建、频率坐标重排、空间整形等谱本体对照 |
 
-源码依据为 `cee9868` 的 MotionAnalyser.cpp L118–125、L142–182；[当前文件](../../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)已扩展第二轮实验，不应将旧行号直接套用。
+源码依据为 `cee9868` 的 MotionAnalyser.cpp L118–125、L142–182；[当前文件](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)已扩展第二轮实验，不应将旧行号直接套用。
 
 首轮共同目标具体为：
 
@@ -206,7 +208,7 @@ target[i] = ((1-coupling)*levels[i]
 
 用户确认左上宽峰参照后，第二轮原型默认提供 20–1900 Hz、116 柱和 4096 点 Hann 窗。频率范围、线性/log 坐标与柱数均可切换。这是参照约束下的实验布局，不是恢复出的 AE 内部参数。
 
-同一带内积分功率分别映射为 dB、linear magnitude 和 linear power，再比较 Gaussian 加权平均、保峰最大包络及峰谷阈值/幂映射。前六行固定相同起跳/回落，第七行才增加共同重音尺度，因此能分辨幅度标度、频率峰形与共同控制的作用。方法及参数定义见[原型说明](../../Demo/SpectrumMotionPrototype/README.md)。
+同一带内积分功率分别映射为 dB、linear magnitude 和 linear power，再比较 Gaussian 加权平均、保峰最大包络及峰谷阈值/幂映射。前六行固定相同起跳/回落，第七行才增加共同重音尺度，因此能分辨幅度标度、频率峰形与共同控制的作用。方法及参数定义见[原型说明](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/README.md)。
 
 已记录的数值检查包括：关闭电平适应的单音在 −6 dB 显示增益下，幅度高度比约 0.501187、功率高度比约 0.251189；Gaussian 保峰包络的 σ 从 0.5 调到 6 柱时，半高宽从 2 增到 15 柱，而峰高同为约 0.420938。这些检查只验证实现中“改宽度”和“改高度”是可区分的变量，没有证明 Gaussian 就是目标 AE 的算法。
 

@@ -20,7 +20,7 @@
 
 ## 接口与算法
 
-公共类型为 [Rhythm.h](../../Src/Spectrum/Rhythm.h)。原始输入电平与展示电平分离，既有频谱默认值保持不变。
+公共类型为 [Rhythm.h](../../src/spectrum/Rhythm.h)。原始输入电平与展示电平分离，既有频谱默认值保持不变。
 
 ```cpp
 spectrum::SpectrumAnalyzer analyzer(48000, 2);
@@ -76,7 +76,7 @@ const auto sessionRhythm = state.rhythm;
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& ./build/windows-msvc-release/Tests/SpectrumEngineCheck.exe --benchmark-rhythm
+& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark-rhythm
 ```
 
 ## 本轮交付验证

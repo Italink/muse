@@ -13,8 +13,7 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_PREFIX_PATH": "$env{QTDIR}",
-        "CMAKE_POLICY_VERSION_MINIMUM": "3.5"
+        "CMAKE_PREFIX_PATH": "$env{QTDIR}"
       }
     }
   ],

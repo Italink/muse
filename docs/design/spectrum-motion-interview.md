@@ -1,5 +1,7 @@
 # 频谱跃动原型：设计访谈
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+
 日期：2026-11-11。状态：第三轮已获得试听反馈，用户认可弹性回落方向，作为后续迭代主候选。具体反馈与比较基点见[第三轮记录](spectrum-rhythm-iteration3.md)。机制依据见[研究报告](../research/realtime-audio-visualization.md)，领域术语见 [CONTEXT.md](../../CONTEXT.md)。
 
 ## 已确认的边界
@@ -70,7 +72,7 @@
 
 ## 原型入口
 
-代码与使用方法见 [SpectrumMotionPrototype](../../Demo/SpectrumMotionPrototype/README.md)，位于 `prototype/spectrum-motion` 分支。首轮包含七条纵向候选及音源、片段、参数和运动曲线控制；具体实现偏离参考项目的部分已在原型文档中注明。
+代码与使用方法见 [SpectrumMotionPrototype](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/README.md)，位于 `prototype/spectrum-motion` 分支。首轮包含七条纵向候选及音源、片段、参数和运动曲线控制；具体实现偏离参考项目的部分已在原型文档中注明。
 
 首轮只完成了可运行性、合成诊断信号和音频链路检查。第三轮增加真实音乐的动态对比后，用户反馈“弹性回落感觉可以哦”，据此选为后续主候选；具体参数仍通过试听迭代。
 
@@ -86,4 +88,4 @@
 
 用户以“继续迭代”授权第二轮。默认布局调整为 20–1900 Hz / 116 柱 / 4096 点窗，增加 dB、线性幅度、线性功率、Gaussian 邻频平均、Gaussian 保峰包络、峰谷阈值与幂映射的纵向对照。前六行固定同一时间响应，第七行单独增加共同重音尺度；首轮仍可切换。
 
-界面加入带来源的静态目标帧、空间峰宽与频率布局控制、截顶比例，以及多峰同击诊断输入。单音数值检查区分了“峰宽变大”和“峰高放大”，文件及系统声音路径已重新运行。具体参数语义和检查值见[原型说明](../../Demo/SpectrumMotionPrototype/README.md)。这些结果验证实验变量已落实，尚不证明复现 AE 内部算法或完成同曲视觉验收。
+界面加入带来源的静态目标帧、空间峰宽与频率布局控制、截顶比例，以及多峰同击诊断输入。单音数值检查区分了“峰宽变大”和“峰高放大”，文件及系统声音路径已重新运行。具体参数语义和检查值见[原型说明](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/README.md)。这些结果验证实验变量已落实，尚不证明复现 AE 内部算法或完成同曲视觉验收。

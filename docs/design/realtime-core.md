@@ -5,7 +5,7 @@
 ## 使用方式
 
 ```cpp
-#include <Spectrum/Realtime.h>
+#include <spectrum/Realtime.h>
 
 spectrum::AudioAnalyzer analyzer(spectrum::AudioFormat{48000, 2});
 auto visual = analyzer.reader();
@@ -90,5 +90,5 @@ cmake --preset windows-msvc-release -DSPECTRUM_BUILD_DEMOS=OFF
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
 cmake --build --preset windows-msvc-release --target SpectrumRealtimeCheck
-& ./build/windows-msvc-release/Tests/SpectrumRealtimeCheck.exe
+& ./build/windows-msvc-release/tests/SpectrumRealtimeCheck.exe
 ```

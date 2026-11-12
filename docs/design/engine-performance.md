@@ -51,8 +51,8 @@ cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& ./build/windows-msvc-release/Tests/SpectrumEngineCheck.exe --benchmark
-& ./build/windows-msvc-release/Tests/SpectrumEngineCheck.exe --benchmark-silence
+& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark
+& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark-silence
 ```
 
 兼容路径可用独立构建复测，不依赖 Qt：

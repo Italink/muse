@@ -1,5 +1,7 @@
 # 第五轮：起跳、谱形与力度损失的审计
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+
 历史记录。当前默认对比已进入[第六轮](spectrum-rhythm-iteration6.md)，加入不依赖特定曲目频点的谱变化驱动与性质检查；下文保留第五轮实施时的结果和页面说明。
 
 日期：2026-11-11。继续回答“还有什么地方遗漏”，唯一输入仍是 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)。本轮没有增加其他素材，也没有根据参照画面拟合每帧柱高。
@@ -47,9 +49,9 @@
 
 ## 实际实现与当前页面
 
-实现仍在独立的 [MotionAnalyser.cpp](../../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)，没有改正式 `Src/` 引擎。新的位置起跳模型在事件发生时抬起位移，再用相同的二阶阻尼系统回收；谱形上升可独立缩短到 6 ms，160 ms 回落不变。
+实现仍在独立的 [MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)，没有改正式 `src/` 引擎。新的位置起跳模型在事件发生时抬起位移，再用相同的二阶阻尼系统回收；谱形上升可独立缩短到 6 ms，160 ms 回落不变。
 
-当前[对比页面](../../build/research/rhythm-motion/rhythm-comparison.html)显示：
+当前对比页面（历史生成文件 `build/research/rhythm-motion/rhythm-comparison.html`）显示：
 
 1. **上一版 · 速度冲击**：第四轮第 4 号输出，保留原值。
 2. **快起跳 · 快谱形**：位置起跳与 6 ms 谱形上升，保留弹性回落。
@@ -66,6 +68,6 @@
 
 ![动作起跳和谱形起跳的消融，以及连续幅度对照](../research/figures/rhythm-iteration5-motion.png)
 
-详细结果见 [rhythm-iteration5-results.json](../research/experiments/rhythm-iteration5-results.json)，测量与绘图脚本见 [rhythm-iteration5-analysis.py](../research/experiments/rhythm-iteration5-analysis.py)。当前视频来源与源码哈希仍由 [video-motion-results.json](../research/experiments/video-motion-results.json)记录。
+详细结果见 [rhythm-iteration5-results.json](../research/experiments/rhythm-iteration5-results.json)，测量与绘图脚本见 [rhythm-iteration5-analysis.py](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-iteration5-analysis.py)。当前视频来源与源码哈希仍由 [video-motion-results.json](../research/experiments/video-motion-results.json)记录。
 
 本轮修复了一个可测的响应瓶颈，并提供了对逐帧归一化和硬事件路线的对照。参照的主峰位置、选频和力度层次尚未被完整解释，不将这轮测量或峰谷比当作已经达到 AE 动感的证明。

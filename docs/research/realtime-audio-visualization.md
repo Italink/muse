@@ -1,5 +1,7 @@
 # 音乐频谱的跃动感：AE、projectM、Gist 与实时频谱项目的机制研究
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+
 研究日期：2026-11-11。仓库代码基线：9975f0e01be71943b0a8095c4b4e4262af4d0b39。
 
 研究对象是**频谱线或柱子本身的齐跳、尖锐起落和弹性回落**，输入必须实时处理。本文核对了源代码、真实 preset、作者创作案例与官方文档，并复现了仓库中的部分数值问题。本轮新增 CAVA、GLava、audioMotion-analyzer，以及 NCS 风格实现的旁证。尚未运行目标 AE 工程、渲染下述 preset 或新增项目，或在同一音乐上完成主观 A/B。各项机制的贡献比例仍未确定。
@@ -267,7 +269,7 @@ y(t) = max(x(t), y(t−1)) − gravityStep / estimatedUpdatesPerSecond
 
 ### 7.1 已完成的数值复现
 
-[实验脚本](experiments/spectrum-baseline.py) 用 NumPy rFFT 按 FFTW 文档重建 R2HC，并执行选定旧公式；**未执行整个 C++ 应用或实际音频捕获**。
+[实验脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-baseline.py) 用 NumPy rFFT 按 FFTW 文档重建 R2HC，并执行选定旧公式；**未执行整个 C++ 应用或实际音频捕获**。
 
 Fs=48 kHz、N=4096、Hann、峰值 0.05、996.09375 Hz 的同幅单音：
 

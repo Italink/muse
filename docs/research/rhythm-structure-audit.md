@@ -1,5 +1,7 @@
 # 当前节奏方案的结构审计
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+
 日期：2026-11-11。审计基线为 `afffbf2` 的 `MotionAnalyser.cpp`，使用用户当前指定的 [BV1Wy4y1h74j](https://www.bilibili.com/video/BV1Wy4y1h74j/) 音轨。问题是：为何已经有事件检测和弹簧，仍会呈现频谱跟随感？本记录不把候选机制归因为 AE 成片的内部实现。
 
 用户随后将唯一素材换为 YouTube cT2nu16IB3g。本审计保留为变更前的代码诊断；新的短窗检测、共同动作和速度激励实验见[第四轮记录](../design/spectrum-rhythm-iteration4.md)。
@@ -15,7 +17,7 @@
 | 谱形与 novelty 都使用同一份 2048 点 Hann 功率谱；约 16 ms 的 `rhythmHistory` 是该谱的历史跟随 | 没有真正的短窗瞬态分析与较长窗谱形分析双路径。48 kHz 时 FFT 窗跨度约 42.7 ms、bin 间隔约 23.4 Hz | 不足以证明必须增加第二个 FFT；需先确定差距主要是延迟还是动作结构 |
 | 背景 RMS 使用上升约 0.7 s、下降约 7 s 的跟随；`rhythmBaseline` 自身也做 attack/release | 已有背景适应和时间平滑，但没有把谱形归一化成独立权重并赋予单独的较慢变化时间 | “已有慢状态”不等于“动作与形状已经解耦” |
 
-源码定位：[MotionAnalyser.cpp](../../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `analyseRhythm()` 与 `analyse()`；对应基线中的约 L174–277、L322–344、L403。
+源码定位：[MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `analyseRhythm()` 与 `analyse()`；对应基线中的约 L174–277、L322–344、L403。
 
 ### 为什么当前冲击仍保留很强的幅度跟随
 

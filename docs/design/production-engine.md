@@ -6,10 +6,10 @@
 
 ## 公共接口
 
-正式入口为 [Analysis.h](../../Src/Spectrum/Analysis.h) 与 [Session.h](../../Src/Spectrum/Session.h)，位于 `spectrum` namespace。公共头文件不引入 Qt 或 Windows 类型。旧的全局 `SpectrumEngine`、`SpectrumProvider` 等接口保留编译兼容；正式 Qt 示例使用新接口。
+正式入口为 [Analysis.h](../../src/spectrum/Analysis.h) 与 [Session.h](../../src/spectrum/Session.h)，位于 `spectrum` namespace。公共头文件不引入 Qt 或 Windows 类型。旧全局 `SpectrumEngine`、`SpectrumProvider` 在后续[仓库清理](repository-cleanup.md)中移除；当前 Qt 示例使用统一会话与 reader。
 
 ```cpp
-#include <Spectrum/Analysis.h>
+#include <spectrum/Analysis.h>
 
 spectrum::SpectrumAnalyzer analyzer(48000, 2);
 analyzer.push(interleavedFloatPcm, frameCount);
@@ -47,7 +47,7 @@ Qt 面板提供效果参数、统一应用和恢复默认。显示增益与电�
 ## 音频会话
 
 ```cpp
-#include <Spectrum/Session.h>
+#include <spectrum/Session.h>
 
 spectrum::AudioSession session;
 spectrum::SourceConfig source;
@@ -75,8 +75,8 @@ cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& .\build\windows-msvc-release\Tests\SpectrumEngineCheck.exe --benchmark
-& .\build\windows-msvc-release\Tests\SpectrumEngineCheck.exe --hardware 300
+& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --benchmark
+& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --hardware 300
 ```
 
 只构建库时，配置 `-DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF`，不需要 Qt。安装后可通过 `find_package(SpectrumEngine CONFIG REQUIRED)` 和 `SpectrumEngine::SpectrumEngine` 链接；静态依赖由 CMake target 传递。

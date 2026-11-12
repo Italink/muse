@@ -1,5 +1,7 @@
 # 第七轮：变窗原生响应与连续滤波器
 
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+
 日期：2026-11-12。基线提交 `6855ab5`。本轮把[流动机制审计](../research/spectral-flow-audit.md)中的局部活动和分析时标落实到 C++，在同一 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)上反复比较。用户先认可“变窗 · 原生响应”的方向，随后明确确认“变窗 · 重叠覆盖”为主方案；第 19 行保留历史参考，第 20 行作为当前确认基线。
 
 ## 当前主方案与来源
@@ -14,7 +16,7 @@ Qt 默认只显示并选中第 20 行，网页默认以第 20 行为首并标记
 
 ## 探索中的原生参考：第 19 行
 
-[CausalToneBank.h](../../Demo/SpectrumMotionPrototype/CausalToneBank.h)按相同的 band 中心计算因果 Goertzel 音调谱。固定窗分支取 2048 samples；变窗分支按带宽分配观察长度：
+[CausalToneBank.h](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/CausalToneBank.h)按相同的 band 中心计算因果 Goertzel 音调谱。固定窗分支取 2048 samples；变窗分支按带宽分配观察长度：
 
 ```text
 historyLimit = 8192 samples
@@ -78,7 +80,7 @@ groupDelayAtCenter[b] = 2*r[b] / (1-r[b]) = d[b]
 
 ## 本轮先完成的局部活动消融
 
-[BandActivity.h](../../Demo/SpectrumMotionPrototype/BandActivity.h)借鉴 LedFx 的逐带背景差，保留变化发生的位置：
+[BandActivity.h](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/BandActivity.h)借鉴 LedFx 的逐带背景差，保留变化发生的位置：
 
 ```text
 background[b] = asymmetricFollower(amplitude[b])
@@ -125,7 +127,7 @@ activity[b] = max(0, amplitude[b] - background[b])
 
 ## 复现与文件
 
-实现仍限于独立原型，正式 `Src/` 引擎未改动。主要模块为 [BandActivity.h](../../Demo/SpectrumMotionPrototype/BandActivity.h)、[CausalToneBank.h](../../Demo/SpectrumMotionPrototype/CausalToneBank.h)和 [MotionAnalyser.cpp](../../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)。
+实现仍限于独立原型，正式 `src/` 引擎未改动。主要模块为 [BandActivity.h](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/BandActivity.h)、[CausalToneBank.h](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/CausalToneBank.h)和 [MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)。
 
 ```powershell
 . E:\Qt\qtbase-dev\enable-dev-env.ps1
@@ -138,4 +140,4 @@ python docs/research/experiments/rhythm-motion-report.py
 
 采集器在本轮新增 band activity 与各音调分支输出列。接入 Ogg 后，使用 `cmake --build --preset windows-msvc-release --target SpectrumMotionCapture` 自动链接同一解码器；产物位于 `build/windows-msvc-release/Demo/SpectrumMotionPrototype/SpectrumMotionCapture.exe`。采集同一视频的完整、0.5/0.25 增益及 8 秒前缀；历史比较 CSV 保存在 ignored 的本机缓存。分析脚本依赖这些已采集文件，干净 checkout 需先重建采集器及对应历史基线，不能只运行 Python 生成缺失数据。
 
-结果见 [rhythm-iteration7-results.json](../research/experiments/rhythm-iteration7-results.json)，同时保存第 19 行历史参考与第 20 行确认主方案的 SHA256。测量脚本覆盖结果前先核对 digest，并在 ignored 缓存保存 `accepted-native-iteration7.npz` 和 `confirmed-covered-iteration7.npz`。同一输入下若基线变化会直接失败；回归保护不进入音乐算法。测量与绘图见 [rhythm-iteration7-analysis.py](../research/experiments/rhythm-iteration7-analysis.py)。[本机页面](../../build/research/rhythm-motion/rhythm-comparison.html)已更新为确认方案组。
+结果见 [rhythm-iteration7-results.json](../research/experiments/rhythm-iteration7-results.json)，同时保存第 19 行历史参考与第 20 行确认主方案的 SHA256。测量脚本覆盖结果前先核对 digest，并在 ignored 缓存保存 `accepted-native-iteration7.npz` 和 `confirmed-covered-iteration7.npz`。同一输入下若基线变化会直接失败；回归保护不进入音乐算法。测量与绘图见 [rhythm-iteration7-analysis.py](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-iteration7-analysis.py)。本机页面（历史生成文件 `build/research/rhythm-motion/rhythm-comparison.html`）已更新为确认方案组。

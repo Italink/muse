@@ -66,7 +66,7 @@ try {
         Invoke-PackageNative -Executable ctest -Arguments @('--test-dir', $BuildDirectory, '--output-on-failure')
     }
     $packageRevision = (git rev-parse --short HEAD).Trim()
-    $packageName = 'SpectrumEngine-windows-x64-' + $packageRevision + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+    $packageName = 'spectrumengine-windows-x64-' + $packageRevision + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
     $packagePath = Join-Path ([System.IO.Path]::GetFullPath($OutputDirectory)) $packageName
     [void](New-Item -ItemType Directory -Path $packagePath)
     Invoke-PackageNative -Executable cmake -Arguments @('--install', $BuildDirectory, '--prefix', $packagePath)
@@ -81,14 +81,14 @@ try {
         } else { throw 'The MSVC app-local CRT directory was not found.' }
     } else { throw 'VCToolsRedistDir is missing; load the MSVC developer environment first.' }
     $packageNativeDependencies = @(Copy-NativeDependencies $packageBin)
-    $packageLicenseRoot = Join-Path $packagePath 'share/licenses/SpectrumEngine'
-    Copy-Item -LiteralPath $packageQtLicenses -Destination (Join-Path $packageLicenseRoot 'Qt') -Recurse
+    $packageLicenseRoot = Join-Path $packagePath 'share/licenses/spectrumengine'
+    Copy-Item -LiteralPath $packageQtLicenses -Destination (Join-Path $packageLicenseRoot 'qt') -Recurse
     Copy-Item -LiteralPath 'docs/THIRD_PARTY_NOTICES.md' -Destination $packageLicenseRoot
     if ($packageNativeDependencies -contains 'zstd.dll') {
         Copy-Item -LiteralPath '3rdparty/zstd-runtime/LICENSE' -Destination (Join-Path $packageLicenseRoot 'zstd-LICENSE')
     }
     if (Test-Path -LiteralPath (Join-Path $env:QTDIR 'sbom')) {
-        Copy-Item -LiteralPath (Join-Path $env:QTDIR 'sbom') -Destination (Join-Path $packageLicenseRoot 'Qt-SBOM') -Recurse
+        Copy-Item -LiteralPath (Join-Path $env:QTDIR 'sbom') -Destination (Join-Path $packageLicenseRoot 'qt-sbom') -Recurse
     }
     $packageSource = Join-Path $packagePath 'source'
     [void](New-Item -ItemType Directory -Path $packageSource)
