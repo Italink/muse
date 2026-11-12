@@ -1,6 +1,7 @@
 #include "RhythmTracker.h"
 #include <algorithm>
 #include <cmath>
+#include <cassert>
 
 namespace spectrum::detail {
 
@@ -25,6 +26,7 @@ RhythmTracker::RhythmTracker(int sampleRate, int size, int hop)
 
 void RhythmTracker::process(const double* power, std::uint64_t samples) noexcept
 {
+    observations.samples = samples; observations.count = 0;
     frame.samples = samples; frame.audioTime = double(samples) / rate;
     frame.featureTime = std::max(0.0, frame.audioTime - double(fftSize - 1) / (2 * rate));
     frame.bandPower.fill(0);
@@ -53,10 +55,12 @@ void RhythmTracker::process(const double* power, std::uint64_t samples) noexcept
         eventTime - frame.lastOnsetTime >= .09) {
         ++frame.onsetCount; frame.lastOnsetTime = eventTime;
         lastObservedOnsetTime = frame.audioTime;
+        report({RhythmEventKind::Onset, eventTime, previousStrength});
         const double accent = previousStrength * std::clamp((previousRms / std::max(levelMean, 1e-5) - .8) / 1.5, 0.0, 1.0);
         if (accent >= .35) {
             ++frame.accentCount; frame.lastAccentTime = eventTime;
             frame.accentStrength = std::max(frame.accentStrength, accent);
+            report({RhythmEventKind::Accent, eventTime, accent});
         }
     }
     earlierStrength = previousStrength; previousStrength = strength; previousRms = rms;
@@ -89,6 +93,7 @@ void RhythmTracker::updateTempo(double strength) noexcept
         while (nextBeat <= frame.audioTime) {
             if (frame.confidence >= .35 && (frame.lastBeatTime < 0 || nextBeat - frame.lastBeatTime > period * .55)) {
                 ++frame.beatCount; frame.lastBeatTime = nextBeat;
+                report({RhythmEventKind::Beat, nextBeat, 0, 60 / period, frame.confidence});
             }
             nextBeat += period;
         }
@@ -96,6 +101,12 @@ void RhythmTracker::updateTempo(double strength) noexcept
     const bool valid = period > 0 && frame.confidence >= .35;
     frame.tempoBpm = valid ? 60 / period : 0;
     frame.beatPhase = valid ? std::clamp(1 - (nextBeat - frame.audioTime) / period, 0.0, 1.0) : 0;
+}
+
+void RhythmTracker::report(RhythmObservation event) noexcept
+{
+    assert(observations.count < observations.values.size());
+    if (observations.count < observations.values.size()) observations.values[observations.count++] = event;
 }
 
 void RhythmTracker::estimateTempo() noexcept

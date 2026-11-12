@@ -21,10 +21,15 @@ set_target_properties(spectrum_vorbis PROPERTIES FOLDER "3rdParty")
 add_library(SpectrumEngine STATIC
     ${PROJECT_SOURCE}
     Src/Spectrum/Analysis.h Src/Spectrum/Analysis.cpp
+    Src/Spectrum/Realtime.h Src/Spectrum/Realtime.cpp
+    Src/Spectrum/detail/FrameExchange.h Src/Spectrum/detail/FrameExchange.cpp
+    Src/Spectrum/detail/AnalysisAccess.h
+    Src/Spectrum/detail/ConfigurationControl.h Src/Spectrum/detail/ConfigurationControl.cpp
     Src/Spectrum/Session.h Src/Spectrum/Session.cpp
     Src/Spectrum/Rhythm.h Src/Spectrum/detail/RhythmTracker.h Src/Spectrum/detail/RhythmTracker.cpp
 )
 target_compile_options(SpectrumEngine PRIVATE /utf-8)
+target_compile_features(SpectrumEngine PUBLIC cxx_std_17)
 option(SPECTRUM_ENABLE_SIMD "Build an AVX2 kernel with automatic runtime CPU dispatch" ON)
 if(MSVC AND SPECTRUM_ENABLE_SIMD AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^(x64|X86)$")
     add_library(spectrum_avx2 OBJECT Src/Spectrum/detail/ToneKernelAvx2.cpp)
@@ -34,8 +39,10 @@ if(MSVC AND SPECTRUM_ENABLE_SIMD AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES 
     target_compile_definitions(SpectrumEngine PRIVATE SPECTRUM_AVX2_BACKEND)
     target_sources(SpectrumEngine PRIVATE $<TARGET_OBJECTS:spectrum_avx2>)
 endif()
-set_source_files_properties(Src/Spectrum/Analysis.cpp Src/Spectrum/Session.cpp PROPERTIES
+set_source_files_properties(Src/Spectrum/Analysis.cpp Src/Spectrum/Session.cpp
+    Src/Spectrum/Realtime.cpp Src/Spectrum/detail/FrameExchange.cpp Src/Spectrum/detail/ConfigurationControl.cpp PROPERTIES
     COMPILE_DEFINITIONS "NOMINMAX;WIN32_LEAN_AND_MEAN" COMPILE_OPTIONS "/W4")
+set_property(SOURCE Src/Spectrum/Realtime.cpp Src/Spectrum/detail/FrameExchange.cpp APPEND PROPERTY COMPILE_OPTIONS /wd4324)
 set_target_properties(fftw3 PROPERTIES 
                       FOLDER "3rdParty")
 foreach(optimized_target IN ITEMS SpectrumEngine spectrum_vorbis fftw3)

@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace spectrum {
+namespace detail { struct AnalysisAccess; }
 
 struct AnalysisConfig {
     int bandCount = 64;
@@ -52,6 +53,7 @@ public:
     void setConfig(const AnalysisConfig& config);
 
 private:
+    friend struct detail::AnalysisAccess;
     struct Impl;
     std::unique_ptr<Impl> impl;
 };

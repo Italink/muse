@@ -4,15 +4,28 @@
 
 namespace spectrum::detail {
 
+enum class RhythmEventKind { Onset, Accent, Beat };
+struct RhythmObservation {
+    RhythmEventKind kind = RhythmEventKind::Onset;
+    double time = 0, strength = 0, bpm = 0, confidence = 0;
+};
+struct RhythmObservations {
+    std::uint64_t samples = 0;
+    std::size_t count = 0;
+    std::array<RhythmObservation, 8> values{};
+};
+
 class RhythmTracker {
 public:
     RhythmTracker(int sampleRate, int fftSize, int hopSize);
     void process(const double* power, std::uint64_t samples) noexcept;
     RhythmFrame snapshot() const noexcept { return frame; }
+    const RhythmObservations& events() const noexcept { return observations; }
 
 private:
     int rate, fftSize, hopSize;
     RhythmFrame frame;
+    RhythmObservations observations;
     std::array<int, 1025> featureBand{};
     std::array<double, 32> previousMagnitude{};
     double fluxMean = 0, fluxDeviation = 0, levelMean = 0;
@@ -30,6 +43,7 @@ private:
 
     void updateTempo(double strength) noexcept;
     void estimateTempo() noexcept;
+    void report(RhythmObservation event) noexcept;
 };
 
 }
