@@ -59,3 +59,17 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 在删除前编译旧 MotionAnalyser，以其确认的第 20 号分支生成 338 帧 44.1 kHz stereo 输出，保存为 [confirmed-spectrum.csv](../../tests/fixtures/confirmed-spectrum.csv)。测试重放相同合成 PCM，逐帧检查时钟、RMS、输入电平适应与全部 64 柱，容差仍为 `1e-12`。fixture 不是被测正式分析器自己生成的结果；来源、SHA256 与 warmup 见 [fixture 说明](../../tests/fixtures/README.md)。
 
 使用全新的 `build/cleanup-native`、`build/cleanup-scalar`、`build/cleanup-asan` 构建，避免旧路径对应对象掩盖缺失依赖。Native/AVX2 9/9、scalar 7/7、ASan 7/7 全部通过，固定 oracle 在三种构建中通过；FFTW 清理前后生成的配置宏一致。独立安装 consumer 通过 PCM、Ogg、新旧 namespace 内入口和实际麦克风检查，48 kHz stereo、96 柱热配置及切流保持正常。
+
+解压运行包的 103 个 manifest 文件 SHA256 全部一致，包内目录均为小写。只保留包内 bin 和 Windows 系统目录的 PATH 时，包内 SDK 独立构建、PCM/Ogg、Qt 文件截图及默认/指定麦克风检查通过。SDK 不含退休的全局头文件。
+
+## Standards
+
+独立 review agent 核对 `a38de3c...471e0da`，未发现代码规范问题或需要报告的 smell。18 个正式 runtime 文件与基线 blob 完全一致，保留的 FFTW `.c/.h` 内容未变化，受控目录全部小写；中文编码、include 和当前构建路径检查通过。
+
+初审发现 fixture 的公布 SHA256 对应 CRLF 工作文件，而 Git blob 使用 LF；已在 `adacb8e` 增加 `.gitattributes` 固定 CSV 为 LF，并在 README 分别记录规范化与原始生成 hash。增量复核确认工作文件与 Git blob 一致，0 项未解决问题。
+
+## Spec
+
+另一独立 review agent 确认清理范围符合用户“仅清理未使用部分”的选择，活跃依赖和正式算法保留，oracle 独立性、目录迁移、安装及 consumer 同步。初审同样指出 hash 的文档问题，修复后复核确认解决；没有发现功能缺陷或明显 scope creep。
+
+Standards：1 项文档问题已修复、0 项未解决；Spec：1 项文档问题已修复、0 项未解决确认缺陷。
