@@ -40,6 +40,8 @@ auto frame = analyzer.snapshot();
 
 分析器输入为 interleaved float PCM；实例由调用者串行使用。默认输出 64 个 log bands，40–12000 Hz，hop 为 256 samples。输出柱高位于 [0, 1]，低采样率下实际频带受 Nyquist 限制。多声道分别分析后平均功率，反相立体声不会在分析前抵消。
 
+`analyzer.rhythmSnapshot()` 另提供独立 `RhythmFrame`：原始低/中/高频能量、音头/重音事件、BPM、拍内相位和置信度；会话通过 `state.rhythm` 提供同一数据。节奏使用显示处理前的 FFT power，显示调参和布局重建不会重置已跟踪节奏。Qt 已提供节奏面板；积累数秒且证据足够后才显示 BPM。字段、算法来源、测试及局限见 [RhythmFrame 说明](docs/design/rhythm-frame.md)。
+
 ```cpp
 #include <Spectrum/Session.h>
 

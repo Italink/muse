@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Rhythm.h"
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -45,6 +46,7 @@ public:
     SpectrumAnalyzer& operator=(const SpectrumAnalyzer&) = delete;
     void push(const float* interleaved, std::size_t frames);
     SpectrumFrame snapshot() const;
+    RhythmFrame rhythmSnapshot() const;
     void snapshot(SpectrumFrame& destination) const;
     void reset();
     void setConfig(const AnalysisConfig& config);

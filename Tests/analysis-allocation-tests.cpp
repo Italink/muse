@@ -63,6 +63,20 @@ int main()
                     throw std::runtime_error("Allocation check did not process the expected audio");
             }
         }
+        std::vector<float> pulses(48000 * 8);
+        for (std::size_t i = 0; i < pulses.size(); ++i) {
+            const double t = double(i % 24000) / 48000;
+            pulses[i] = t < .015 ? float(.5 * std::exp(-t / .004) * std::sin(6.283185307179586 * 3000 * t)) : 0;
+        }
+        spectrum::SpectrumAnalyzer tempo(48000, 1);
+        spectrum::SpectrumFrame reused; tempo.snapshot(reused);
+        allocations = 0; tracking = true;
+        for (std::size_t offset = 0; offset < pulses.size(); offset += 256) {
+            tempo.push(pulses.data() + offset, 256); tempo.snapshot(reused);
+        }
+        tracking = false;
+        if (allocations || tempo.rhythmSnapshot().tempoBpm == 0)
+            throw std::runtime_error("Tempo acquisition allocated C++ memory or did not exercise tracking");
         std::cout << "Active audio, silence and reusable snapshots: zero C++ heap allocations\n";
     } catch (const std::exception& error) {
         tracking = false; std::cerr << error.what() << '\n'; return 1;

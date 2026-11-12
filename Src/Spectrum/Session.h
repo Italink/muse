@@ -29,6 +29,7 @@ std::vector<AudioOutputDevice> audioOutputDevices();
 
 struct SessionSnapshot {
     SpectrumFrame spectrum;
+    RhythmFrame rhythm;
     AudioSource source = AudioSource::Stopped;
     std::string name;
     std::string error;

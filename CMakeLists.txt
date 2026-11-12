@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(SpectrumEngine VERSION 0.2.0 LANGUAGES CXX)
+project(SpectrumEngine VERSION 0.3.0 LANGUAGES CXX)
 include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -22,6 +22,7 @@ add_library(SpectrumEngine STATIC
     ${PROJECT_SOURCE}
     Src/Spectrum/Analysis.h Src/Spectrum/Analysis.cpp
     Src/Spectrum/Session.h Src/Spectrum/Session.cpp
+    Src/Spectrum/Rhythm.h Src/Spectrum/detail/RhythmTracker.h Src/Spectrum/detail/RhythmTracker.cpp
 )
 target_compile_options(SpectrumEngine PRIVATE /utf-8)
 option(SPECTRUM_ENABLE_SIMD "Build an AVX2 kernel with automatic runtime CPU dispatch" ON)
@@ -78,7 +79,7 @@ write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfi
     VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/SpectrumEngine)
-install(FILES README.md docs/design/production-engine.md docs/design/production-engine-validation.md docs/design/engine-performance.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/SpectrumEngine)
+install(FILES README.md docs/design/production-engine.md docs/design/production-engine-validation.md docs/design/engine-performance.md docs/design/rhythm-frame.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/SpectrumEngine)
 install(FILES 3rdparty/fftw3/COPYING DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/SpectrumEngine RENAME FFTW-COPYING)
 install(FILES 3rdparty/stb_vorbis/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/SpectrumEngine RENAME stb_vorbis-LICENSE)
 

@@ -55,11 +55,15 @@ int wmain(int argc, wchar_t** argv)
         auto status = waitFor([](const auto& value) { return value.ready && value.position > .15; });
         if (std::abs(status.duration - 2) > 1e-9 || status.spectrum.channels != 1 || status.spectrum.heights.size() != 64)
             throw std::runtime_error("Decoded file format or duration changed");
+        if (status.rhythm.samples != status.spectrum.samples || status.rhythm.sampleRate != 48000 || status.rhythm.bandPower[1] <= 0)
+            throw std::runtime_error("Audio session did not publish raw rhythm data");
         session.setPaused(true);
         status = waitFor([](const auto& value) { return value.paused; });
         const double pausedAt = status.position;
+        const auto pausedRhythm = status.rhythm.samples;
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
         if (session.snapshot().position != pausedAt) throw std::runtime_error("Paused audio analysis advanced");
+        if (session.snapshot().rhythm.samples != pausedRhythm) throw std::runtime_error("Paused rhythm analysis advanced");
         session.setPaused(false);
         waitFor([&](const auto& value) { return value.position > pausedAt + .05; });
         const auto beforeMapping = session.snapshot();
@@ -71,6 +75,8 @@ int wmain(int argc, wchar_t** argv)
         auto layout = mapped; layout.bandCount = 32; layout.bandwidthOffset = .5;
         session.setAnalysisConfig(layout);
         waitFor([&](const auto& value) { return value.spectrum.heights.size() == 32 && value.position >= beforeMapping.position; });
+        if (session.snapshot().rhythm.samples < beforeMapping.rhythm.samples)
+            throw std::runtime_error("Visual layout tuning reset the session rhythm clock");
         session.setAnalysisConfig({});
         source.begin = .25; source.end = .55;
         const auto version = session.snapshot().generation;

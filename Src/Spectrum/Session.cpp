@@ -511,7 +511,8 @@ struct AudioSession::Impl {
                                 }
                                 silenceClock += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(missing - remaining) / rate));
                             }
-                            stream.analyser.snapshot(status.spectrum); status.position = status.spectrum.audioTime;
+                            stream.analyser.snapshot(status.spectrum); status.rhythm = stream.analyser.rhythmSnapshot();
+                            status.position = status.rhythm.audioTime;
                             publish();
                         }
                     } else {
@@ -550,7 +551,8 @@ struct AudioSession::Impl {
                                 if (played > analysed) {
                                     analysed += feed(stream, audio.samples.data() + (begin + analysed) * audio.channels, played - analysed, audio.channels, cancelled);
                                 }
-                                stream.analyser.snapshot(status.spectrum); status.position = double(begin + analysed) / audio.rate;
+                                stream.analyser.snapshot(status.spectrum); status.rhythm = stream.analyser.rhythmSnapshot();
+                                status.position = double(begin + analysed) / audio.rate;
                                 status.paused = isPaused; publish();
                                 if (analysed >= end - begin) break;
                                 std::unique_lock<std::mutex> lock(mutex);

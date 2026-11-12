@@ -33,6 +33,58 @@ public:
         }
     }
 };
+
+class RhythmView : public QWidget {
+public:
+    spectrum::RhythmFrame frame;
+    explicit RhythmView(QWidget* parent = nullptr) : QWidget(parent)
+    {
+        setObjectName("rhythmView"); setFixedHeight(118);
+        setToolTip("分频能量与音头来自原始音频。BPM/相位为因果节拍估计，需积累数秒；置信度不是正确概率。拍事件可在短暂缺拍时预测继续。");
+    }
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this); painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillRect(rect(), QColor("#14212b"));
+        const double column = (width() - 40) / 3.0;
+        const char* names[] = {"低频", "中频", "高频"};
+        const QColor colors[] = {QColor("#70dcc4"), QColor("#e8bd7a"), QColor("#aeb9f0")};
+        for (int i = 0; i < 3; ++i) {
+            const double db = 10 * std::log10(std::max(1e-12, frame.bandPower[i]));
+            const double level = std::clamp((db + 72) / 72, 0.0, 1.0);
+            const double y = 18 + i * 32;
+            painter.setPen(QColor("#a8bcca")); painter.drawText(QRectF(16, y, 50, 22), QString::fromUtf8(names[i]));
+            painter.fillRect(QRectF(66, y + 6, column - 150, 8), QColor("#263b47"));
+            painter.fillRect(QRectF(66, y + 6, (column - 150) * level, 8), colors[i]);
+            painter.drawText(QRectF(column - 78, y, 78, 22), QString::number(db, 'f', 1) + " dB");
+        }
+        const double times[] = {frame.lastOnsetTime, frame.lastAccentTime, frame.lastBeatTime};
+        const std::uint64_t counts[] = {frame.onsetCount, frame.accentCount, frame.beatCount};
+        const char* events[] = {"音头", "重音", "拍"};
+        for (int i = 0; i < 3; ++i) {
+            const double age = (i == 2 ? frame.audioTime : frame.featureTime) - times[i];
+            const double flash = times[i] < 0 ? 0 : std::exp(-std::max(0.0, age) / .14);
+            painter.setPen(Qt::NoPen); painter.setBrush(QColor::fromRgbF(.2 + .24 * flash, .3 + .56 * flash, .35 + .42 * flash));
+            painter.drawEllipse(QPointF(column + 28, 28 + i * 32), 7, 7);
+            painter.setPen(QColor("#becfda"));
+            painter.drawText(QRectF(column + 46, 17 + i * 32, column - 60, 24),
+                QString::fromUtf8(events[i]) + "  " + QString::number(qulonglong(counts[i])));
+        }
+        const double x = 2 * column + 20, available = width() - x - 16;
+        painter.setPen(QColor("#e4edf4"));
+        painter.drawText(QRectF(x, 14, available, 24), frame.tempoBpm > 0 ?
+            QString("%1 BPM · 置信度 %2%").arg(frame.tempoBpm, 0, 'f', 1).arg(frame.confidence * 100, 0, 'f', 0) :
+            QString("节拍未锁定 · 置信度 %1%").arg(frame.confidence * 100, 0, 'f', 0));
+        painter.fillRect(QRectF(x, 49, available, 8), QColor("#263b47"));
+        painter.fillRect(QRectF(x, 49, available * frame.confidence, 8), QColor("#70dcc4"));
+        painter.setPen(QColor("#8ea7b8")); painter.drawText(QRectF(x, 72, 75, 22), "拍内相位");
+        painter.fillRect(QRectF(x + 78, 79, available - 78, 4), QColor("#263b47"));
+        if (frame.tempoBpm > 0) {
+            painter.setPen(Qt::NoPen); painter.setBrush(QColor("#e8bd7a"));
+            painter.drawEllipse(QPointF(x + 78 + (available - 78) * frame.beatPhase, 81), 5, 5);
+        }
+    }
+};
 }
 
 struct ExampleWidget::Impl {
@@ -48,6 +100,7 @@ struct ExampleWidget::Impl {
     spectrum::AnalysisConfig appliedConfig;
     QLabel *status, *metrics;
     SpectrumView* view;
+    RhythmView* rhythmView;
     QWidget *deviceControls, *fileControls;
     QTimer timer, devicesTimer;
     QString filePath, uiError;
@@ -55,7 +108,7 @@ struct ExampleWidget::Impl {
 
     explicit Impl(ExampleWidget* owner) : window(owner)
     {
-        window->setWindowTitle("SpectrumEngine · 实时音乐频谱"); window->resize(1200, 900); window->setMinimumSize(900, 650);
+        window->setWindowTitle("SpectrumEngine · 实时音乐频谱"); window->resize(1200, 1040); window->setMinimumSize(900, 800);
         auto* layout = new QVBoxLayout(window); layout->setContentsMargins(20, 16, 20, 16); layout->setSpacing(12);
         auto* title = new QLabel("实时音乐频谱"); title->setStyleSheet("font-size:24px;font-weight:600;"); layout->addWidget(title);
         auto* inputs = new QHBoxLayout;
@@ -115,6 +168,7 @@ struct ExampleWidget::Impl {
         settings->addWidget(new QLabel("显示增益")); settings->addWidget(gain); settings->addWidget(adapt); settings->addStretch(); layout->addLayout(settings);
         status = new QLabel; status->setTextFormat(Qt::PlainText); status->setWordWrap(true); layout->addWidget(status);
         metrics = new QLabel; metrics->setStyleSheet("color:#8ea7b8;"); layout->addWidget(metrics);
+        rhythmView = new RhythmView; layout->addWidget(rhythmView);
         view = new SpectrumView; layout->addWidget(view, 1);
         auto* hint = new QLabel("在所选输出设备上播放音乐，即可实时查看频谱。也可打开 Ogg、WAV、MP3 等音乐文件。");
         hint->setWordWrap(true); hint->setStyleSheet("color:#8ea7b8;"); layout->addWidget(hint);
@@ -203,6 +257,10 @@ struct ExampleWidget::Impl {
     void update()
     {
         session.snapshot(latest);
+        if (rhythmView->frame.samples != latest.rhythm.samples || rhythmView->frame.sampleRate != latest.rhythm.sampleRate ||
+            rhythmView->frame.bandPower != latest.rhythm.bandPower || rhythmView->frame.beatCount != latest.rhythm.beatCount) {
+            rhythmView->frame = latest.rhythm; rhythmView->update();
+        }
         const bool redraw = view->frame.heights != latest.spectrum.heights || view->frame.frequencies != latest.spectrum.frequencies;
         view->frame = latest.spectrum;
         if (redraw) view->update();
@@ -260,6 +318,16 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     parameters["bandwidthOffset"] = config.bandwidthOffset; parameters["peakWidth"] = config.peakWidth; parameters["contrast"] = config.contrast;
     parameters["valleyFloor"] = config.valleyFloor; parameters["toneWeight"] = config.toneWeight; parameters["gainDb"] = config.gainDb; parameters["adapt"] = config.adapt;
     state["parameters"] = parameters; state["processingMilliseconds"] = frame.processingMilliseconds;
+    const auto& rhythm = latest.rhythm;
+    QJsonObject rhythmState;
+    rhythmState["samples"] = qint64(rhythm.samples); rhythmState["audioTime"] = rhythm.audioTime;
+    rhythmState["featureTime"] = rhythm.featureTime; rhythmState["sampleRate"] = rhythm.sampleRate; rhythmState["rmsDb"] = rhythm.rmsDb;
+    rhythmState["onsetStrength"] = rhythm.onsetStrength; rhythmState["accentStrength"] = rhythm.accentStrength;
+    rhythmState["onsetCount"] = qint64(rhythm.onsetCount); rhythmState["accentCount"] = qint64(rhythm.accentCount); rhythmState["beatCount"] = qint64(rhythm.beatCount);
+    rhythmState["lastOnsetTime"] = rhythm.lastOnsetTime; rhythmState["lastAccentTime"] = rhythm.lastAccentTime; rhythmState["lastBeatTime"] = rhythm.lastBeatTime;
+    rhythmState["tempoBpm"] = rhythm.tempoBpm; rhythmState["beatPhase"] = rhythm.beatPhase; rhythmState["confidence"] = rhythm.confidence;
+    QJsonArray energy; for (double value : rhythm.bandPower) energy.append(value); rhythmState["bandPower"] = energy;
+    state["rhythm"] = rhythmState;
     QJsonArray heights; for (double value : frame.heights) heights.append(value); state["heights"] = heights;
     QJsonArray devices;
     for (int i = 0; i < impl->device->count(); ++i) { QJsonObject device; device["id"] = impl->device->itemData(i).toString(); device["name"] = impl->device->itemText(i); devices.append(device); }

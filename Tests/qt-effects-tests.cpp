@@ -1,5 +1,6 @@
 #include "ExampleWidget.h"
 #include <QtWidgets>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 
@@ -27,6 +28,10 @@ int main(int argc, char** argv)
             throw std::runtime_error("Effect controls did not reach the expected state");
         };
         auto value = waitFor([](const auto& v) { return v["ready"].toBool() && v["position"].toDouble() > .15; });
+        const auto rhythm = value["rhythm"].toObject();
+        require(rhythm["samples"].toDouble() > 0 && rhythm["bandPower"].toArray().size() == 3,
+            "Qt did not expose independent rhythm data");
+        require(window.findChild<QWidget*>("rhythmView"), "Qt rhythm display is missing");
         const int generation = value["generation"].toInt();
         auto* width = window.findChild<QDoubleSpinBox*>("effectPeakWidth");
         auto* count = window.findChild<QSpinBox*>("effectBandCount");
@@ -50,6 +55,31 @@ int main(int argc, char** argv)
         value = state();
         require(!value["error"].toString().isEmpty() && value["parameters"].toObject()["lowFrequency"].toDouble() == 40,
             "Invalid effect settings replaced the active effect");
+        reset->click();
+        const auto clickPath = temporary.path() + "/rhythm.wav";
+        QFile click(clickPath); require(click.open(QIODevice::WriteOnly), "Cannot create rhythm audio fixture");
+        QDataStream wave(&click); wave.setByteOrder(QDataStream::LittleEndian);
+        wave.writeRawData("RIFF", 4); wave << quint32(36 + 48000 * 8 * 2); wave.writeRawData("WAVEfmt ", 8);
+        wave << quint32(16) << quint16(1) << quint16(1) << quint32(48000) << quint32(96000) << quint16(2) << quint16(16);
+        wave.writeRawData("data", 4); wave << quint32(48000 * 8 * 2);
+        for (int i = 0; i < 48000 * 8; ++i) {
+            const double t = double(i % 24000) / 48000;
+            wave << qint16(t < .015 ? 16000 * std::exp(-t / .004) * std::sin(6.283185307179586 * 3000 * t) : 0);
+        }
+        require(wave.status() == QDataStream::Ok, "Cannot write rhythm audio fixture"); click.close();
+        window.openFile(clickPath);
+        value = waitFor([](const auto& v) { const auto r = v["rhythm"].toObject(); return r["tempoBpm"].toDouble() > 115 && r["beatCount"].toDouble() > 0; });
+        const auto locked = value["rhythm"].toObject();
+        require(locked["tempoBpm"].toDouble() < 125 && locked["confidence"].toDouble() >= .35,
+            "Qt did not publish the known audio tempo");
+        count->setValue(17); apply->click();
+        value = waitFor([](const auto& v) { return v["heights"].toArray().size() == 17; });
+        require(value["rhythm"].toObject()["samples"].toDouble() >= locked["samples"].toDouble() &&
+            value["rhythm"].toObject()["tempoBpm"].toDouble() > 115,
+            "Qt layout tuning interrupted acquired rhythm tracking");
+        reset->click();
+        waitFor([](const auto& v) { return v["heights"].toArray().size() == 64 && v["rhythm"].toObject()["tempoBpm"].toDouble() > 115; });
+        if (argc > 2) require(window.saveSnapshot(QString::fromLocal8Bit(argv[2])), "Cannot save requested Qt rhythm preview");
         std::cout << "Effect tuning, live playback, defaults and validation: OK\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

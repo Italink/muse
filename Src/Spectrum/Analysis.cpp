@@ -1,5 +1,6 @@
 #include "Analysis.h"
 #include "detail/ToneKernel.h"
+#include "detail/RhythmTracker.h"
 #include <fftw3.h>
 #include <algorithm>
 #include <array>
@@ -63,6 +64,14 @@ void validateAnalysisConfig(const AnalysisConfig& config)
 }
 
 struct SpectrumAnalyzer::Impl {
+    struct RhythmInput {
+        detail::RhythmTracker tracker;
+        std::vector<std::vector<float>> history;
+        int write = 0, nonzero = 0;
+        std::uint64_t samples = 0;
+        RhythmInput(int rate, int channels) : tracker(rate, FftSize, HopSize),
+            history(channels, std::vector<float>(2 * FftSize)) {}
+    };
     struct Band {
         double cosine = 0, sine = 0, windowSum = 0;
         int length = 0;
@@ -84,6 +93,7 @@ struct SpectrumAnalyzer::Impl {
     fftw_complex* output = nullptr;
     fftw_plan plan = nullptr;
     SpectrumFrame frame;
+    std::unique_ptr<RhythmInput> rhythm;
     bool vectorized = supportsAvx2();
     std::vector<detail::ToneBatch> toneBatches;
 
@@ -93,6 +103,7 @@ struct SpectrumAnalyzer::Impl {
         validateAnalysisConfig(config);
         if (rate < 8000 || rate > 192000 || channels < 1 || channels > 8)
             throw std::invalid_argument("Expected 8000-192000 Hz and 1-8 channels");
+        rhythm = std::make_unique<RhythmInput>(rate, channels);
         history.assign(channels, std::vector<float>(2 * HistorySize));
         bands.resize(config.bandCount);
         baseline.resize(config.bandCount);
@@ -202,11 +213,11 @@ struct SpectrumAnalyzer::Impl {
         return accumulatedPower;
     }
 
-    __declspec(noinline) void analyseActive() noexcept
+    void transform(const std::vector<std::vector<float>>& source, int position, int size) noexcept
     {
         std::fill(power.begin(), power.end(), 0);
-        for (int ch = 0; nonzeroSamples && ch < channels; ++ch) {
-            const auto* recent = history[ch].data() + write + HistorySize - FftSize;
+        for (int ch = 0; ch < channels; ++ch) {
+            const auto* recent = source[ch].data() + position + size - FftSize;
             for (int i = 0; i < FftSize; ++i)
                 input[i] = recent[i] * window[i];
             fftw_execute(plan);
@@ -216,7 +227,13 @@ struct SpectrumAnalyzer::Impl {
                     (FftSize * windowPower * channels);
             }
         }
+    }
+
+    __declspec(noinline) void analyseActive() noexcept
+    {
+        transform(history, write, HistorySize);
         const double rms = std::sqrt(std::accumulate(power.begin(), power.end(), 0.0));
+        if (rhythm->samples % HopSize == 0) rhythm->tracker.process(power.data(), rhythm->samples);
         const double rmsDb = 20 * std::log10(std::max(rms, 1e-6));
         const double gate = unit((rmsDb + 78) / 14);
         if (!initialized && rms > .001) backgroundRms = std::max(rms, .025);
@@ -280,6 +297,7 @@ struct SpectrumAnalyzer::Impl {
         const auto started = std::chrono::steady_clock::now();
         if (nonzeroSamples) analyseActive();
         else {
+            if (rhythm->samples % HopSize == 0) rhythm->tracker.process(nullptr, rhythm->samples);
             const double adaptation = config.adapt ? std::clamp(.12 / std::max(backgroundRms, .004), .25, 16.0) : 1;
             for (int i = 0; i < config.bandCount; ++i) {
                 baseline[i] *= releaseDecay;
@@ -290,12 +308,19 @@ struct SpectrumAnalyzer::Impl {
         }
         frame.processingMilliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     }
+
+    void analyseRhythm() noexcept
+    {
+        if (rhythm->nonzero) transform(rhythm->history, rhythm->write, FftSize);
+        rhythm->tracker.process(rhythm->nonzero ? power.data() : nullptr, rhythm->samples);
+    }
 };
 
 SpectrumAnalyzer::SpectrumAnalyzer(int sampleRate, int channels, const AnalysisConfig& config)
     : impl(std::make_unique<Impl>(sampleRate, channels, config)) {}
 SpectrumAnalyzer::~SpectrumAnalyzer() = default;
 SpectrumFrame SpectrumAnalyzer::snapshot() const { return impl->frame; }
+RhythmFrame SpectrumAnalyzer::rhythmSnapshot() const { return impl->rhythm->tracker.snapshot(); }
 void SpectrumAnalyzer::snapshot(SpectrumFrame& destination) const { destination = impl->frame; }
 void SpectrumAnalyzer::reset() { impl = std::make_unique<Impl>(impl->rate, impl->channels, impl->config); }
 void SpectrumAnalyzer::setConfig(const AnalysisConfig& config)
@@ -304,7 +329,8 @@ void SpectrumAnalyzer::setConfig(const AnalysisConfig& config)
     const auto& old = impl->config;
     if (old.bandCount != config.bandCount || old.lowFrequency != config.lowFrequency || old.highFrequency != config.highFrequency ||
         old.bandwidthOffset != config.bandwidthOffset) {
-        impl = std::make_unique<Impl>(impl->rate, impl->channels, config);
+        auto replacement = std::make_unique<Impl>(impl->rate, impl->channels, config);
+        replacement->rhythm = std::move(impl->rhythm); impl = std::move(replacement);
     } else {
         if (old.peakWidth != config.peakWidth) impl->spatial = spatialWeights(config.bandCount, config.peakWidth);
         impl->config = config;
@@ -320,9 +346,16 @@ void SpectrumAnalyzer::push(const float* values, std::size_t frames)
             impl->nonzeroSamples += int(sample != 0) - int(impl->history[ch][impl->write] != 0);
             impl->history[ch][impl->write] = sample;
             impl->history[ch][impl->write + HistorySize] = sample;
+            auto& rhythm = *impl->rhythm;
+            rhythm.nonzero += int(sample != 0) - int(rhythm.history[ch][rhythm.write] != 0);
+            rhythm.history[ch][rhythm.write] = sample;
+            rhythm.history[ch][rhythm.write + FftSize] = sample;
         }
         impl->write = (impl->write + 1) & (HistorySize - 1);
+        impl->rhythm->write = (impl->rhythm->write + 1) & (FftSize - 1);
+        ++impl->rhythm->samples;
         if (++impl->samples >= FftSize && impl->samples % HopSize == 0) impl->analyse();
+        else if (impl->rhythm->samples >= FftSize && impl->rhythm->samples % HopSize == 0) impl->analyseRhythm();
     }
 }
 }
