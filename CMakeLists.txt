@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SpectrumEngine LANGUAGES CXX)
+include(CTest)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_CXX_STANDARD 17)
@@ -15,7 +16,11 @@ add_subdirectory(Demo)
 
 add_library(SpectrumEngine
     ${PROJECT_SOURCE}
+    Src/Spectrum/Analysis.h Src/Spectrum/Analysis.cpp
 )
+target_compile_options(SpectrumEngine PRIVATE /utf-8)
+set_source_files_properties(Src/Spectrum/Analysis.cpp PROPERTIES
+    COMPILE_DEFINITIONS "NOMINMAX;WIN32_LEAN_AND_MEAN" COMPILE_OPTIONS "/W4")
 set_target_properties(fftw3 PROPERTIES 
                       FOLDER "3rdParty")
 
@@ -26,4 +31,8 @@ target_include_directories(
     Src
     3rdparty/fftw3/api
 )
+
+if(BUILD_TESTING)
+    add_subdirectory(Tests)
+endif()
 

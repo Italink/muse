@@ -1,0 +1,6 @@
+add_executable(SpectrumAnalysisTests analysis-tests.cpp ../Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)
+target_include_directories(SpectrumAnalysisTests PRIVATE ../Demo/SpectrumMotionPrototype)
+target_link_libraries(SpectrumAnalysisTests PRIVATE SpectrumEngine)
+target_compile_options(SpectrumAnalysisTests PRIVATE /utf-8 /W4)
+target_compile_definitions(SpectrumAnalysisTests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+add_test(NAME spectrum.analysis COMMAND SpectrumAnalysisTests)
