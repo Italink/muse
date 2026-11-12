@@ -1,19 +1,18 @@
-#ifndef EXAMPLEWIDGET_H
-#define EXAMPLEWIDGET_H
+#pragma once
 
 #include <QWidget>
-#include "SpectrumProvider.h"
+#include <memory>
 
-class ExampleWidget : public QWidget
-{
-	Q_OBJECT
+class ExampleWidget : public QWidget {
 public:
-	ExampleWidget(QWidget* parent = nullptr);
-	~ExampleWidget();
+    explicit ExampleWidget(QWidget* parent = nullptr);
+    ~ExampleWidget();
+    void openFile(const QString& path);
+    void selectOutput(const QString& id);
+    void setSilent(bool silent);
+    bool saveSnapshot(const QString& path);
+
 private:
-	//需要使用频谱，只需创建一个Spectrum对象
-	SpectrumProvider spec;
-protected:
-	virtual void paintEvent(QPaintEvent* event) override;
+    struct Impl;
+    std::unique_ptr<Impl> impl;
 };
-#endif // EXAMPLEWIDGET_H
