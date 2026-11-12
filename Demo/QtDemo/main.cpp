@@ -19,6 +19,8 @@ int main(int argc, char** argv)
     QCommandLineParser parser; parser.addHelpOption();
     parser.addOption({"file", "Open an audio file", "path"});
     parser.addOption({"output-device", "Capture a render endpoint; omitted follows the default", "id"});
+    parser.addOption({"microphone", "Capture the default microphone"});
+    parser.addOption({"input-device", "Capture a specific microphone endpoint", "id"});
     parser.addOption({"silent", "Analyse files without sound playback"});
     parser.addOption({"snapshot", "Save a live screenshot and JSON after three seconds", "path"});
     parser.addOption({"quit-after", "Exit after a number of milliseconds", "ms"});
@@ -50,6 +52,7 @@ int main(int argc, char** argv)
     ExampleWidget window;
     window.setAnalysisConfig(config);
     if (parser.isSet("output-device")) window.selectOutput(parser.value("output-device"));
+    if (parser.isSet("microphone") || parser.isSet("input-device")) window.selectMicrophone(parser.value("input-device"));
     if (parser.isSet("silent")) window.setSilent(true);
     if (parser.isSet("file")) window.openFile(parser.value("file"));
     window.show();

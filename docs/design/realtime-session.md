@@ -32,7 +32,7 @@ patch.spectrum.peakWidth = 2;
 const auto revision = session.configure(patch);
 ```
 
-音源工厂包括 `Source::systemOutput()`、`Source::output(endpointId)` 和 `Source::file(path, options)`。文件路径和 endpoint ID 使用 `std::wstring`；结果名称使用 UTF-8。未知格式通过 `input.formatReady=false` 表达，此时格式为 `{0, 0}`。有效格式、输入状态与分析就绪分别判断。
+音源工厂包括 `Source::systemOutput()`、`Source::output(endpointId)`、`Source::microphone(endpointId = {})` 和 `Source::file(path, options)`。麦克风及输入设备枚举见[麦克风采集](microphone-capture.md)。文件路径和 endpoint ID 使用 `std::wstring`；结果名称使用 UTF-8。采集 endpoint 的统一字段为 `input.deviceId`，原 `outputDeviceId` 保留输出捕获兼容。未知格式通过 `input.formatReady=false` 表达，此时格式为 `{0, 0}`。有效格式、输入状态与分析就绪分别判断。
 
 ```cpp
 spectrum::PlaybackOptions options;

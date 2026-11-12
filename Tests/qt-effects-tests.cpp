@@ -1,4 +1,5 @@
 #include "ExampleWidget.h"
+#include <Spectrum/Session.h>
 #include <QtWidgets>
 #include <cmath>
 #include <iostream>
@@ -78,6 +79,13 @@ int main(int argc, char** argv)
             "Invalid effect settings replaced the active effect");
         reset->click();
         const auto clickPath = temporary.path() + "/rhythm.wav";
+        window.selectMicrophone("SpectrumEngine-invalid-microphone");
+        value = waitFor([](const auto& v) { return v["source"].toInt() == int(spectrum::AudioSource::Microphone) && !v["error"].toString().isEmpty(); });
+        require(value["inputControlsEnabled"].toBool() && !value["deviceControlsEnabled"].toBool() &&
+            value["deviceId"].toString() == "SpectrumEngine-invalid-microphone" &&
+            value["inputDeviceSelection"].toString() == "SpectrumEngine-invalid-microphone",
+            "Qt microphone source did not retain its selection or disable output controls");
+        require(window.findChild<QComboBox*>("inputDevice"), "Qt microphone selector is missing");
         QFile click(clickPath); require(click.open(QIODevice::WriteOnly), "Cannot create rhythm audio fixture");
         QDataStream wave(&click); wave.setByteOrder(QDataStream::LittleEndian);
         wave.writeRawData("RIFF", 4); wave << quint32(36 + 48000 * 8 * 2); wave.writeRawData("WAVEfmt ", 8);

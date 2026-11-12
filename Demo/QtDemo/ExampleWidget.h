@@ -10,6 +10,7 @@ public:
     ~ExampleWidget();
     void openFile(const QString& path);
     void selectOutput(const QString& id);
+    void selectMicrophone(const QString& id = {});
     void setSilent(bool silent);
     void setAnalysisConfig(const spectrum::AnalysisConfig& config);
     bool saveSnapshot(const QString& path);

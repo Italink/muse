@@ -119,6 +119,24 @@ void errorsAndMetadataRemainSafe(const wchar_t* fixture) {
     require(bool(session.start(spectrum::Source::file(fixture, options))), "Recovery file rejected");
     const auto& recovered = waitFrame(reader, [](const auto& frame) { return frame.spectrum.ready && frame.playback.has_value(); });
     require(!recovered.input.error, "Source recovery retained stale error");
+    const auto previousStream = recovered.clock.streamId;
+    const std::wstring missingInput = L"SpectrumEngine-invalid-microphone";
+    require(bool(session.start(spectrum::Source::microphone(missingInput))), "Microphone request rejected synchronously");
+    const auto& microphone = waitFrame(reader, [&](const auto& frame) {
+        return frame.input.kind == spectrum::InputKind::Microphone && frame.input.error.has_value();
+    });
+    require(microphone.clock.streamId != previousStream && microphone.input.deviceId == missingInput &&
+        microphone.input.outputDeviceId.empty() && !microphone.playback && !microphone.input.formatReady,
+        "Microphone failure lost input identity or retained output/file metadata");
+    const auto legacy = session.snapshot();
+    require(legacy.source == spectrum::AudioSource::Microphone && legacy.inputDeviceId == missingInput &&
+        legacy.outputDeviceId.empty() && !legacy.error.empty(), "Legacy microphone adapter mislabeled the source");
+    const auto failedStream = microphone.clock.streamId;
+    require(bool(session.start(spectrum::Source::file(fixture, options))), "File recovery after microphone failure rejected");
+    const auto& afterMicrophone = waitFrame(reader, [&](const auto& frame) {
+        return frame.input.kind == spectrum::InputKind::File && frame.spectrum.ready && frame.clock.streamId != failedStream;
+    });
+    require(!afterMicrophone.input.error && afterMicrophone.input.deviceId.empty(), "File retained microphone error or endpoint");
 }
 void loopsAndReplayPreserveConfiguration(const wchar_t* fixture) {
     spectrum::AudioSession session; auto reader = session.reader();

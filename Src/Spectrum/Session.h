@@ -7,7 +7,7 @@
 
 namespace spectrum {
 
-enum class AudioSource { Stopped, Output, File };
+enum class AudioSource { Stopped, Output, File, Microphone };
 
 struct SourceConfig {
     AudioSource source = AudioSource::Stopped;
@@ -17,6 +17,7 @@ struct SourceConfig {
     double end = 0;
     bool audible = true;
     bool loop = true;
+    std::wstring inputDeviceId;
 };
 struct PlaybackOptions {
     double begin = 0, end = 0;
@@ -26,6 +27,7 @@ class Source {
 public:
     static Source systemOutput();
     static Source output(std::wstring deviceId);
+    static Source microphone(std::wstring deviceId = {});
     static Source file(std::wstring path, PlaybackOptions playback = {});
 private:
     SourceConfig value;
@@ -40,6 +42,12 @@ struct AudioOutputDevice {
 };
 
 std::vector<AudioOutputDevice> audioOutputDevices();
+struct AudioInputDevice {
+    std::wstring id;
+    std::string name;
+    bool isDefault = false;
+};
+std::vector<AudioInputDevice> audioInputDevices();
 
 struct SessionSnapshot {
     SpectrumFrame spectrum;
@@ -54,6 +62,7 @@ struct SessionSnapshot {
     bool paused = false;
     bool ended = false;
     unsigned generation = 0;
+    std::wstring inputDeviceId;
 };
 
 class AudioSession {

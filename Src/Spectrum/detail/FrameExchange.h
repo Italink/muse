@@ -12,7 +12,7 @@ struct InputStatus {
     AudioFormat format{0, 0};
     bool formatReady = false;
 };
-struct InputDescriptor { std::string name; std::wstring outputDeviceId; std::optional<Error> error; };
+struct InputDescriptor { std::string name; std::wstring deviceId; std::optional<Error> error; };
 struct PublishedEvent { std::uint64_t sequence = 0; RhythmEvent event; };
 struct AnalysisSnapshot {
     std::uint64_t sequence = 0, eventWatermark = 0;

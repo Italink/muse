@@ -1,14 +1,17 @@
 // Included inside namespace spectrum after the Windows audio adapters.
 namespace {
 InputKind inputKind(AudioSource source) noexcept {
-    return source == AudioSource::File ? InputKind::File : source == AudioSource::Output ? InputKind::SystemOutput : InputKind::None;
+    return source == AudioSource::File ? InputKind::File : source == AudioSource::Output ? InputKind::SystemOutput :
+        source == AudioSource::Microphone ? InputKind::Microphone : InputKind::None;
 }
 AudioSource legacySource(InputKind kind) noexcept {
-    return kind == InputKind::File ? AudioSource::File : kind == InputKind::SystemOutput ? AudioSource::Output : AudioSource::Stopped;
+    return kind == InputKind::File ? AudioSource::File : kind == InputKind::SystemOutput ? AudioSource::Output :
+        kind == InputKind::Microphone ? AudioSource::Microphone : AudioSource::Stopped;
 }
 void copyLegacyFrame(const AnalysisFrame& frame, unsigned generation, SessionSnapshot& result) {
     result.source = legacySource(frame.input.kind); result.generation = generation;
     result.name = frame.input.name; result.outputDeviceId = frame.input.outputDeviceId;
+    result.inputDeviceId = frame.input.kind == InputKind::Microphone ? frame.input.deviceId : std::wstring();
     result.error = frame.input.error ? frame.input.error->message : std::string();
     result.ready = frame.input.formatReady && (frame.input.state == InputState::Running || frame.input.state == InputState::Paused);
     result.position = frame.playback ? frame.playback->positionSeconds : frame.clock.timeSeconds;
@@ -146,10 +149,11 @@ struct AudioSession::Impl {
         }
         last.input.state = state; last.input.kind = inputKind(status.source);
         last.playback = playback; last.sourceGeneration = status.generation;
-        const bool metadataChanged = descriptor.name != status.name || descriptor.outputDeviceId != status.outputDeviceId ||
+        const auto& deviceId = status.source == AudioSource::Microphone ? status.inputDeviceId : status.outputDeviceId;
+        const bool metadataChanged = descriptor.name != status.name || descriptor.deviceId != deviceId ||
             bool(descriptor.error) != !status.error.empty() || (descriptor.error && descriptor.error->message != status.error);
         if (metadataChanged) {
-            detail::InputDescriptor next; next.name = status.name; next.outputDeviceId = status.outputDeviceId;
+            detail::InputDescriptor next; next.name = status.name; next.deviceId = deviceId;
             if (!status.error.empty()) next.error = Error{ErrorCode::InputFailure, status.error};
             exchange->setDescriptor(next); descriptor = std::move(next);
         }
@@ -184,6 +188,8 @@ struct AudioSession::Impl {
                 clearCore();
                 status = {}; status.source = request.source; status.generation = version;
                 status.name = request.source == AudioSource::File ? utf8(request.path.c_str()) : "";
+                status.outputDeviceId = request.source == AudioSource::Output ? request.outputDeviceId : std::wstring();
+                status.inputDeviceId = request.source == AudioSource::Microphone ? request.inputDeviceId : std::wstring();
                 const auto cancelled = [&] { return !running || generation.load() != version; };
                 if (request.source != AudioSource::Stopped) beginStream(status);
                 publish(status, {}, true);
@@ -191,19 +197,22 @@ struct AudioSession::Impl {
                     if (request.source == AudioSource::Stopped) {
                         cached.reset(); cachedPath.clear();
                         std::unique_lock<std::mutex> lock(mutex); changed.wait(lock, cancelled);
-                    } else if (request.source == AudioSource::Output) {
+                    } else if (request.source == AudioSource::Output || request.source == AudioSource::Microphone) {
                         cached.reset(); cachedPath.clear();
-                        Loopback input(request.outputDeviceId);
+                        const bool microphone = request.source == AudioSource::Microphone;
+                        const auto& selectedId = microphone ? request.inputDeviceId : request.outputDeviceId;
+                        DeviceCapture input(microphone ? eCapture : eRender, selectedId);
                         const int rate = int(input.format.value->nSamplesPerSec), channels = input.format.value->nChannels;
-                        status.name = input.name; status.outputDeviceId = input.id;
+                        status.name = input.name;
+                        if (microphone) status.inputDeviceId = input.id; else status.outputDeviceId = input.id;
                         publish(status, {}, true);
-                        auto core = makeCore(AudioFormat{rate, channels}, version, InputKind::SystemOutput);
-                        const std::vector<float> silence(std::size_t(rate / 100) * channels, 0);
+                        auto core = makeCore(AudioFormat{rate, channels}, version, inputKind(request.source));
+                        const std::vector<float> silence(microphone ? 0 : std::size_t(rate / 100) * channels, 0);
                         status.ready = true; publish(status, core, true);
                         auto lastPacket = Clock::now(), lastDeviceCheck = lastPacket, silenceClock = lastPacket;
                         while (!cancelled()) {
                             if (Clock::now() - lastDeviceCheck >= std::chrono::milliseconds(500)) {
-                                if (input.targetChanged(request.outputDeviceId.empty())) break;
+                                if (input.targetChanged(selectedId.empty())) break;
                                 lastDeviceCheck = Clock::now();
                             }
                             const bool received = input.read([&](const float* values, std::size_t frames, int, bool discontinuity) {
@@ -211,7 +220,7 @@ struct AudioSession::Impl {
                                 feed(*core, values, frames, channels, cancelled); lastPacket = Clock::now(); silenceClock = lastPacket;
                             }, cancelled);
                             const auto now = Clock::now();
-                            if (!received && now - lastPacket > std::chrono::milliseconds(60)) {
+                            if (!microphone && !received && now - lastPacket > std::chrono::milliseconds(60)) {
                                 const auto missing = std::size_t(std::chrono::duration<double>(now - silenceClock).count() * rate);
                                 std::size_t remaining = missing;
                                 while (remaining && !cancelled()) {
@@ -286,7 +295,8 @@ struct AudioSession::Impl {
                     status.error = error.what(); status.ready = false;
                     publish(status, {}, true);
                     std::unique_lock<std::mutex> lock(mutex);
-                    if (request.source == AudioSource::Output) changed.wait_for(lock, std::chrono::milliseconds(500), cancelled);
+                    if (request.source == AudioSource::Output || request.source == AudioSource::Microphone)
+                        changed.wait_for(lock, std::chrono::milliseconds(500), cancelled);
                     else changed.wait(lock, cancelled);
                 }
             }
@@ -307,6 +317,9 @@ Source Source::systemOutput() { return output({}); }
 Source Source::output(std::wstring deviceId) {
     SourceConfig value; value.source = AudioSource::Output; value.outputDeviceId = std::move(deviceId); return Source(std::move(value));
 }
+Source Source::microphone(std::wstring deviceId) {
+    SourceConfig value; value.source = AudioSource::Microphone; value.inputDeviceId = std::move(deviceId); return Source(std::move(value));
+}
 Source Source::file(std::wstring path, PlaybackOptions playback) {
     SourceConfig value; value.source = AudioSource::File; value.path = std::move(path);
     value.begin = playback.begin; value.end = playback.end; value.audible = playback.audible; value.loop = playback.loop;
@@ -315,7 +328,8 @@ Source Source::file(std::wstring path, PlaybackOptions playback) {
 AudioSession::AudioSession() : impl(std::make_unique<Impl>()) {}
 AudioSession::~AudioSession() = default;
 void AudioSession::setSource(const SourceConfig& source) {
-    if ((source.source != AudioSource::Stopped && source.source != AudioSource::Output && source.source != AudioSource::File) ||
+    if ((source.source != AudioSource::Stopped && source.source != AudioSource::Output &&
+        source.source != AudioSource::File && source.source != AudioSource::Microphone) ||
         !std::isfinite(source.begin) || !std::isfinite(source.end) || source.begin < 0 || source.end < 0 ||
         source.begin > 600 || source.end > 600 || (source.end > 0 && source.end <= source.begin) ||
         (source.source == AudioSource::File && source.path.empty())) throw std::invalid_argument("Invalid audio source or clip range");

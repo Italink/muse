@@ -76,12 +76,60 @@ void capture(const wchar_t* path) {
         << ",\"configRevision\":" << later.config.revision << ",\"bands\":" << later.spectrum.heights.size() << "}\n";
     player.stop(); session.stop();
 }
+void microphone() {
+    const auto inputs = spectrum::audioInputDevices();
+    require(!inputs.empty(), "No active microphone endpoints");
+    spectrum::AudioSession session; auto reader = session.reader();
+    require(bool(session.start(spectrum::Source::microphone())), "Default microphone request rejected");
+    const auto& first = waitFor(reader, [](const auto& value) {
+        return value.input.kind == spectrum::InputKind::Microphone && value.spectrum.ready && value.clock.timeSeconds > .15;
+    });
+    const auto endpoint = first.input.deviceId;
+    require(!endpoint.empty() && first.input.outputDeviceId.empty() && !first.playback, "Microphone metadata is inconsistent");
+    require(std::any_of(inputs.begin(), inputs.end(), [&](const auto& entry) { return entry.id == endpoint; }),
+        "Default microphone is missing from enumeration");
+    spectrum::ConfigPatch patch; patch.spectrum.bandCount = 96; patch.spectrum.peakWidth = 2;
+    const auto accepted = session.configure(patch); require(bool(accepted), "Microphone hot configuration rejected");
+    const auto& active = waitFor(reader, [&](const auto& value) { return value.config.revision == accepted.value() && value.spectrum.ready; });
+    const auto stream = active.clock.streamId;
+    require(bool(session.start(spectrum::Source::microphone(endpoint))), "Specified microphone rejected");
+    const auto& selected = waitFor(reader, [&](const auto& value) { return value.clock.streamId != stream && value.spectrum.ready; });
+    require(selected.config.revision == accepted.value() && selected.input.deviceId == endpoint && selected.spectrum.heights.size() == 96,
+        "Microphone switch lost configuration or endpoint identity");
+    const auto initial = selected.clock;
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto& later = reader.read();
+    require(!later.input.error && later.clock.timeSeconds > initial.timeSeconds + .1 && later.level.ready,
+        "Microphone did not deliver advancing audio samples");
+    const auto legacy = session.snapshot();
+    require(legacy.source == spectrum::AudioSource::Microphone && legacy.inputDeviceId == endpoint && legacy.outputDeviceId.empty(),
+        "Microphone legacy adapter lost endpoint identity");
+    std::cout << "{\"microphone\":true,\"explicitEndpoint\":true,\"enumeratedInputs\":" << inputs.size()
+        << ",\"sampleRate\":" << later.input.format.sampleRate << ",\"channels\":" << later.input.format.channels
+        << ",\"rmsDbfs\":" << later.level.rmsDbfs << ",\"audioSeconds\":" << later.clock.timeSeconds
+        << ",\"configRevision\":" << later.config.revision << ",\"bands\":" << later.spectrum.heights.size() << "}\n";
+    const auto selectedStream = later.clock.streamId;
+    session.stop();
+    require(reader.read().input.state == spectrum::InputState::Stopped, "Microphone stop did not reach the reader");
+    require(bool(session.start(spectrum::Source::output(endpoint))), "Cross-direction endpoint request rejected synchronously");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!reader.read().input.error) {
+        require(std::chrono::steady_clock::now() < deadline, "Input endpoint was accepted for loopback capture");
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    require(reader.read().input.error->message == "Selected device is not an audio output", "Endpoint direction error was not clear");
+    session.stop();
+    require(bool(session.start(spectrum::Source::microphone(endpoint))), "Microphone recovery request rejected");
+    waitFor(reader, [&](const auto& value) { return value.clock.streamId != selectedStream && value.input.kind == spectrum::InputKind::Microphone && value.spectrum.ready; });
+    session.stop();
+}
 }
 int wmain(int argc, wchar_t** argv) {
     try {
         pcm();
-        if (argc == 3 && std::wstring(argv[1]) == L"--capture") capture(argv[2]);
+        if (argc == 2 && std::wstring(argv[1]) == L"--microphone") microphone();
+        else if (argc == 3 && std::wstring(argv[1]) == L"--capture") capture(argv[2]);
         else if (argc == 2) file(argv[1]);
-        else throw std::runtime_error("Use: SpectrumSdkConsumer [--capture] audio-fixture");
+        else throw std::runtime_error("Use: SpectrumSdkConsumer [--capture] audio-fixture, or --microphone");
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

@@ -98,12 +98,12 @@ std::string endpointName(IMMDevice* device)
     return name.empty() ? utf8(endpointId(device).c_str()) : name;
 }
 
-std::wstring defaultOutputId(IMMDeviceEnumerator* enumerator)
+std::wstring defaultEndpointId(IMMDeviceEnumerator* enumerator, EDataFlow direction)
 {
     ComPtr<IMMDevice> device;
-    const HRESULT result = enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
+    const HRESULT result = enumerator->GetDefaultAudioEndpoint(direction, eMultimedia, &device);
     if (result == E_NOTFOUND) return {};
-    check(result, "Get default audio output");
+    check(result, "Get default audio endpoint");
     return endpointId(device.Get());
 }
 
@@ -135,7 +135,7 @@ float decode(const BYTE* bytes, int bits, bool floating)
     return float(x / 2147483648.0);
 }
 
-class Loopback {
+class DeviceCapture {
 public:
     ComPtr<IMMDeviceEnumerator> enumerator;
     ComPtr<IMMDevice> device;
@@ -148,14 +148,21 @@ public:
     std::wstring id;
     bool floating = false;
     bool started = false;
+    EDataFlow direction;
 
-    explicit Loopback(const std::wstring& selectedId = {})
+    DeviceCapture(EDataFlow direction, const std::wstring& selectedId) : direction(direction)
     {
         check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)), "Create device enumerator");
         if (selectedId.empty())
-            check(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device), "Get default audio output");
+            check(enumerator->GetDefaultAudioEndpoint(direction, eMultimedia, &device), "Get default capture endpoint");
         else
-            check(enumerator->GetDevice(selectedId.c_str(), &device), "Get selected audio output");
+            check(enumerator->GetDevice(selectedId.c_str(), &device), "Get selected capture endpoint");
+        ComPtr<IMMEndpoint> endpoint;
+        check(device.As(&endpoint), "Query endpoint direction");
+        EDataFlow actual;
+        check(endpoint->GetDataFlow(&actual), "Read endpoint direction");
+        if (actual != direction) throw std::runtime_error(direction == eCapture ?
+            "Selected device is not an audio input" : "Selected device is not an audio output");
         id = endpointId(device.Get());
         name = endpointName(device.Get());
         check(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.GetAddressOf())), "Activate WASAPI");
@@ -173,8 +180,11 @@ public:
             (!floating && wave->wBitsPerSample != 8 && wave->wBitsPerSample != 16 && wave->wBitsPerSample != 24 && wave->wBitsPerSample != 32))
             throw std::runtime_error("Unsupported mix format");
         if (!event.value) throw std::runtime_error("Cannot create audio event");
-        check(client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
-            0, 0, wave, nullptr), "Initialize loopback");
+        const DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | (direction == eRender ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0);
+        const auto initialized = client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 0, 0, wave, nullptr);
+        if (initialized == E_ACCESSDENIED && direction == eCapture)
+            throw std::runtime_error("Microphone access denied; enable microphone access for desktop apps in Windows privacy settings");
+        check(initialized, "Initialize audio capture");
         check(client->SetEventHandle(event.value), "Set audio event");
         check(client->GetService(IID_PPV_ARGS(&capture)), "Get audio capture service");
         UINT32 bufferFrames = 0;
@@ -184,14 +194,14 @@ public:
         started = true;
     }
 
-    ~Loopback() { if (started) client->Stop(); }
+    ~DeviceCapture() { if (started) client->Stop(); }
 
     bool targetChanged(bool followDefault) const
     {
-        if (followDefault && defaultOutputId(enumerator.Get()) != id) return true;
+        if (followDefault && defaultEndpointId(enumerator.Get(), direction) != id) return true;
         DWORD state = 0;
-        check(device->GetState(&state), "Read audio output state");
-        if (state != DEVICE_STATE_ACTIVE) throw std::runtime_error("Selected audio output is unavailable; waiting to reconnect");
+        check(device->GetState(&state), "Read audio endpoint state");
+        if (state != DEVICE_STATE_ACTIVE) throw std::runtime_error("Selected audio device is unavailable; waiting to reconnect");
         return false;
     }
 
@@ -387,21 +397,24 @@ public:
 };
 }
 
-std::vector<AudioOutputDevice> audioOutputDevices()
+namespace {
+template<class Device>
+std::vector<Device> enumerateAudioDevices(EDataFlow direction)
 {
     Apartment apartment;
     ComPtr<IMMDeviceEnumerator> enumerator;
     check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)), "Create device enumerator");
-    const auto defaultId = defaultOutputId(enumerator.Get());
+    const auto defaultId = defaultEndpointId(enumerator.Get(), direction);
     ComPtr<IMMDeviceCollection> devices;
-    check(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices), "List audio outputs");
+    check(enumerator->EnumAudioEndpoints(direction, DEVICE_STATE_ACTIVE, &devices), "List audio endpoints");
     UINT count = 0;
-    check(devices->GetCount(&count), "Count audio outputs");
-    std::vector<AudioOutputDevice> result;
+    check(devices->GetCount(&count), "Count audio endpoints");
+    std::vector<Device> result;
+    result.reserve(count);
     for (UINT i = 0; i < count; ++i) {
         ComPtr<IMMDevice> device;
-        check(devices->Item(i, &device), "Read audio output");
-        AudioOutputDevice entry;
+        check(devices->Item(i, &device), "Read audio endpoint");
+        Device entry;
         entry.id = endpointId(device.Get());
         entry.name = endpointName(device.Get());
         entry.isDefault = entry.id == defaultId;
@@ -409,6 +422,10 @@ std::vector<AudioOutputDevice> audioOutputDevices()
     }
     return result;
 }
+}
+
+std::vector<AudioOutputDevice> audioOutputDevices() { return enumerateAudioDevices<AudioOutputDevice>(eRender); }
+std::vector<AudioInputDevice> audioInputDevices() { return enumerateAudioDevices<AudioInputDevice>(eCapture); }
 
 #include "detail/SessionRuntime.inl"
 }

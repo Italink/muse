@@ -32,9 +32,11 @@ struct AnalysisReader::Impl {
         frame.input.format = source.input.format; frame.input.formatReady = source.input.formatReady;
         frame.playback = source.playback; sourceGeneration = source.sourceGeneration;
         if (const auto* metadata = exchange->descriptor(source)) {
-            frame.input.name = metadata->name; frame.input.outputDeviceId = metadata->outputDeviceId;
+            frame.input.name = metadata->name; frame.input.deviceId = metadata->deviceId;
+            if (source.input.kind == InputKind::SystemOutput) frame.input.outputDeviceId = metadata->deviceId;
+            else frame.input.outputDeviceId.clear();
             frame.input.error = metadata->error;
-        } else { frame.input.name.clear(); frame.input.outputDeviceId.clear(); frame.input.error.reset(); }
+        } else { frame.input.name.clear(); frame.input.deviceId.clear(); frame.input.outputDeviceId.clear(); frame.input.error.reset(); }
         frame.level = source.level; frame.rhythm = source.rhythm;
         auto& spectrum = frame.spectrum;
         spectrum.ready = source.spectrumReady;

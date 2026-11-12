@@ -1,6 +1,6 @@
 # SpectrumEngine
 
-Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认的“变窗 · 重叠覆盖”：按频带带宽分配因果观察窗，保留局部声音的进入与消退。支持输出设备 WASAPI Loopback，以及内置 Ogg Vorbis 和 Media Foundation 文件播放。
+Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认的“变窗 · 重叠覆盖”：按频带带宽分配因果观察窗，保留局部声音的进入与消退。支持系统输出 WASAPI Loopback、麦克风采集，以及内置 Ogg Vorbis 和 Media Foundation 文件播放。
 
 ## 构建与运行
 
@@ -17,6 +17,8 @@ windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/Q
 
 默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
 
+音源切到“麦克风”可实时分析默认或指定输入设备，复用同一频谱、节奏与效果配置。SDK 使用 `Source::microphone()` 或 `Source::microphone(endpointId)`，设备列表通过 `audioInputDevices()` 获取；完整说明见[麦克风采集](docs/design/microphone-capture.md)。
+
 效果面板可调柱数、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。调参保留音乐播放位置；改变布局或观察窗重新积累频谱，独立节奏继续跟踪。显示增益与电平适应直接提交，库内 Analysis Tick 统一应用；面板显示准备、等待输入及实际应用状态。
 
 “打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
@@ -24,6 +26,8 @@ windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/Q
 ```powershell
 & .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --file 'C:\Music\music.ogg'
 & .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --microphone
+& .\build\windows-msvc-release\Demo\QtDemo\QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
 ```
 
 ## 公共 C++ 接口

@@ -106,7 +106,7 @@ struct ExampleWidget::Impl {
     const spectrum::AnalysisFrame* latest = nullptr;
     spectrum::ConfigurationStatus configuration;
     unsigned sourceGeneration = 0;
-    QComboBox *source, *device;
+    QComboBox *source, *device, *microphone;
     QPushButton *play;
     QCheckBox *audible, *loop, *adapt;
     QDoubleSpinBox *begin, *end, *gain;
@@ -115,7 +115,7 @@ struct ExampleWidget::Impl {
     QLabel *status, *metrics, *configurationLabel;
     SpectrumView* view;
     RhythmView* rhythmView;
-    QWidget *deviceControls, *fileControls;
+    QWidget *deviceControls, *inputControls, *fileControls;
     QTimer timer, devicesTimer;
     QString filePath, uiError;
     bool updating = false;
@@ -128,6 +128,7 @@ struct ExampleWidget::Impl {
         auto* inputs = new QHBoxLayout;
         source = new QComboBox; source->setObjectName("source");
         source->addItem("实时捕获输出设备", int(spectrum::AudioSource::Output));
+        source->addItem("麦克风", int(spectrum::AudioSource::Microphone));
         source->addItem("音乐文件", int(spectrum::AudioSource::File));
         source->addItem("停止", int(spectrum::AudioSource::Stopped));
         inputs->addWidget(new QLabel("音源")); inputs->addWidget(source, 1);
@@ -140,6 +141,11 @@ struct ExampleWidget::Impl {
         device->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); device->setMinimumContentsLength(24);
         outputs->addWidget(new QLabel("捕获设备")); outputs->addWidget(device, 1);
         auto* refresh = new QPushButton("刷新设备"); outputs->addWidget(refresh); layout->addWidget(deviceControls);
+        inputControls = new QWidget; auto* microphones = new QHBoxLayout(inputControls); microphones->setContentsMargins(0, 0, 0, 0);
+        microphone = new QComboBox; microphone->setObjectName("inputDevice"); microphone->addItem("跟随系统默认输入", QString());
+        microphone->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); microphone->setMinimumContentsLength(24);
+        microphones->addWidget(new QLabel("麦克风")); microphones->addWidget(microphone, 1);
+        auto* refreshInputs = new QPushButton("刷新设备"); microphones->addWidget(refreshInputs); layout->addWidget(inputControls);
         fileControls = new QWidget; auto* clips = new QHBoxLayout(fileControls); clips->setContentsMargins(0, 0, 0, 0);
         begin = new QDoubleSpinBox; end = new QDoubleSpinBox;
         for (auto* spin : {begin, end}) { spin->setRange(0, 600); spin->setDecimals(2); spin->setSuffix(" s"); }
@@ -186,11 +192,13 @@ struct ExampleWidget::Impl {
         metrics = new QLabel; metrics->setStyleSheet("color:#8ea7b8;"); layout->addWidget(metrics);
         rhythmView = new RhythmView; layout->addWidget(rhythmView);
         view = new SpectrumView; layout->addWidget(view, 1);
-        auto* hint = new QLabel("在所选输出设备上播放音乐，即可实时查看频谱。也可打开 Ogg、WAV、MP3 等音乐文件。");
+        auto* hint = new QLabel("选择系统输出或麦克风实时分析，也可打开 Ogg、WAV、MP3 等音乐文件。");
         hint->setWordWrap(true); hint->setStyleSheet("color:#8ea7b8;"); layout->addWidget(hint);
         QObject::connect(source, &QComboBox::currentIndexChanged, window, [this] { applySource(); });
         QObject::connect(device, &QComboBox::currentIndexChanged, window, [this] { applySource(); });
+        QObject::connect(microphone, &QComboBox::currentIndexChanged, window, [this] { applySource(); });
         QObject::connect(refresh, &QPushButton::clicked, window, [this] { refreshDevices(); });
+        QObject::connect(refreshInputs, &QPushButton::clicked, window, [this] { refreshDevices(); });
         QObject::connect(open, &QPushButton::clicked, window, [this] {
             const auto path = QFileDialog::getOpenFileName(window, "打开音乐", QStandardPaths::writableLocation(QStandardPaths::MusicLocation), "音频 (*.ogg *.oga *.wav *.mp3 *.flac *.m4a *.aac *.wma);;所有文件 (*)");
             if (!path.isEmpty()) window->openFile(path);
@@ -215,7 +223,9 @@ struct ExampleWidget::Impl {
         QObject::connect(defaults, &QPushButton::clicked, window, [this] { window->setAnalysisConfig({}); });
         QObject::connect(&timer, &QTimer::timeout, window, [this] { update(); }); timer.start(16);
         QObject::connect(&devicesTimer, &QTimer::timeout, window, [this] {
-            if (!device->view()->isVisible() && source->currentData().toInt() == int(spectrum::AudioSource::Output)) refreshDevices();
+            const auto selected = spectrum::AudioSource(source->currentData().toInt());
+            if (!device->view()->isVisible() && !microphone->view()->isVisible() &&
+                (selected == spectrum::AudioSource::Output || selected == spectrum::AudioSource::Microphone)) refreshDevices();
         });
         loadEffects({});
         refreshDevices();
@@ -257,7 +267,9 @@ struct ExampleWidget::Impl {
         if (updating) return;
         const auto selected = spectrum::AudioSource(source->currentData().toInt());
         const bool file = selected == spectrum::AudioSource::File;
+        const bool mic = selected == spectrum::AudioSource::Microphone;
         fileControls->setEnabled(file); play->setEnabled(file); deviceControls->setEnabled(selected == spectrum::AudioSource::Output);
+        deviceControls->setVisible(!mic); inputControls->setVisible(mic); inputControls->setEnabled(mic);
         uiError.clear();
         if (file && filePath.isEmpty()) {
             session.stop(); uiError = "请选择音乐文件"; return;
@@ -268,6 +280,7 @@ struct ExampleWidget::Impl {
                 spectrum::PlaybackOptions options; options.begin = begin->value(); options.end = end->value();
                 options.audible = audible->isChecked(); options.loop = loop->isChecked();
                 const auto request = file ? spectrum::Source::file(filePath.toStdWString(), options) :
+                    mic ? spectrum::Source::microphone(microphone->currentData().toString().toStdWString()) :
                     spectrum::Source::output(device->currentData().toString().toStdWString());
                 const auto accepted = session.start(request);
                 if (accepted) ++sourceGeneration;
@@ -278,17 +291,21 @@ struct ExampleWidget::Impl {
 
     void refreshDevices()
     {
-        const auto selected = device->currentData().toString(); const auto previousName = device->currentText();
-        try {
-            const auto devices = spectrum::audioOutputDevices(); const QSignalBlocker blocker(device);
-            device->clear(); device->addItem("跟随系统默认", QString());
-            for (const auto& output : devices) device->addItem(QString::fromStdString(output.name) + (output.isDefault ? " · 默认" : ""), QString::fromStdWString(output.id));
-            int index = device->findData(selected);
+        const auto refresh = [](QComboBox* combo, const auto& devices, const QString& defaultName) {
+            const auto selected = combo->currentData().toString(); const auto previousName = combo->currentText();
+            const QSignalBlocker blocker(combo);
+            combo->clear(); combo->addItem(defaultName, QString());
+            for (const auto& entry : devices) combo->addItem(QString::fromStdString(entry.name) + (entry.isDefault ? " · 默认" : ""), QString::fromStdWString(entry.id));
+            int index = combo->findData(selected);
             if (index < 0) {
-                device->addItem(previousName.endsWith("（当前不可用）") ? previousName : previousName + "（当前不可用）", selected); index = device->count() - 1;
+                combo->addItem(previousName.endsWith("（当前不可用）") ? previousName : previousName + "（当前不可用）", selected); index = combo->count() - 1;
             }
-            device->setCurrentIndex(index); device->setToolTip(device->currentText());
-        } catch (const std::exception& error) { device->setToolTip(QString::fromUtf8(error.what())); }
+            combo->setCurrentIndex(index); combo->setToolTip(combo->currentText());
+        };
+        try { refresh(device, spectrum::audioOutputDevices(), "跟随系统默认"); }
+        catch (const std::exception& error) { device->setToolTip(QString::fromUtf8(error.what())); }
+        try { refresh(microphone, spectrum::audioInputDevices(), "跟随系统默认输入"); }
+        catch (const std::exception& error) { microphone->setToolTip(QString::fromUtf8(error.what())); }
     }
 
     void update()
@@ -303,11 +320,13 @@ struct ExampleWidget::Impl {
         if (redraw) view->update();
         const auto error = uiError.isEmpty() ? (current.input.error ? QString::fromStdString(current.input.error->message) : QString()) : uiError;
         const bool output = current.input.kind == spectrum::InputKind::SystemOutput;
+        const bool mic = current.input.kind == spectrum::InputKind::Microphone;
         const auto name = current.input.kind == spectrum::InputKind::File ? QFileInfo(QString::fromStdString(current.input.name)).fileName() : QString::fromStdString(current.input.name);
-        if (!error.isEmpty()) status->setText((output ? "捕获暂不可用，正在重连 · " : "音频状态 · ") + error);
+        if (!error.isEmpty()) status->setText((output || mic ? "采集暂不可用，正在重连 · " : "音频状态 · ") + error);
         else if (current.input.state == spectrum::InputState::Stopped) status->setText("已停止");
         else if (!current.input.formatReady) status->setText("正在准备音频…");
         else if (output) status->setText("正在捕获 · " + name + (current.level.rmsDbfs < -75 ? " · 等待该设备播放声音" : ""));
+        else if (mic) status->setText("正在采集麦克风 · " + name + (current.level.rmsDbfs < -75 ? " · 等待声音输入" : ""));
         else if (current.playback) status->setText(name + QString(" · %1 / %2 s").arg(current.playback->positionSeconds, 0, 'f', 2).arg(current.playback->durationSeconds, 0, 'f', 2));
         status->setStyleSheet(error.isEmpty() ? "color:#becfda;" : "color:#f49b91;"); status->setToolTip(QString::fromStdString(current.input.name));
         play->setText(current.playback && (current.playback->paused || current.playback->ended) ? "播放" : "暂停");
@@ -344,6 +363,14 @@ void ExampleWidget::selectOutput(const QString& id)
     impl->updating = false; impl->applySource();
 }
 void ExampleWidget::setSilent(bool silent) { impl->audible->setChecked(!silent); }
+void ExampleWidget::selectMicrophone(const QString& id)
+{
+    impl->updating = true;
+    int index = impl->microphone->findData(id);
+    if (index < 0) { impl->microphone->addItem("指定麦克风（当前不可用）", id); index = impl->microphone->count() - 1; }
+    impl->microphone->setCurrentIndex(index); impl->source->setCurrentIndex(impl->source->findData(int(spectrum::AudioSource::Microphone)));
+    impl->updating = false; impl->applySource();
+}
 void ExampleWidget::setAnalysisConfig(const spectrum::AnalysisConfig& config) { impl->loadEffects(config); }
 
 bool ExampleWidget::saveSnapshot(const QString& path)
@@ -354,10 +381,12 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     QJsonObject state; state["ready"] = frame.ready;
     state["error"] = impl->uiError.isEmpty() ? (latest.input.error ? QString::fromStdString(latest.input.error->message) : QString()) : impl->uiError;
     const auto source = latest.input.kind == spectrum::InputKind::File ? spectrum::AudioSource::File :
-        latest.input.kind == spectrum::InputKind::SystemOutput ? spectrum::AudioSource::Output : spectrum::AudioSource::Stopped;
+        latest.input.kind == spectrum::InputKind::SystemOutput ? spectrum::AudioSource::Output :
+        latest.input.kind == spectrum::InputKind::Microphone ? spectrum::AudioSource::Microphone : spectrum::AudioSource::Stopped;
     state["source"] = int(source); state["name"] = QString::fromStdString(latest.input.name);
     state["generation"] = int(impl->sourceGeneration); state["streamId"] = qint64(latest.clock.streamId);
-    state["deviceId"] = QString::fromStdWString(latest.input.outputDeviceId); state["deviceSelection"] = impl->device->currentData().toString();
+    state["deviceId"] = QString::fromStdWString(latest.input.deviceId); state["deviceSelection"] = impl->device->currentData().toString();
+    state["inputDeviceSelection"] = impl->microphone->currentData().toString(); state["inputControlsEnabled"] = impl->inputControls->isEnabled();
     state["position"] = latest.playback ? latest.playback->positionSeconds : latest.clock.timeSeconds;
     state["duration"] = latest.playback ? latest.playback->durationSeconds : 0; state["audioTime"] = latest.clock.timeSeconds;
     state["sampleRate"] = latest.input.format.sampleRate; state["channels"] = latest.input.format.channels; state["rmsDb"] = latest.level.rmsDbfs;
@@ -393,6 +422,9 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     QJsonArray devices;
     for (int i = 0; i < impl->device->count(); ++i) { QJsonObject device; device["id"] = impl->device->itemData(i).toString(); device["name"] = impl->device->itemText(i); devices.append(device); }
     state["devices"] = devices;
+    QJsonArray inputDevices;
+    for (int i = 0; i < impl->microphone->count(); ++i) { QJsonObject device; device["id"] = impl->microphone->itemData(i).toString(); device["name"] = impl->microphone->itemText(i); inputDevices.append(device); }
+    state["inputDevices"] = inputDevices;
     QFile file(path + ".json"); if (!file.open(QIODevice::WriteOnly)) return false;
     return file.write(QJsonDocument(state).toJson()) >= 0;
 }
