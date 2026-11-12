@@ -254,7 +254,11 @@ struct AudioSession::Impl {
                             double virtualTime = 0; auto lastTime = Clock::now(); bool wasPaused = false;
                             while (!cancelled()) {
                                 const bool isPaused = paused.load();
-                                if (player && isPaused != wasPaused) player->pause(isPaused);
+                                if (isPaused != wasPaused) {
+                                    if (player) player->pause(isPaused);
+                                    detail::SessionAccess::present(*core, isPaused ? InputState::Paused : InputState::Running,
+                                        PlaybackFrame{status.position, status.duration, isPaused, false});
+                                }
                                 wasPaused = isPaused;
                                 const auto now = Clock::now();
                                 if (!isPaused) virtualTime += std::chrono::duration<double>(now - lastTime).count();

@@ -136,6 +136,32 @@ void loopsAndReplayPreserveConfiguration(const wchar_t* fixture) {
     const auto& replayed = waitFrame(reader, [&](const auto& frame) { return frame.clock.streamId != stream && frame.spectrum.ready; });
     require(replayed.config.revision == accepted.value(), "Replay reset configuration version");
 }
+void resumeFramesHaveConsistentPlaybackState(const wchar_t* fixture) {
+    spectrum::AudioSession session; auto reader = session.reader(), monitor = session.reader();
+    spectrum::PlaybackOptions options; options.audible = false;
+    require(bool(session.start(spectrum::Source::file(fixture, options))), "Resume fixture rejected");
+    waitFrame(reader, [](const auto& frame) { return frame.spectrum.ready; });
+    std::atomic<bool> done{false}, inconsistent{false};
+    std::thread observer([&] {
+        while (!done.load(std::memory_order_acquire)) {
+            const auto& frame = monitor.read();
+            if (frame.input.state == spectrum::InputState::Running && frame.playback && frame.playback->paused)
+                inconsistent.store(true, std::memory_order_relaxed);
+            std::this_thread::yield();
+        }
+    });
+    struct Join {
+        std::atomic<bool>& done; std::thread& thread;
+        ~Join() { done.store(true, std::memory_order_release); thread.join(); }
+    } join{done, observer};
+    for (int index = 0; index < 16; ++index) {
+        session.setPaused(true);
+        const auto sample = waitFrame(reader, [](const auto& frame) { return frame.input.state == spectrum::InputState::Paused; }).clock.positionSamples;
+        session.setPaused(false);
+        waitFrame(reader, [&](const auto& frame) { return frame.input.state == spectrum::InputState::Running && frame.clock.positionSamples > sample; });
+    }
+    require(!inconsistent.load(std::memory_order_relaxed), "Running analysis frame retained the paused playback flag");
+}
 struct TemporaryRhythmFile {
     std::filesystem::path path = std::filesystem::temp_directory_path() /
         (L"SpectrumEngine-\u97f3\u9891-" + std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()) + L".wav");
@@ -189,6 +215,7 @@ int wmain(int argc, wchar_t** argv) {
         require(argc > 1, "Missing Vorbis fixture"); filePlaybackUsesUnifiedReader(argv[1]);
         pausePreparesAndStopKeepsLatestTarget(argv[1]); errorsAndMetadataRemainSafe(argv[1]);
         loopsAndReplayPreserveConfiguration(argv[1]);
+        resumeFramesHaveConsistentPlaybackState(argv[1]);
         hostedEventsAndUnicodePaths();
         std::cout << "Unified session sources, pause/configuration, metadata and reader lifetime: OK\n";
     }
