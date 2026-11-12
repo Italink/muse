@@ -68,3 +68,15 @@ cmake --build build/sdk-microphone-consumer
 本机真实验证枚举到 5 个输入设备，默认及指定 endpoint 均成功采集 48 kHz stereo，配置版本 1、96 柱生效，样本时钟持续推进。验证时默认麦克风的 packets 为静音，RMS 为 -120 dBFS；没有把静音采样声称为有声响应验证。原始日志位于 ignored `build/workflow/microphone/`。
 
 Native/AVX2 9/9、scalar 7/7、ASan 7/7 全部通过，包含原有频谱 oracle、节奏和分配检查。独立安装 SDK consumer 通过默认/指定麦克风、方向错误和恢复验证；现有系统输出的真实 loopback 回归也通过。Qt 截图核对了麦克风设备选择、静音状态、48 kHz 格式和原有谱区高度。
+
+运行包解压后，manifest 中 108 个文件的 SHA256 全部一致；PATH 仅含包内 bin 与 Windows 系统目录时，包内 SDK 独立构建、默认/指定麦克风、热配置和 Qt 麦克风截图均通过。验证使用的采集仅保留格式、电平和时钟等结果，没有保存音频。
+
+## Standards
+
+独立 review agent 核对 `2b01419...deeab45`，0 项确认违规、0 项需报告的 smell。共享 DeviceCapture 的方向、枚举与重连集中复用；统一设备 ID 仍受现有 metadata 所有权协议保护。新增枚举和兼容字段追加，旧数值保留；Qt 分别保存输入与输出选择。
+
+## Spec
+
+另一独立 review agent 核对相同范围，0 项确认缺陷，无明显 scope creep。默认/指定输入、方向校验、切流配置保留、旧入口、Qt reader/Tick 配置均符合本次需求，确认的 DSP 与节奏算法未变化。静音实机验证的限制已单独记录。
+
+Standards：0 项问题；Spec：0 项未解决确认缺陷。
