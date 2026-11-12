@@ -17,7 +17,7 @@ windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/Q
 
 默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
 
-效果面板可调柱数、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。调参保留音乐播放位置；改变布局或观察窗只清空分析历史。显示增益与电平适应即时生效。
+效果面板可调柱数、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。调参保留音乐播放位置；改变布局或观察窗重新积累频谱，独立节奏继续跟踪。显示增益与电平适应直接提交，库内 Analysis Tick 统一应用；面板显示准备、等待输入及实际应用状态。
 
 “打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
 
@@ -28,32 +28,38 @@ windeployqt --release --no-translations build/windows-msvc-release/Demo/QtDemo/Q
 
 ## 公共 C++ 接口
 
-正式入口位于 [Analysis.h](Src/Spectrum/Analysis.h) 和 [Session.h](Src/Spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。接口和线程、格式、错误约束见[正式接入记录](docs/design/production-engine.md)。
+正式入口位于 [Realtime.h](Src/Spectrum/Realtime.h) 和 [Session.h](Src/Spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。PCM 分析、每线程独立 reader、节奏事件和热配置见[实时核心](docs/design/realtime-core.md)，托管音源、错误与迁移约定见[统一会话](docs/design/realtime-session.md)。
 
 ```cpp
-#include <Spectrum/Analysis.h>
+#include <Spectrum/Realtime.h>
 
-spectrum::SpectrumAnalyzer analyzer(48000, 2);
+spectrum::AudioAnalyzer analyzer({48000, 2});
+auto reader = analyzer.reader();
 analyzer.push(interleavedFloatPcm, frameCount);
-auto frame = analyzer.snapshot();
+const auto& frame = reader.read();
 ```
 
-分析器输入为 interleaved float PCM；实例由调用者串行使用。默认输出 64 个 log bands，40–12000 Hz，hop 为 256 samples。输出柱高位于 [0, 1]，低采样率下实际频带受 Nyquist 限制。多声道分别分析后平均功率，反相立体声不会在分析前抵消。
+分析器输入为 interleaved float PCM；`push/reset` 由一个指定线程串行使用，每个读取线程持有自己的 reader。返回引用有效到该 reader 下一次读取、移动或销毁；后台不会修改其缓存。最多 16 个用户 reader，独立消费最近 256 条节奏事件并报告丢失。默认输出 64 个 log bands，40–12000 Hz，hop 为 256 samples。输出柱高位于 [0, 1]，低采样率下实际频带受 Nyquist 限制。多声道分别分析后平均功率，反相立体声不会在分析前抵消。
 
-`analyzer.rhythmSnapshot()` 另提供独立 `RhythmFrame`：原始低/中/高频能量、音头/重音事件、BPM、拍内相位和置信度；会话通过 `state.rhythm` 提供同一数据。节奏使用显示处理前的 FFT power，显示调参和布局重建不会重置已跟踪节奏。Qt 已提供节奏面板；积累数秒且证据足够后才显示 BPM。字段、算法来源、测试及局限见 [RhythmFrame 说明](docs/design/rhythm-frame.md)。
+`frame.rhythm` 提供原始低/中/高频能量、音头/重音状态、节拍状态与可选 BPM/相位估计，`frame.events` 提供本次读取期间的类型化事件。节奏使用显示处理前的 FFT power，显示调参和布局重建不会重置已跟踪节奏。Qt 已提供节奏面板；积累数秒且证据足够后才显示 BPM。算法来源与局限见 [RhythmFrame 说明](docs/design/rhythm-frame.md)。
 
 ```cpp
 #include <Spectrum/Session.h>
 
 spectrum::AudioSession session;
-spectrum::SourceConfig source;
-source.source = spectrum::AudioSource::Output;
-session.setSource(source);
-auto state = session.snapshot();
+auto reader = session.reader();
+const auto started = session.start(spectrum::Source::systemOutput());
+if (!started) { showError(started.error().message); }
+
+spectrum::ConfigPatch patch;
+patch.spectrum.peakWidth = 2;
+const auto accepted = session.configure(patch);
+
+const auto& state = reader.read();
 session.stop();
 ```
 
-会话构造后停止，设置源后运行。命令与快照可跨线程调用；销毁前需结束其他调用。stop 同步等待旧任务释放，可重复调用并再次启动。文件暂停不推进分析；效果映射调整保留历史，布局或变窗调整清除分析历史，音乐播放位置保持。设备运行错误进入快照并自动重试，文件错误等待新的请求。
+会话构造后停止，启动音源后自行驱动分析。控制命令可跨线程调用，每个读取线程使用独立 reader；销毁前需结束其他成员调用。stop 同步等待旧任务释放，可重复调用并再次启动。暂停期间可准备参数，恢复后在库内 Tick 应用；停止保留目标。循环、重播和换源产生新 streamId，reader 与配置保留。设备运行错误进入 `input.error` 并自动重试，文件错误等待新的请求。旧 `SpectrumAnalyzer`、`SourceConfig`、`snapshot()` 及全局 SpectrumEngine/SpectrumProvider 入口保留兼容适配。
 
 仅构建库不需要 Qt：
 
@@ -69,7 +75,7 @@ cmake --install build/core --prefix build/sdk
 
 普通 CTest 不依赖真实设备或用户音乐，包含确认输出逐帧对照、分块一致性、反相声道、静音收敛、reset、输入校验，以及文件/会话生命周期和 Qt 启动检查。
 
-Release 默认启用运行时 CPU 检测的四频带 AVX2 和可用时的 IPO/LTCG。处理 30 秒 stereo 的同机基准约为 0.25/0.28 秒（44.1/48 kHz），较本轮最初降低约 83%；不支持 AVX2 时自动回退。实时调用可预分配并复用 `SpectrumFrame` 或 `SessionSnapshot`，再调用 `snapshot(destination)`。实现取舍、零 C++ 堆分配检查和复测命令见[性能记录](docs/design/engine-performance.md)。
+Release 默认启用运行时 CPU 检测的四频带 AVX2 和可用时的 IPO/LTCG，不支持 AVX2 时自动回退。统一入口处理 30 秒 48 kHz stereo 的交付复测为 0.333 秒；额外 4 reader、双控制线程和热配置为 0.476 秒。稳态及配置应用的分析线程 C++ new/delete 检查为 0。读取复用 reader 缓存；创建 reader 和布局准备属于非实时操作。实际尾部耗时与测量边界见[统一会话交付记录](docs/design/realtime-session.md)，此前 DSP 优化见[性能记录](docs/design/engine-performance.md)。
 
 ```powershell
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck

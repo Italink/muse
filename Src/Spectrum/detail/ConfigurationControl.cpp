@@ -11,16 +11,15 @@ auto fields(const AnalysisConfig& config) {
         config.adapt, config.bandwidthOffset, config.peakWidth, config.contrast, config.valleyFloor, config.toneWeight);
 }
 }
-ConfigurationControl::ConfigurationControl(AudioFormat value, const AnalysisConfig& config)
-    : format(value), target(config), builder([this] { run(); }) {}
+bool sameAnalysisConfig(const AnalysisConfig& first, const AnalysisConfig& second) noexcept { return fields(first) == fields(second); }
+ConfigurationControl::ConfigurationControl(AudioFormat value, const AnalysisConfig& config, ConfigRevision initial)
+    : format(value), target(config), targetRevision(initial), preparedRevision(initial), builder([this, initial] { run(initial); }) {}
 ConfigurationControl::~ConfigurationControl() {
     { std::lock_guard<std::mutex> guard(mutex); stopping = true; }
     changed.notify_one(); builder.join();
 }
-Result<ConfigRevision> ConfigurationControl::configure(const ConfigPatch& patch) {
-    std::lock_guard<std::mutex> guard(mutex);
+AnalysisConfig mergeSpectrumPatch(const AnalysisConfig& target, const SpectrumPatch& value) noexcept {
     auto candidate = target;
-    const auto& value = patch.spectrum;
     if (value.bandCount) candidate.bandCount = *value.bandCount;
     if (value.lowFrequency) candidate.lowFrequency = *value.lowFrequency;
     if (value.highFrequency) candidate.highFrequency = *value.highFrequency;
@@ -31,12 +30,26 @@ Result<ConfigRevision> ConfigurationControl::configure(const ConfigPatch& patch)
     if (value.contrast) candidate.contrast = *value.contrast;
     if (value.valleyFloor) candidate.valleyFloor = *value.valleyFloor;
     if (value.toneWeight) candidate.toneWeight = *value.toneWeight;
+    return candidate;
+}
+Result<ConfigRevision> ConfigurationControl::configure(const ConfigPatch& patch) {
+    std::lock_guard<std::mutex> guard(mutex);
+    auto candidate = mergeSpectrumPatch(target, patch.spectrum);
     try { validateAnalysisConfig(candidate); }
     catch (const std::invalid_argument& error) { return Error{ErrorCode::InvalidConfiguration, error.what()}; }
     if (fields(candidate) == fields(target) && !failure) return targetRevision;
     target = candidate; ++targetRevision; failure.reset();
     changed.notify_one();
     return targetRevision;
+}
+Result<ConfigRevision> ConfigurationControl::replace(const AnalysisConfig& config, ConfigRevision revision) {
+    std::lock_guard<std::mutex> guard(mutex);
+    try { validateAnalysisConfig(config); }
+    catch (const std::invalid_argument& error) { return Error{ErrorCode::InvalidConfiguration, error.what()}; }
+    if (revision == targetRevision && sameAnalysisConfig(config, target)) return revision;
+    if (revision <= targetRevision) return Error{ErrorCode::InvalidConfiguration, "Configuration revision must advance"};
+    target = config; targetRevision = revision; failure.reset(); changed.notify_one();
+    return revision;
 }
 ConfigurationStatus ConfigurationControl::status(std::optional<AppliedConfiguration> applied) const {
     std::lock_guard<std::mutex> guard(mutex);
@@ -50,8 +63,8 @@ ConfigurationStatus ConfigurationControl::status(std::optional<AppliedConfigurat
     else result.state = ConfigurationState::Preparing;
     return result;
 }
-void ConfigurationControl::run() {
-    ConfigRevision seen = 0;
+void ConfigurationControl::run(ConfigRevision initial) {
+    ConfigRevision seen = initial;
     while (true) {
         AnalysisConfig next; ConfigRevision revision;
         {

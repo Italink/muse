@@ -33,6 +33,8 @@ int main(int argc, char** argv)
             "Qt did not expose independent rhythm data");
         require(window.findChild<QWidget*>("rhythmView"), "Qt rhythm display is missing");
         const int generation = value["generation"].toInt();
+        require(value["frameConfigRevision"] == value["appliedConfigRevision"], "Qt frame/configuration revisions disagree");
+        require(window.findChild<QLabel*>("configurationState"), "Qt configuration feedback is missing");
         auto* width = window.findChild<QDoubleSpinBox*>("effectPeakWidth");
         auto* count = window.findChild<QSpinBox*>("effectBandCount");
         auto* response = window.findChild<QDoubleSpinBox*>("effectResponse");
@@ -48,6 +50,25 @@ int main(int argc, char** argv)
         reset->click();
         value = waitFor([](const auto& v) { return v["heights"].toArray().size() == 64 && v["parameters"].toObject()["peakWidth"].toDouble() == 1.5; });
         require(value["error"].toString().isEmpty(), "Restoring the default effect left an error");
+        auto* play = window.findChild<QPushButton*>("playbackToggle");
+        auto* gain = window.findChild<QDoubleSpinBox*>("effectGain");
+        require(play && gain, "Playback or gain controls are missing");
+        play->click(); value = waitFor([](const auto& v) { return v["paused"].toBool(); });
+        const auto pausedRevision = value["frameConfigRevision"], pausedTime = value["audioTime"];
+        width->setValue(3); apply->click();
+        value = waitFor([&](const auto& v) { return v["targetConfigRevision"].toInteger() > pausedRevision.toInteger(); });
+        const auto pendingRevision = value["targetConfigRevision"];
+        width->setValue(4); gain->setValue(3);
+        value = waitFor([&](const auto& v) { return v["targetConfigRevision"].toInteger() > pendingRevision.toInteger(); });
+        require(value["frameConfigRevision"] == pausedRevision && value["audioTime"] == pausedTime,
+            "Qt recomputed a paused frame with a pending effect");
+        play->click();
+        value = waitFor([](const auto& v) { return v["frameConfigRevision"] == v["targetConfigRevision"] && v["parameters"].toObject()["gainDb"].toDouble() == 3; });
+        require(value["parameters"].toObject()["peakWidth"].toDouble() == 3,
+            "Immediate gain submission overwrote pending effect fields or committed a UI draft");
+        require(value["generation"].toInt() == generation, "Pending effect restarted the source");
+        reset->click();
+        value = waitFor([](const auto& v) { return v["parameters"].toObject()["gainDb"].toDouble() == 0 && v["frameConfigRevision"] == v["targetConfigRevision"]; });
         auto* low = window.findChild<QDoubleSpinBox*>("effectLowFrequency");
         auto* high = window.findChild<QDoubleSpinBox*>("effectHighFrequency");
         require(low && high, "Frequency controls are missing");

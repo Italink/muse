@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Analysis.h"
+#include "Realtime.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,6 +17,20 @@ struct SourceConfig {
     double end = 0;
     bool audible = true;
     bool loop = true;
+};
+struct PlaybackOptions {
+    double begin = 0, end = 0;
+    bool audible = true, loop = true;
+};
+class Source {
+public:
+    static Source systemOutput();
+    static Source output(std::wstring deviceId);
+    static Source file(std::wstring path, PlaybackOptions playback = {});
+private:
+    SourceConfig value;
+    explicit Source(SourceConfig config) : value(std::move(config)) {}
+    friend class AudioSession;
 };
 
 struct AudioOutputDevice {
@@ -53,6 +67,10 @@ public:
     void setPaused(bool paused);
     void restart();
     void stop();
+    Result<void> start(const Source& source);
+    AnalysisReader reader() const;
+    Result<ConfigRevision> configure(const ConfigPatch& patch);
+    ConfigurationStatus configuration() const;
     SessionSnapshot snapshot() const;
     void snapshot(SessionSnapshot& destination) const;
 

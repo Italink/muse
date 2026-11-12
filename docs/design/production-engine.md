@@ -1,5 +1,7 @@
 # 确认方案的正式引擎接入
 
+本文记录最初接入。当前推荐的统一 reader、热配置与会话入口见[实时核心](realtime-core.md)和[统一会话](realtime-session.md)；下列旧接口继续保留兼容适配。
+
 日期：2026-11-12。规格为 [GitHub #1](https://github.com/Italink/SpectrumEngine/issues/1)，依赖顺序为 [#2](https://github.com/Italink/SpectrumEngine/issues/2) → [#3](https://github.com/Italink/SpectrumEngine/issues/3) → [#4](https://github.com/Italink/SpectrumEngine/issues/4)。实验原型继续作为确认效果的一手参照。
 
 ## 公共接口

@@ -7,9 +7,9 @@
 #include <utility>
 
 namespace spectrum {
-namespace detail { class FrameExchange; }
+namespace detail { class FrameExchange; struct AnalyzerContext; struct SessionAccess; }
 
-enum class ErrorCode { InvalidConfiguration, PreparationFailed, AllocationFailed };
+enum class ErrorCode { InvalidConfiguration, PreparationFailed, AllocationFailed, InvalidSource, InputFailure };
 struct Error { ErrorCode code = ErrorCode::InvalidConfiguration; std::string message; };
 template<class T> class Result {
 public:
@@ -20,6 +20,16 @@ public:
     const Error& error() const { return std::get<Error>(result); }
 private:
     std::variant<T, Error> result;
+};
+template<> class Result<void> {
+public:
+    Result() = default;
+    Result(Error error) : failure(std::move(error)) {}
+    explicit operator bool() const noexcept { return !failure; }
+    void value() const { if (failure) throw std::bad_variant_access(); }
+    const Error& error() const { return failure.value(); }
+private:
+    std::optional<Error> failure;
 };
 using ConfigRevision = std::uint64_t;
 struct SpectrumPatch {
@@ -47,7 +57,20 @@ struct ConfigurationStatus {
     std::optional<ConfigurationFailure> error;
 };
 enum class InputState { WaitingForInput, Running, Paused, Stopped, Failed, Closed };
-struct InputFrame { InputState state = InputState::WaitingForInput; AudioFormat format; };
+enum class InputKind { None, Pcm, SystemOutput, File };
+struct InputFrame {
+    InputState state = InputState::WaitingForInput;
+    InputKind kind = InputKind::Pcm;
+    AudioFormat format{0, 0};
+    bool formatReady = false;
+    std::string name;
+    std::wstring outputDeviceId;
+    std::optional<Error> error;
+};
+struct PlaybackFrame {
+    double positionSeconds = 0, durationSeconds = 0;
+    bool paused = false, ended = false;
+};
 struct LevelFrame { bool ready = false; double rmsDbfs = -120; };
 struct SpectrumResult {
     bool ready = false;
@@ -82,6 +105,7 @@ struct AnalysisFrame {
     AudioClock clock;
     FrameConfiguration config;
     InputFrame input;
+    std::optional<PlaybackFrame> playback;
     LevelFrame level;
     SpectrumResult spectrum;
     RhythmResult rhythm;
@@ -103,6 +127,7 @@ private:
     std::unique_ptr<Impl> impl;
     explicit AnalysisReader(std::unique_ptr<Impl> value);
     friend class detail::FrameExchange;
+    friend struct detail::SessionAccess;
 };
 
 class AudioAnalyzer {
@@ -119,6 +144,8 @@ public:
     Result<ConfigRevision> configure(const ConfigPatch& patch);
     ConfigurationStatus configuration() const;
 private:
+    AudioAnalyzer(AudioFormat format, const AnalysisConfig& config, const detail::AnalyzerContext& context);
+    friend struct detail::SessionAccess;
     struct Impl;
     std::unique_ptr<Impl> impl;
 };

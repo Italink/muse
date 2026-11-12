@@ -1,4 +1,5 @@
 #include "FrameExchange.h"
+#include "SessionAccess.h"
 #include <algorithm>
 #include <cassert>
 #include <stdexcept>
@@ -10,6 +11,7 @@ struct AnalysisReader::Impl {
     detail::FrameExchange::Subscription subscription;
     AnalysisFrame frame;
     std::uint64_t consumed = 0, stream = 0;
+    unsigned sourceGeneration = 0;
 
     Impl(std::shared_ptr<detail::FrameExchange> owner, std::size_t channel, const detail::AnalysisSnapshot* initial)
         : exchange(std::move(owner)) {
@@ -25,7 +27,14 @@ struct AnalysisReader::Impl {
     }
     ~Impl() { exchange->release(subscription); }
     void populate(const detail::AnalysisSnapshot& source) {
-        frame.clock = source.clock; frame.config = source.config; frame.input = source.input;
+        frame.clock = source.clock; frame.config = source.config;
+        frame.input.state = source.input.state; frame.input.kind = source.input.kind;
+        frame.input.format = source.input.format; frame.input.formatReady = source.input.formatReady;
+        frame.playback = source.playback; sourceGeneration = source.sourceGeneration;
+        if (const auto* metadata = exchange->descriptor(source)) {
+            frame.input.name = metadata->name; frame.input.outputDeviceId = metadata->outputDeviceId;
+            frame.input.error = metadata->error;
+        } else { frame.input.name.clear(); frame.input.outputDeviceId.clear(); frame.input.error.reset(); }
         frame.level = source.level; frame.rhythm = source.rhythm;
         auto& spectrum = frame.spectrum;
         spectrum.ready = source.spectrumReady;
@@ -56,6 +65,9 @@ const AnalysisFrame& AnalysisReader::read() {
     if (!impl) throw std::logic_error("Cannot read a moved-from AnalysisReader");
     return impl->read();
 }
+unsigned detail::SessionAccess::sourceGeneration(const AnalysisReader& reader) noexcept {
+    return reader.impl ? reader.impl->sourceGeneration : 0;
+}
 }
 
 namespace spectrum::detail {
@@ -82,14 +94,22 @@ const AnalysisSnapshot* FrameExchange::poll(Subscription& subscription) noexcept
 }
 AnalysisReader FrameExchange::reader() {
     std::lock_guard<std::mutex> guard(registrationMutex);
-    for (std::size_t i = 1; i < Channels; ++i) if (!channels[i].leased) {
-        poll(registration);
-        const auto* initial = registration.front != Empty ? &cells[registration.front].snapshot : nullptr;
-        auto result = std::make_unique<AnalysisReader::Impl>(shared_from_this(), i, initial);
-        channels[i].leased = true;
-        return AnalysisReader(std::move(result));
-    }
+    for (std::size_t i = 1; i <= AudioAnalyzer::ReaderCapacity; ++i)
+        if (!channels[i].leased) return makeReader(i);
     throw std::length_error("SpectrumEngine reader capacity (16) exceeded");
+}
+AnalysisReader FrameExchange::makeReader(std::size_t channel) {
+    poll(registration);
+    const auto* initial = registration.front != Empty ? &cells[registration.front].snapshot : nullptr;
+    auto result = std::make_unique<AnalysisReader::Impl>(shared_from_this(), channel, initial);
+    channels[channel].leased = true;
+    return AnalysisReader(std::move(result));
+}
+AnalysisReader FrameExchange::compatibilityReader() {
+    std::lock_guard<std::mutex> guard(registrationMutex);
+    constexpr auto channel = Channels - 1;
+    if (!compatibility || channels[channel].leased) throw std::length_error("Compatibility reader unavailable");
+    return makeReader(channel);
 }
 std::optional<AppliedConfiguration> FrameExchange::appliedConfiguration() {
     std::lock_guard<std::mutex> guard(registrationMutex);
@@ -104,19 +124,42 @@ void FrameExchange::release(Subscription& subscription) noexcept {
 }
 bool FrameExchange::publish(const AnalysisSnapshot& source) noexcept {
     std::uint32_t index = Empty;
-    for (std::uint32_t i = 0; i < Cells; ++i) {
+    const auto channelCount = compatibility ? Channels : Channels - 1;
+    const auto cellCount = 2 * channelCount + 2;
+    for (std::uint32_t i = 0; i < cellCount; ++i) {
         std::uint32_t empty = 0;
         if (cells[i].references.compare_exchange_strong(empty, 1, std::memory_order_acq_rel)) { index = i; break; }
     }
     assert(index != Empty);
     if (index == Empty) return false;
     auto& snapshot = cells[index].snapshot;
-    snapshot = source; snapshot.sequence = ++sequence;
-    for (auto& channel : channels) {
+    releaseMetadata(snapshot.metadata);
+    snapshot = source; snapshot.sequence = ++sequence; snapshot.metadata = activeMetadata;
+    if (activeMetadata != NoMetadata) ++metadata[activeMetadata].references;
+    for (std::size_t i = 0; i < channelCount; ++i) {
+        auto& channel = channels[i];
         cells[index].references.fetch_add(1, std::memory_order_relaxed);
         releaseCell(channel.mailbox.exchange(index | Dirty, std::memory_order_acq_rel) & Empty);
     }
     releaseCell(index);
     return true;
+}
+void FrameExchange::releaseMetadata(std::uint32_t index) noexcept {
+    if (index != NoMetadata) { assert(metadata[index].references > 0); --metadata[index].references; }
+}
+void FrameExchange::setDescriptor(const InputDescriptor& descriptor) {
+    for (auto& cell : cells) if (cell.references.load(std::memory_order_acquire) == 0) {
+        releaseMetadata(cell.snapshot.metadata); cell.snapshot.metadata = NoMetadata;
+    }
+    for (std::uint32_t i = 0; i < metadata.size(); ++i)
+        if (metadata[i].references == 0 && i != activeMetadata) metadata[i].value.reset();
+    auto candidate = std::make_unique<InputDescriptor>(descriptor);
+    for (std::uint32_t i = 0; i < metadata.size(); ++i) if (metadata[i].references == 0 && i != activeMetadata) {
+        metadata[i].value = std::move(candidate); activeMetadata = i; return;
+    }
+    throw std::length_error("Input metadata capacity invariant failed");
+}
+const InputDescriptor* FrameExchange::descriptor(const AnalysisSnapshot& snapshot) const noexcept {
+    return snapshot.metadata == NoMetadata ? nullptr : metadata[snapshot.metadata].value.get();
 }
 }

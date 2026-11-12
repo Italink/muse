@@ -7,7 +7,7 @@
 namespace {
 class SpectrumView : public QWidget {
 public:
-    spectrum::SpectrumFrame frame;
+    spectrum::SpectrumResult frame;
     explicit SpectrumView(QWidget* parent = nullptr) : QWidget(parent) { setMinimumHeight(360); }
     void paintEvent(QPaintEvent*) override
     {
@@ -18,7 +18,7 @@ public:
         painter.setPen(QColor("#263b47"));
         for (int i = 0; i <= 4; ++i) painter.drawLine(QPointF(area.left(), area.bottom() - area.height() * i / 4), QPointF(area.right(), area.bottom() - area.height() * i / 4));
         const int count = int(frame.heights.size());
-        if (!count) return;
+        if (!count || !frame.ready) return;
         const double step = area.width() / count;
         painter.setPen(Qt::NoPen); painter.setBrush(QColor("#70dcc4"));
         for (int i = 0; i < count; ++i) {
@@ -27,7 +27,7 @@ public:
         }
         painter.setPen(QColor("#8ea7b8"));
         for (int i = 0; i < count; i += std::max(1, count / 8)) {
-            const double hz = frame.frequencies[i];
+            const double hz = frame.frequenciesHz[i];
             const QString text = hz >= 1000 ? QString::number(hz / 1000, 'g', 2) + "k" : QString::number(hz, 'f', 0);
             painter.drawText(QRectF(area.left() + i * step - 10, area.bottom() + 10, 60, 20), text);
         }
@@ -36,7 +36,8 @@ public:
 
 class RhythmView : public QWidget {
 public:
-    spectrum::RhythmFrame frame;
+    spectrum::RhythmResult frame;
+    spectrum::AudioClock clock;
     explicit RhythmView(QWidget* parent = nullptr) : QWidget(parent)
     {
         setObjectName("rhythmView"); setFixedHeight(118);
@@ -49,8 +50,9 @@ public:
         const double column = (width() - 40) / 3.0;
         const char* names[] = {"低频", "中频", "高频"};
         const QColor colors[] = {QColor("#70dcc4"), QColor("#e8bd7a"), QColor("#aeb9f0")};
+        const double power[] = {frame.energy.bassPower, frame.energy.midPower, frame.energy.treblePower};
         for (int i = 0; i < 3; ++i) {
-            const double db = 10 * std::log10(std::max(1e-12, frame.bandPower[i]));
+            const double db = 10 * std::log10(std::max(1e-12, power[i]));
             const double level = std::clamp((db + 72) / 72, 0.0, 1.0);
             const double y = 18 + i * 32;
             painter.setPen(QColor("#a8bcca")); painter.drawText(QRectF(16, y, 50, 22), QString::fromUtf8(names[i]));
@@ -58,11 +60,13 @@ public:
             painter.fillRect(QRectF(66, y + 6, (column - 150) * level, 8), colors[i]);
             painter.drawText(QRectF(column - 78, y, 78, 22), QString::number(db, 'f', 1) + " dB");
         }
-        const double times[] = {frame.lastOnsetTime, frame.lastAccentTime, frame.lastBeatTime};
-        const std::uint64_t counts[] = {frame.onsetCount, frame.accentCount, frame.beatCount};
+        const double times[] = {frame.onset.latest ? frame.onset.latest->clock.timeSeconds : -1,
+            frame.accent.latest ? frame.accent.latest->clock.timeSeconds : -1,
+            frame.beat.latest ? frame.beat.latest->clock.timeSeconds : -1};
+        const std::uint64_t counts[] = {frame.onset.count, frame.accent.count, frame.beat.count};
         const char* events[] = {"音头", "重音", "拍"};
         for (int i = 0; i < 3; ++i) {
-            const double age = (i == 2 ? frame.audioTime : frame.featureTime) - times[i];
+            const double age = (i == 2 ? clock.timeSeconds : frame.featureTime) - times[i];
             const double flash = times[i] < 0 ? 0 : std::exp(-std::max(0.0, age) / .14);
             painter.setPen(Qt::NoPen); painter.setBrush(QColor::fromRgbF(.2 + .24 * flash, .3 + .56 * flash, .35 + .42 * flash));
             painter.drawEllipse(QPointF(column + 28, 28 + i * 32), 7, 7);
@@ -72,16 +76,24 @@ public:
         }
         const double x = 2 * column + 20, available = width() - x - 16;
         painter.setPen(QColor("#e4edf4"));
-        painter.drawText(QRectF(x, 14, available, 24), frame.tempoBpm > 0 ?
-            QString("%1 BPM · 置信度 %2%").arg(frame.tempoBpm, 0, 'f', 1).arg(frame.confidence * 100, 0, 'f', 0) :
-            QString("节拍未锁定 · 置信度 %1%").arg(frame.confidence * 100, 0, 'f', 0));
+        QString beatState;
+        switch (frame.beat.state) {
+        case spectrum::BeatState::WaitingForInput: beatState = "等待音频"; break;
+        case spectrum::BeatState::Acquiring: beatState = "正在积累节拍"; break;
+        case spectrum::BeatState::Tracking: beatState = "正在跟踪节拍"; break;
+        case spectrum::BeatState::InsufficientEvidence: beatState = "节拍证据不足"; break;
+        case spectrum::BeatState::Silent: beatState = "静音"; break;
+        }
+        painter.drawText(QRectF(x, 14, available, 24), frame.beat.estimate ?
+            QString("%1 BPM · 置信度 %2%").arg(frame.beat.estimate->bpm, 0, 'f', 1).arg(frame.beat.confidence * 100, 0, 'f', 0) :
+            beatState + QString(" · 置信度 %1%").arg(frame.beat.confidence * 100, 0, 'f', 0));
         painter.fillRect(QRectF(x, 49, available, 8), QColor("#263b47"));
-        painter.fillRect(QRectF(x, 49, available * frame.confidence, 8), QColor("#70dcc4"));
+        painter.fillRect(QRectF(x, 49, available * frame.beat.confidence, 8), QColor("#70dcc4"));
         painter.setPen(QColor("#8ea7b8")); painter.drawText(QRectF(x, 72, 75, 22), "拍内相位");
         painter.fillRect(QRectF(x + 78, 79, available - 78, 4), QColor("#263b47"));
-        if (frame.tempoBpm > 0) {
+        if (frame.beat.estimate) {
             painter.setPen(Qt::NoPen); painter.setBrush(QColor("#e8bd7a"));
-            painter.drawEllipse(QPointF(x + 78 + (available - 78) * frame.beatPhase, 81), 5, 5);
+            painter.drawEllipse(QPointF(x + 78 + (available - 78) * frame.beat.estimate->phase, 81), 5, 5);
         }
     }
 };
@@ -90,15 +102,17 @@ public:
 struct ExampleWidget::Impl {
     ExampleWidget* window;
     spectrum::AudioSession session;
-    spectrum::SessionSnapshot latest;
+    spectrum::AnalysisReader reader = session.reader();
+    const spectrum::AnalysisFrame* latest = nullptr;
+    spectrum::ConfigurationStatus configuration;
+    unsigned sourceGeneration = 0;
     QComboBox *source, *device;
     QPushButton *play;
     QCheckBox *audible, *loop, *adapt;
     QDoubleSpinBox *begin, *end, *gain;
     QSpinBox* bandCount;
     QDoubleSpinBox *low, *high, *response, *peakWidth, *contrast, *floor, *bodyMix;
-    spectrum::AnalysisConfig appliedConfig;
-    QLabel *status, *metrics;
+    QLabel *status, *metrics, *configurationLabel;
     SpectrumView* view;
     RhythmView* rhythmView;
     QWidget *deviceControls, *fileControls;
@@ -118,7 +132,7 @@ struct ExampleWidget::Impl {
         source->addItem("停止", int(spectrum::AudioSource::Stopped));
         inputs->addWidget(new QLabel("音源")); inputs->addWidget(source, 1);
         auto* open = new QPushButton("打开音乐…"); inputs->addWidget(open);
-        play = new QPushButton("暂停"); inputs->addWidget(play);
+        play = new QPushButton("暂停"); play->setObjectName("playbackToggle"); inputs->addWidget(play);
         auto* replay = new QPushButton("重播 / 重连"); inputs->addWidget(replay);
         auto* stop = new QPushButton("停止"); inputs->addWidget(stop); layout->addLayout(inputs);
         deviceControls = new QWidget; auto* outputs = new QHBoxLayout(deviceControls); outputs->setContentsMargins(0, 0, 0, 0);
@@ -160,9 +174,11 @@ struct ExampleWidget::Impl {
         auto* effectHint = new QLabel("调参保留播放进度；改变柱数、频段或变窗响应时，频谱需短暂重新积累。");
         effectHint->setWordWrap(true); effectHint->setStyleSheet("color:#8ea7b8;");
         effectLayout->addWidget(effectHint, 3, 0, 1, 8);
+        configurationLabel = new QLabel; configurationLabel->setObjectName("configurationState");
+        configurationLabel->setStyleSheet("color:#8ea7b8;"); effectLayout->addWidget(configurationLabel, 4, 0, 1, 8);
         layout->addWidget(effects);
         auto* settings = new QHBoxLayout;
-        gain = new QDoubleSpinBox; gain->setRange(-24, 24); gain->setSingleStep(3); gain->setSuffix(" dB");
+        gain = new QDoubleSpinBox; gain->setObjectName("effectGain"); gain->setRange(-24, 24); gain->setSingleStep(3); gain->setSuffix(" dB");
         gain->setToolTip("即时调节显示幅度，保留音乐播放位置。");
         adapt = new QCheckBox("电平适应"); adapt->setChecked(true);
         settings->addWidget(new QLabel("显示增益")); settings->addWidget(gain); settings->addWidget(adapt); settings->addStretch(); layout->addLayout(settings);
@@ -179,14 +195,19 @@ struct ExampleWidget::Impl {
             const auto path = QFileDialog::getOpenFileName(window, "打开音乐", QStandardPaths::writableLocation(QStandardPaths::MusicLocation), "音频 (*.ogg *.oga *.wav *.mp3 *.flac *.m4a *.aac *.wma);;所有文件 (*)");
             if (!path.isEmpty()) window->openFile(path);
         });
-        QObject::connect(play, &QPushButton::clicked, window, [this] { if (latest.ended) session.restart(); else session.setPaused(!latest.paused); });
+        QObject::connect(play, &QPushButton::clicked, window, [this] {
+            if (!latest || !latest->playback) return;
+            if (latest->playback->ended) { session.restart(); ++sourceGeneration; }
+            else session.setPaused(!latest->playback->paused);
+        });
         QObject::connect(replay, &QPushButton::clicked, window, [this] { applySource(); });
         QObject::connect(stop, &QPushButton::clicked, window, [this] { source->setCurrentIndex(source->findData(int(spectrum::AudioSource::Stopped))); });
         for (auto* box : {audible, loop}) QObject::connect(box, &QCheckBox::toggled, window, [this] { applySource(); });
         for (auto* spin : {begin, end}) QObject::connect(spin, &QDoubleSpinBox::editingFinished, window, [this] { applySource(); });
         const auto configure = [this] {
             if (updating) return;
-            appliedConfig.gainDb = gain->value(); appliedConfig.adapt = adapt->isChecked(); session.setAnalysisConfig(appliedConfig);
+            spectrum::ConfigPatch patch; patch.spectrum.gainDb = gain->value(); patch.spectrum.adapt = adapt->isChecked();
+            submit(patch);
         };
         QObject::connect(gain, &QDoubleSpinBox::valueChanged, window, configure);
         QObject::connect(adapt, &QCheckBox::toggled, window, configure);
@@ -209,7 +230,7 @@ struct ExampleWidget::Impl {
         response->setValue(config.bandwidthOffset); peakWidth->setValue(config.peakWidth); contrast->setValue(config.contrast);
         floor->setValue(config.valleyFloor * 100); bodyMix->setValue(config.toneWeight * 100);
         gain->setValue(config.gainDb); adapt->setChecked(config.adapt); updating = false;
-        session.setAnalysisConfig(config); appliedConfig = config; uiError.clear();
+        applyEffects();
     }
     void applyEffects()
     {
@@ -218,24 +239,40 @@ struct ExampleWidget::Impl {
         config.bandwidthOffset = response->value(); config.peakWidth = peakWidth->value(); config.contrast = contrast->value();
         config.valleyFloor = floor->value() / 100; config.toneWeight = bodyMix->value() / 100;
         config.gainDb = gain->value(); config.adapt = adapt->isChecked();
-        try { session.setAnalysisConfig(config); appliedConfig = config; uiError.clear(); }
-        catch (const std::exception& error) { uiError = "效果参数未应用 · " + QString::fromUtf8(error.what()); }
+        spectrum::ConfigPatch patch;
+        auto& effect = patch.spectrum;
+        effect.bandCount = config.bandCount; effect.lowFrequency = config.lowFrequency; effect.highFrequency = config.highFrequency;
+        effect.bandwidthOffset = config.bandwidthOffset; effect.peakWidth = config.peakWidth; effect.contrast = config.contrast;
+        effect.valleyFloor = config.valleyFloor; effect.toneWeight = config.toneWeight; effect.gainDb = config.gainDb; effect.adapt = config.adapt;
+        submit(patch);
+    }
+    void submit(const spectrum::ConfigPatch& patch)
+    {
+        const auto accepted = session.configure(patch);
+        uiError = accepted ? QString() : "效果参数未接受 · " + QString::fromStdString(accepted.error().message);
     }
 
     void applySource()
     {
         if (updating) return;
-        spectrum::SourceConfig request; request.source = spectrum::AudioSource(source->currentData().toInt());
-        request.path = filePath.toStdWString(); request.outputDeviceId = device->currentData().toString().toStdWString();
-        request.begin = begin->value(); request.end = end->value(); request.audible = audible->isChecked(); request.loop = loop->isChecked();
-        const bool file = request.source == spectrum::AudioSource::File;
-        fileControls->setEnabled(file); play->setEnabled(file); deviceControls->setEnabled(request.source == spectrum::AudioSource::Output);
+        const auto selected = spectrum::AudioSource(source->currentData().toInt());
+        const bool file = selected == spectrum::AudioSource::File;
+        fileControls->setEnabled(file); play->setEnabled(file); deviceControls->setEnabled(selected == spectrum::AudioSource::Output);
         uiError.clear();
         if (file && filePath.isEmpty()) {
             session.stop(); uiError = "请选择音乐文件"; return;
         }
         try {
-            if (request.source == spectrum::AudioSource::Stopped) session.stop(); else session.setSource(request);
+            if (selected == spectrum::AudioSource::Stopped) { session.stop(); ++sourceGeneration; }
+            else {
+                spectrum::PlaybackOptions options; options.begin = begin->value(); options.end = end->value();
+                options.audible = audible->isChecked(); options.loop = loop->isChecked();
+                const auto request = file ? spectrum::Source::file(filePath.toStdWString(), options) :
+                    spectrum::Source::output(device->currentData().toString().toStdWString());
+                const auto accepted = session.start(request);
+                if (accepted) ++sourceGeneration;
+                else uiError = QString::fromStdString(accepted.error().message);
+            }
         } catch (const std::exception& error) { session.stop(); uiError = QString::fromUtf8(error.what()); }
     }
 
@@ -256,26 +293,36 @@ struct ExampleWidget::Impl {
 
     void update()
     {
-        session.snapshot(latest);
-        if (rhythmView->frame.samples != latest.rhythm.samples || rhythmView->frame.sampleRate != latest.rhythm.sampleRate ||
-            rhythmView->frame.bandPower != latest.rhythm.bandPower || rhythmView->frame.beatCount != latest.rhythm.beatCount) {
-            rhythmView->frame = latest.rhythm; rhythmView->update();
-        }
-        const bool redraw = view->frame.heights != latest.spectrum.heights || view->frame.frequencies != latest.spectrum.frequencies;
-        view->frame = latest.spectrum;
+        latest = &reader.read();
+        const auto& current = *latest;
+        configuration = session.configuration();
+        rhythmView->frame = current.rhythm; rhythmView->clock = current.clock; rhythmView->update();
+        const bool redraw = view->frame.heights != current.spectrum.heights || view->frame.frequenciesHz != current.spectrum.frequenciesHz ||
+            view->frame.ready != current.spectrum.ready;
+        view->frame = current.spectrum;
         if (redraw) view->update();
-        const auto error = uiError.isEmpty() ? QString::fromStdString(latest.error) : uiError;
-        const auto name = latest.source == spectrum::AudioSource::File ? QFileInfo(QString::fromStdString(latest.name)).fileName() : QString::fromStdString(latest.name);
-        if (!error.isEmpty()) status->setText((latest.source == spectrum::AudioSource::Output ? "捕获暂不可用，正在重连 · " : "音频状态 · ") + error);
-        else if (latest.source == spectrum::AudioSource::Stopped) status->setText("已停止");
-        else if (!latest.ready) status->setText("正在准备音频…");
-        else if (latest.source == spectrum::AudioSource::Output) status->setText("正在捕获 · " + name + (latest.spectrum.rmsDb < -75 ? " · 等待该设备播放声音" : ""));
-        else status->setText(name + QString(" · %1 / %2 s").arg(latest.position, 0, 'f', 2).arg(latest.duration, 0, 'f', 2));
-        status->setStyleSheet(error.isEmpty() ? "color:#becfda;" : "color:#f49b91;"); status->setToolTip(QString::fromStdString(latest.name));
-        play->setText(latest.paused || latest.ended ? "播放" : "暂停");
-        const auto& frame = latest.spectrum;
-        metrics->setText(frame.sampleRate ? QString("%1 Hz · %2 声道 · %3 柱 · 输入 %4 dBFS · 电平适应 %5 dB · 分析 %6 ms")
-            .arg(frame.sampleRate).arg(frame.channels).arg(frame.heights.size()).arg(frame.rmsDb, 0, 'f', 1).arg(frame.autoGainDb, 0, 'f', 1)
+        const auto error = uiError.isEmpty() ? (current.input.error ? QString::fromStdString(current.input.error->message) : QString()) : uiError;
+        const bool output = current.input.kind == spectrum::InputKind::SystemOutput;
+        const auto name = current.input.kind == spectrum::InputKind::File ? QFileInfo(QString::fromStdString(current.input.name)).fileName() : QString::fromStdString(current.input.name);
+        if (!error.isEmpty()) status->setText((output ? "捕获暂不可用，正在重连 · " : "音频状态 · ") + error);
+        else if (current.input.state == spectrum::InputState::Stopped) status->setText("已停止");
+        else if (!current.input.formatReady) status->setText("正在准备音频…");
+        else if (output) status->setText("正在捕获 · " + name + (current.level.rmsDbfs < -75 ? " · 等待该设备播放声音" : ""));
+        else if (current.playback) status->setText(name + QString(" · %1 / %2 s").arg(current.playback->positionSeconds, 0, 'f', 2).arg(current.playback->durationSeconds, 0, 'f', 2));
+        status->setStyleSheet(error.isEmpty() ? "color:#becfda;" : "color:#f49b91;"); status->setToolTip(QString::fromStdString(current.input.name));
+        play->setText(current.playback && (current.playback->paused || current.playback->ended) ? "播放" : "暂停");
+        switch (configuration.state) {
+        case spectrum::ConfigurationState::Preparing: configurationLabel->setText("效果参数 · 正在准备"); break;
+        case spectrum::ConfigurationState::ReadyForTick: configurationLabel->setText("效果参数 · 等待音频分析周期"); break;
+        case spectrum::ConfigurationState::WaitingForInput: configurationLabel->setText("效果参数 · 等待音频输入 / 恢复播放"); break;
+        case spectrum::ConfigurationState::Applied: configurationLabel->setText(current.spectrum.ready ? "效果参数 · 已应用" : "效果参数 · 已应用，频谱积累中"); break;
+        case spectrum::ConfigurationState::Failed: configurationLabel->setText("效果参数 · 准备失败，保留原效果"); break;
+        }
+        configurationLabel->setToolTip(QString("目标版本 %1 · 当前帧版本 %2%3").arg(configuration.targetRevision).arg(current.config.revision)
+            .arg(configuration.error ? " · " + QString::fromStdString(configuration.error->error.message) : QString()));
+        const auto& frame = current.spectrum;
+        metrics->setText(current.input.formatReady ? QString("%1 Hz · %2 声道 · %3 柱 · 输入 %4 dBFS · 电平适应 %5 dB · 分析 %6 ms")
+            .arg(current.input.format.sampleRate).arg(current.input.format.channels).arg(frame.heights.size()).arg(current.level.rmsDbfs, 0, 'f', 1).arg(frame.autoGainDb, 0, 'f', 1)
             .arg(frame.processingMilliseconds, 0, 'f', 3) : QString());
         metrics->setToolTip(QString("当前观察窗 %1–%2 ms；单次分析耗时不含音频缓冲和界面绘制。").arg(frame.shortestWindowMs, 0, 'f', 1).arg(frame.longestWindowMs, 0, 'f', 1));
     }
@@ -303,16 +350,25 @@ bool ExampleWidget::saveSnapshot(const QString& path)
 {
     impl->update();
     if (!grab().save(path)) return false;
-    const auto& latest = impl->latest; const auto& frame = latest.spectrum;
-    QJsonObject state; state["ready"] = latest.ready;
-    state["error"] = impl->uiError.isEmpty() ? QString::fromStdString(latest.error) : impl->uiError;
-    state["source"] = int(latest.source); state["name"] = QString::fromStdString(latest.name);
-    state["generation"] = int(latest.generation);
-    state["deviceId"] = QString::fromStdWString(latest.outputDeviceId); state["deviceSelection"] = impl->device->currentData().toString();
-    state["position"] = latest.position; state["duration"] = latest.duration; state["audioTime"] = frame.audioTime;
-    state["sampleRate"] = frame.sampleRate; state["channels"] = frame.channels; state["rmsDb"] = frame.rmsDb;
+    const auto& latest = *impl->latest; const auto& frame = latest.spectrum;
+    QJsonObject state; state["ready"] = frame.ready;
+    state["error"] = impl->uiError.isEmpty() ? (latest.input.error ? QString::fromStdString(latest.input.error->message) : QString()) : impl->uiError;
+    const auto source = latest.input.kind == spectrum::InputKind::File ? spectrum::AudioSource::File :
+        latest.input.kind == spectrum::InputKind::SystemOutput ? spectrum::AudioSource::Output : spectrum::AudioSource::Stopped;
+    state["source"] = int(source); state["name"] = QString::fromStdString(latest.input.name);
+    state["generation"] = int(impl->sourceGeneration); state["streamId"] = qint64(latest.clock.streamId);
+    state["deviceId"] = QString::fromStdWString(latest.input.outputDeviceId); state["deviceSelection"] = impl->device->currentData().toString();
+    state["position"] = latest.playback ? latest.playback->positionSeconds : latest.clock.timeSeconds;
+    state["duration"] = latest.playback ? latest.playback->durationSeconds : 0; state["audioTime"] = latest.clock.timeSeconds;
+    state["sampleRate"] = latest.input.format.sampleRate; state["channels"] = latest.input.format.channels; state["rmsDb"] = latest.level.rmsDbfs;
+    state["inputState"] = int(latest.input.state); state["formatReady"] = latest.input.formatReady;
+    state["paused"] = latest.playback && latest.playback->paused;
+    state["targetConfigRevision"] = qint64(impl->configuration.targetRevision);
+    state["appliedConfigRevision"] = impl->configuration.applied ? QJsonValue(qint64(impl->configuration.applied->revision)) : QJsonValue();
+    state["frameConfigRevision"] = qint64(latest.config.revision);
+    state["configurationState"] = int(impl->configuration.state); state["configurationText"] = impl->configurationLabel->text();
     state["audible"] = impl->audible->isChecked(); state["deviceControlsEnabled"] = impl->deviceControls->isEnabled();
-    const auto& config = impl->appliedConfig;
+    const auto& config = impl->configuration.applied ? impl->configuration.applied->spectrum : impl->configuration.target;
     QJsonObject parameters;
     parameters["bandCount"] = config.bandCount; parameters["lowFrequency"] = config.lowFrequency; parameters["highFrequency"] = config.highFrequency;
     parameters["bandwidthOffset"] = config.bandwidthOffset; parameters["peakWidth"] = config.peakWidth; parameters["contrast"] = config.contrast;
@@ -320,13 +376,18 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     state["parameters"] = parameters; state["processingMilliseconds"] = frame.processingMilliseconds;
     const auto& rhythm = latest.rhythm;
     QJsonObject rhythmState;
-    rhythmState["samples"] = qint64(rhythm.samples); rhythmState["audioTime"] = rhythm.audioTime;
-    rhythmState["featureTime"] = rhythm.featureTime; rhythmState["sampleRate"] = rhythm.sampleRate; rhythmState["rmsDb"] = rhythm.rmsDb;
-    rhythmState["onsetStrength"] = rhythm.onsetStrength; rhythmState["accentStrength"] = rhythm.accentStrength;
-    rhythmState["onsetCount"] = qint64(rhythm.onsetCount); rhythmState["accentCount"] = qint64(rhythm.accentCount); rhythmState["beatCount"] = qint64(rhythm.beatCount);
-    rhythmState["lastOnsetTime"] = rhythm.lastOnsetTime; rhythmState["lastAccentTime"] = rhythm.lastAccentTime; rhythmState["lastBeatTime"] = rhythm.lastBeatTime;
-    rhythmState["tempoBpm"] = rhythm.tempoBpm; rhythmState["beatPhase"] = rhythm.beatPhase; rhythmState["confidence"] = rhythm.confidence;
-    QJsonArray energy; for (double value : rhythm.bandPower) energy.append(value); rhythmState["bandPower"] = energy;
+    rhythmState["samples"] = qint64(latest.clock.positionSamples); rhythmState["audioTime"] = latest.clock.timeSeconds;
+    rhythmState["featureTime"] = rhythm.featureTime; rhythmState["sampleRate"] = latest.clock.sampleRate; rhythmState["rmsDb"] = latest.level.rmsDbfs;
+    rhythmState["onsetStrength"] = rhythm.onset.strength; rhythmState["accentStrength"] = rhythm.accent.strength;
+    rhythmState["onsetCount"] = qint64(rhythm.onset.count); rhythmState["accentCount"] = qint64(rhythm.accent.count); rhythmState["beatCount"] = qint64(rhythm.beat.count);
+    rhythmState["lastOnsetTime"] = rhythm.onset.latest ? rhythm.onset.latest->clock.timeSeconds : -1;
+    rhythmState["lastAccentTime"] = rhythm.accent.latest ? rhythm.accent.latest->clock.timeSeconds : -1;
+    rhythmState["lastBeatTime"] = rhythm.beat.latest ? rhythm.beat.latest->clock.timeSeconds : -1;
+    rhythmState["tempoBpm"] = rhythm.beat.estimate ? rhythm.beat.estimate->bpm : 0;
+    rhythmState["beatPhase"] = rhythm.beat.estimate ? rhythm.beat.estimate->phase : 0;
+    rhythmState["confidence"] = rhythm.beat.confidence; rhythmState["beatState"] = int(rhythm.beat.state);
+    QJsonArray energy; for (double value : {rhythm.energy.bassPower, rhythm.energy.midPower, rhythm.energy.treblePower}) energy.append(value);
+    rhythmState["bandPower"] = energy;
     state["rhythm"] = rhythmState;
     QJsonArray heights; for (double value : frame.heights) heights.append(value); state["heights"] = heights;
     QJsonArray devices;

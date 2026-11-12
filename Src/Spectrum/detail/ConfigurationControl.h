@@ -7,11 +7,14 @@
 #include <thread>
 
 namespace spectrum::detail {
+AnalysisConfig mergeSpectrumPatch(const AnalysisConfig& target, const SpectrumPatch& patch) noexcept;
+bool sameAnalysisConfig(const AnalysisConfig& first, const AnalysisConfig& second) noexcept;
 class ConfigurationControl {
 public:
-    ConfigurationControl(AudioFormat format, const AnalysisConfig& config);
+    ConfigurationControl(AudioFormat format, const AnalysisConfig& config, ConfigRevision initial = 0);
     ~ConfigurationControl();
     Result<ConfigRevision> configure(const ConfigPatch& patch);
+    Result<ConfigRevision> replace(const AnalysisConfig& config, ConfigRevision revision);
     ConfigurationStatus status(std::optional<AppliedConfiguration> applied) const;
     struct Applied { ConfigRevision revision; AnalysisConfig config; };
     std::optional<Applied> apply(SpectrumAnalyzer& analyzer) noexcept;
@@ -33,6 +36,6 @@ private:
     std::optional<ConfigurationFailure> failure;
     bool stopping = false;
     std::thread builder;
-    void run();
+    void run(ConfigRevision initial);
 };
 }

@@ -2,6 +2,7 @@
 #include "detail/AnalysisAccess.h"
 #include "detail/FrameExchange.h"
 #include "detail/ConfigurationControl.h"
+#include "detail/SessionAccess.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -18,18 +19,25 @@ struct AudioAnalyzer::Impl {
     std::array<detail::PublishedEvent, AudioAnalyzer::EventHistoryCapacity> history;
     std::uint64_t samples = 0, eventSequence = 0, streamEvents = 0;
     AnalysisConfig currentConfig;
-    Impl(AudioFormat value, const AnalysisConfig& config) : format(value), analyzer(value.sampleRate, value.channels, config),
-        control(value, config), currentConfig(config) {
-        snapshot.clock.streamId = nextStream.fetch_add(1, std::memory_order_relaxed);
-        snapshot.clock.sampleRate = format.sampleRate; snapshot.input.format = format;
+    bool ownsExchange;
+    double playbackStart;
+    Impl(AudioFormat value, const AnalysisConfig& config, const detail::AnalyzerContext& context)
+        : format(value), analyzer(value.sampleRate, value.channels, config), control(value, config, context.revision),
+        exchange(context.exchange ? context.exchange : std::make_shared<detail::FrameExchange>()),
+        eventSequence(context.eventWatermark), currentConfig(config), ownsExchange(!context.exchange), playbackStart(context.playbackStart) {
+        snapshot.clock.streamId = context.streamId ? context.streamId : nextStream.fetch_add(1, std::memory_order_relaxed);
+        snapshot.clock.sampleRate = format.sampleRate; snapshot.input.format = format; snapshot.input.formatReady = true;
+        snapshot.input.kind = context.kind; snapshot.sourceGeneration = context.sourceGeneration;
+        snapshot.config.revision = context.revision; snapshot.playback = context.playback;
         publish();
     }
-    ~Impl() { exchange->close(); }
+    ~Impl() { if (ownsExchange) exchange->close(); }
     void publish() {
         const auto& spectrum = detail::AnalysisAccess::spectrum(analyzer);
         const auto rhythm = analyzer.rhythmSnapshot();
         snapshot.clock.positionSamples = samples; snapshot.clock.timeSeconds = double(samples) / format.sampleRate;
         snapshot.input.state = samples ? InputState::Running : InputState::WaitingForInput;
+        if (snapshot.playback) snapshot.playback->positionSeconds = playbackStart + snapshot.clock.timeSeconds;
         snapshot.bands = spectrum.heights.size(); snapshot.spectrumReady = spectrum.samples != 0;
         std::copy(spectrum.heights.begin(), spectrum.heights.end(), snapshot.heights.begin());
         std::copy(spectrum.frequencies.begin(), spectrum.frequencies.end(), snapshot.frequencies.begin());
@@ -98,7 +106,7 @@ struct AudioAnalyzer::Impl {
         }
     }
     void reset() {
-        analyzer.reset(); samples = 0;
+        detail::AnalysisAccess::prepare(analyzer, currentConfig); samples = 0;
         streamEvents = 0;
         snapshot.clock.streamId = nextStream.fetch_add(1, std::memory_order_relaxed);
         snapshot.rhythm = {}; snapshot.eventCount = 0;
@@ -106,11 +114,24 @@ struct AudioAnalyzer::Impl {
         publish();
     }
 };
-AudioAnalyzer::AudioAnalyzer(AudioFormat format, const AnalysisConfig& config) : impl(std::make_unique<Impl>(format, config)) {}
+AudioAnalyzer::AudioAnalyzer(AudioFormat format, const AnalysisConfig& config) : AudioAnalyzer(format, config, detail::AnalyzerContext{}) {}
+AudioAnalyzer::AudioAnalyzer(AudioFormat format, const AnalysisConfig& config, const detail::AnalyzerContext& context)
+    : impl(std::make_unique<Impl>(format, config, context)) {}
 AudioAnalyzer::~AudioAnalyzer() = default;
 AnalysisReader AudioAnalyzer::reader() const { return impl->exchange->reader(); }
 void AudioAnalyzer::push(const float* values, std::size_t count) { impl->push(values, count); }
 void AudioAnalyzer::reset() { impl->reset(); }
 Result<ConfigRevision> AudioAnalyzer::configure(const ConfigPatch& patch) { return impl->control.configure(patch); }
 ConfigurationStatus AudioAnalyzer::configuration() const { return impl->control.status(impl->exchange->appliedConfiguration()); }
+std::shared_ptr<AudioAnalyzer> detail::SessionAccess::create(AudioFormat format, const AnalysisConfig& config, const AnalyzerContext& context) {
+    return std::shared_ptr<AudioAnalyzer>(new AudioAnalyzer(format, config, context));
+}
+Result<ConfigRevision> detail::SessionAccess::replace(AudioAnalyzer& analyzer, const AnalysisConfig& config, ConfigRevision revision) {
+    return analyzer.impl->control.replace(config, revision);
+}
+const detail::AnalysisSnapshot& detail::SessionAccess::snapshot(const AudioAnalyzer& analyzer) noexcept { return analyzer.impl->snapshot; }
+void detail::SessionAccess::present(AudioAnalyzer& analyzer, InputState state, std::optional<PlaybackFrame> playback) {
+    analyzer.impl->snapshot.input.state = state; analyzer.impl->snapshot.playback = std::move(playback);
+}
+std::uint64_t detail::SessionAccess::streamId() noexcept { return nextStream.fetch_add(1, std::memory_order_relaxed); }
 }

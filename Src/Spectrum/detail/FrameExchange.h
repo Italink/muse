@@ -5,13 +5,24 @@
 #include <mutex>
 
 namespace spectrum::detail {
+constexpr std::uint32_t NoMetadata = ~std::uint32_t{0};
+struct InputStatus {
+    InputState state = InputState::WaitingForInput;
+    InputKind kind = InputKind::Pcm;
+    AudioFormat format{0, 0};
+    bool formatReady = false;
+};
+struct InputDescriptor { std::string name; std::wstring outputDeviceId; std::optional<Error> error; };
 struct PublishedEvent { std::uint64_t sequence = 0; RhythmEvent event; };
 struct AnalysisSnapshot {
     std::uint64_t sequence = 0, eventWatermark = 0;
     AudioClock clock;
     FrameConfiguration config;
     std::optional<AppliedConfiguration> applied;
-    InputFrame input;
+    InputStatus input;
+    std::optional<PlaybackFrame> playback;
+    std::uint32_t metadata = NoMetadata;
+    unsigned sourceGeneration = 0;
     LevelFrame level;
     RhythmResult rhythm;
     bool spectrumReady = false;
@@ -25,17 +36,20 @@ class FrameExchange : public std::enable_shared_from_this<FrameExchange> {
 public:
     static constexpr std::uint32_t Empty = 0x7fffffffu;
     struct Subscription { std::uint32_t front = Empty; std::uint64_t sequence = 0; std::size_t channel = 0; };
-    FrameExchange() = default;
+    explicit FrameExchange(bool compatibility = false) : compatibility(compatibility) {}
     ~FrameExchange();
     AnalysisReader reader();
+    AnalysisReader compatibilityReader();
     std::optional<AppliedConfiguration> appliedConfiguration();
     const AnalysisSnapshot* poll(Subscription& subscription) noexcept;
     void release(Subscription& subscription) noexcept;
     bool publish(const AnalysisSnapshot& snapshot) noexcept;
+    void setDescriptor(const InputDescriptor& descriptor);
+    const InputDescriptor* descriptor(const AnalysisSnapshot& snapshot) const noexcept;
     void close() noexcept { closed.store(true, std::memory_order_release); }
     bool isClosed() const noexcept { return closed.load(std::memory_order_acquire); }
 private:
-    static constexpr std::size_t Channels = AudioAnalyzer::ReaderCapacity + 1;
+    static constexpr std::size_t Channels = AudioAnalyzer::ReaderCapacity + 2;
     static constexpr std::size_t Cells = 2 * Channels + 2;
     static constexpr std::uint32_t Dirty = 0x80000000u;
     struct alignas(64) Cell {
@@ -45,10 +59,16 @@ private:
     struct alignas(64) Channel { std::atomic<std::uint32_t> mailbox{Empty}; bool leased = false; };
     std::array<Cell, Cells> cells;
     std::array<Channel, Channels> channels;
+    struct MetadataSlot { std::uint32_t references = 0; std::unique_ptr<InputDescriptor> value; };
+    std::array<MetadataSlot, Cells + 2> metadata;
+    std::uint32_t activeMetadata = NoMetadata;
+    bool compatibility;
     std::mutex registrationMutex;
     Subscription registration;
     std::atomic<bool> closed{false};
     std::uint64_t sequence = 0;
     void releaseCell(std::uint32_t index) noexcept;
+    void releaseMetadata(std::uint32_t index) noexcept;
+    AnalysisReader makeReader(std::size_t channel);
 };
 }
