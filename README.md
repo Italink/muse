@@ -94,4 +94,6 @@ cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
 
 ## 研究记录
 
+[Web 对照实验](demo/webbenchmark/README.md)复用正式分析核心，提供 AudioWorklet 实时处理、Worker 离线分析及 Native / WebAssembly / JavaScript 同机基准。测量口径与结论见[性能报告](docs/research/web-audio-performance.md)。
+
 历史原型保留在[清理前 commit](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype)。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。清理前原型的 338 帧独立输出已固化为 [oracle](tests/fixtures/README.md)，正式库逐帧对照该 fixture。

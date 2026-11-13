@@ -23,7 +23,9 @@ constexpr int HistorySize = 8192;
 std::mutex planMutex;
 bool supportsAvx2() noexcept
 {
-#ifdef SPECTRUM_AVX2_BACKEND
+#ifdef SPECTRUM_WASM_SIMD_BACKEND
+    return true;
+#elif defined(SPECTRUM_AVX2_BACKEND)
     int cpu[4]{}; __cpuid(cpu, 0);
     if (cpu[0] < 7) return false;
     __cpuid(cpu, 1);
@@ -252,11 +254,15 @@ struct SpectrumAnalyzer::Impl {
         if (!initialized && rms > .001) backgroundRms = std::max(rms, .025);
         const double adaptation = config.adapt ? std::clamp(.12 / std::max(backgroundRms, .004), .25, 16.0) : 1;
         const double gain = adaptation * std::pow(10.0, config.gainDb / 20);
-#ifdef SPECTRUM_AVX2_BACKEND
+#if defined(SPECTRUM_AVX2_BACKEND) || defined(SPECTRUM_WASM_SIMD_BACKEND)
         if (nonzeroSamples && vectorized) {
             std::array<const float*, 8> historyEnd{};
             for (int ch = 0; ch < channels; ++ch) historyEnd[ch] = history[ch].data() + write + HistorySize;
+#ifdef SPECTRUM_WASM_SIMD_BACKEND
+            detail::analyseToneWasm(toneBatches.data(), toneBatches.size(), historyEnd.data(), channels, vectorPower.data());
+#else
             detail::analyseToneAvx2(toneBatches.data(), toneBatches.size(), historyEnd.data(), channels, vectorPower.data());
+#endif
         }
 #endif
         for (int i = 0; nonzeroSamples && i < config.bandCount; ++i) {
@@ -264,7 +270,7 @@ struct SpectrumAnalyzer::Impl {
             double integrated = 0;
             for (const auto& bin : band.bins) integrated += power[bin.first] * bin.second;
             magnitudes[i] = std::sqrt(integrated) * gain / .16;
-#ifdef SPECTRUM_AVX2_BACKEND
+#if defined(SPECTRUM_AVX2_BACKEND) || defined(SPECTRUM_WASM_SIMD_BACKEND)
             if (vectorized) { tones[i] = std::sqrt(2 * vectorPower[i]); continue; }
 #endif
             double tonePower = 0;
