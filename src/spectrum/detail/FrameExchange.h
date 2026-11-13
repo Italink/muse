@@ -28,7 +28,7 @@ struct AnalysisSnapshot {
     bool spectrumReady = false;
     std::size_t bands = 0, eventCount = 0;
     double autoGainDb = 0, shortestWindowMs = 0, longestWindowMs = 0, processingMilliseconds = 0;
-    std::array<double, 160> frequencies{}, heights{};
+    std::array<double, AnalysisConfig::MaxBandCount> frequencies{}, heights{};
     std::array<PublishedEvent, AudioAnalyzer::EventHistoryCapacity> events;
 };
 

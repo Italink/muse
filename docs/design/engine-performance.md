@@ -42,6 +42,21 @@
 
 本轮前期的 300 秒捕获检查未观察到持续内存增长；最终捕获缓冲路径调整后再次检查全部 6 个输出设备、默认设备、错误恢复、时钟及负载下停止。有声检查捕获最大柱高约 0.613，最长窗压力配置下停止约 7.27 ms；静音时约 1.13 ms。更完整的硬件结果见[交付验证](production-engine-validation.md)。
 
+## 2048 柱与自动调参补充（2026-11-13）
+
+柱数范围扩至 16–2048，支持任意整数。分析 scratch 按当前柱数预分配，reader 按统一上限预留；配置准备在后台完成，音频线程切换时不分配或释放 C++ heap。空间权重仅遍历有效邻域，避免按柱数平方扫描。Qt 所有效果参数修改后自动提交，同一次界面刷新的修改合并，在库内 Analysis Tick 应用；暂停时保留最新目标，恢复输入后生效。
+
+AVX2 在 mono/stereo 下交错执行两组独立 Goertzel batch，保持每个频带内部的运算顺序。原始 64 柱 oracle 通过；2047/2048 柱覆盖不完整 SIMD batch、多声道功率一致性、多 reader 布局切换及零 C++ heap 分配检查。
+
+同机 Release / AVX2、默认效果参数、2048 柱、30 秒确定性 stereo PCM：
+
+| 输入 | 优化前分析耗时 | 优化后分析耗时 | 优化后 hop P95 | RTF |
+| --- | --- | --- | --- | --- |
+| 44100 Hz stereo | 24.109 s | 14.183 s | 2.922 ms | 0.473 |
+| 48000 Hz stereo | 26.235 s | 15.772 s | 2.981 ms | 0.526 |
+
+该测量不含设备缓冲、绘制、文件解码或配置准备；2048 柱的构造约 94–98 ms，分析器 private memory 增量约 90–91 MiB，不包含会话配置缓存和 reader。较低柱数仍显著更省资源，默认继续为 64 柱。原始日志位于 ignored 的 `build/workflow/large-bands-verify/benchmark-2048*.jsonl`。
+
 ## 复测
 
 在 MSVC 开发环境中执行：
@@ -52,6 +67,7 @@ cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
 cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
 & ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark
+& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark 2048
 & ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark-silence
 ```
 

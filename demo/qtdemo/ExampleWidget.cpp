@@ -118,7 +118,7 @@ struct ExampleWidget::Impl {
     QWidget *deviceControls, *inputControls, *fileControls;
     QTimer timer, devicesTimer;
     QString filePath, uiError;
-    bool updating = false;
+    bool updating = false, effectsPending = false;
 
     explicit Impl(ExampleWidget* owner) : window(owner)
     {
@@ -154,7 +154,9 @@ struct ExampleWidget::Impl {
         audible = new QCheckBox("播放声音"); audible->setChecked(true); loop = new QCheckBox("循环"); loop->setChecked(true);
         clips->addWidget(audible); clips->addWidget(loop); clips->addStretch(); layout->addWidget(fileControls);
         auto* effects = new QGroupBox("效果参数"); auto* effectLayout = new QGridLayout(effects);
-        bandCount = new QSpinBox; bandCount->setRange(16, 160); bandCount->setSingleStep(16);
+        bandCount = new QSpinBox;
+        bandCount->setRange(spectrum::AnalysisConfig::MinBandCount, spectrum::AnalysisConfig::MaxBandCount);
+        bandCount->setSingleStep(16);
         const auto number = [](double minimum, double maximum, double step, int decimals) {
             auto* value = new QDoubleSpinBox; value->setRange(minimum, maximum); value->setSingleStep(step); value->setDecimals(decimals); return value;
         };
@@ -164,6 +166,7 @@ struct ExampleWidget::Impl {
         bodyMix = number(0, 100, 5, 0); bodyMix->setSuffix("%");
         bandCount->setObjectName("effectBandCount"); low->setObjectName("effectLowFrequency"); high->setObjectName("effectHighFrequency");
         peakWidth->setObjectName("effectPeakWidth"); response->setObjectName("effectResponse");
+        contrast->setObjectName("effectContrast"); floor->setObjectName("effectFloor"); bodyMix->setObjectName("effectBodyMix");
         const auto field = [&](int row, int column, const QString& label, QWidget* editor) {
             effectLayout->addWidget(new QLabel(label), row, column * 2); effectLayout->addWidget(editor, row, column * 2 + 1);
         };
@@ -174,19 +177,18 @@ struct ExampleWidget::Impl {
         contrast->setToolTip("大于 1 时压低肩部、突出强峰；小于 1 时抬起细小变化。");
         floor->setToolTip("压低较弱的谱体，突出峰谷差异。");
         bodyMix->setToolTip("原生变窗谱体的占比，其余为基础谱体；默认 85%。");
-        auto* apply = new QPushButton("应用效果参数"); auto* defaults = new QPushButton("恢复默认效果");
-        apply->setObjectName("applyEffects"); defaults->setObjectName("resetEffects");
-        effectLayout->addWidget(apply, 2, 4, 1, 2); effectLayout->addWidget(defaults, 2, 6, 1, 2);
-        auto* effectHint = new QLabel("调参保留播放进度；改变柱数、频段或变窗响应时，频谱需短暂重新积累。");
+        auto* defaults = new QPushButton("恢复默认效果"); defaults->setObjectName("resetEffects");
+        effectLayout->addWidget(defaults, 2, 6, 1, 2);
+        auto* effectHint = new QLabel("修改参数自动生效，保留播放进度；改变柱数、频段或变窗响应时，频谱需短暂重新积累。");
         effectHint->setWordWrap(true); effectHint->setStyleSheet("color:#8ea7b8;");
-        effectLayout->addWidget(effectHint, 3, 0, 1, 8);
+        effectLayout->addWidget(effectHint, 2, 0, 1, 6);
         configurationLabel = new QLabel; configurationLabel->setObjectName("configurationState");
-        configurationLabel->setStyleSheet("color:#8ea7b8;"); effectLayout->addWidget(configurationLabel, 4, 0, 1, 8);
+        configurationLabel->setStyleSheet("color:#8ea7b8;"); effectLayout->addWidget(configurationLabel, 3, 0, 1, 8);
         layout->addWidget(effects);
         auto* settings = new QHBoxLayout;
         gain = new QDoubleSpinBox; gain->setObjectName("effectGain"); gain->setRange(-24, 24); gain->setSingleStep(3); gain->setSuffix(" dB");
         gain->setToolTip("即时调节显示幅度，保留音乐播放位置。");
-        adapt = new QCheckBox("电平适应"); adapt->setChecked(true);
+        adapt = new QCheckBox("电平适应"); adapt->setObjectName("effectAdapt"); adapt->setChecked(true);
         settings->addWidget(new QLabel("显示增益")); settings->addWidget(gain); settings->addWidget(adapt); settings->addStretch(); layout->addLayout(settings);
         status = new QLabel; status->setTextFormat(Qt::PlainText); status->setWordWrap(true); layout->addWidget(status);
         metrics = new QLabel; metrics->setStyleSheet("color:#8ea7b8;"); layout->addWidget(metrics);
@@ -213,13 +215,12 @@ struct ExampleWidget::Impl {
         for (auto* box : {audible, loop}) QObject::connect(box, &QCheckBox::toggled, window, [this] { applySource(); });
         for (auto* spin : {begin, end}) QObject::connect(spin, &QDoubleSpinBox::editingFinished, window, [this] { applySource(); });
         const auto configure = [this] {
-            if (updating) return;
-            spectrum::ConfigPatch patch; patch.spectrum.gainDb = gain->value(); patch.spectrum.adapt = adapt->isChecked();
-            submit(patch);
+            if (!updating) effectsPending = true;
         };
-        QObject::connect(gain, &QDoubleSpinBox::valueChanged, window, configure);
+        QObject::connect(bandCount, &QSpinBox::valueChanged, window, configure);
+        for (auto* spin : {low, high, response, peakWidth, contrast, floor, bodyMix, gain})
+            QObject::connect(spin, &QDoubleSpinBox::valueChanged, window, configure);
         QObject::connect(adapt, &QCheckBox::toggled, window, configure);
-        QObject::connect(apply, &QPushButton::clicked, window, [this] { applyEffects(); });
         QObject::connect(defaults, &QPushButton::clicked, window, [this] { window->setAnalysisConfig({}); });
         QObject::connect(&timer, &QTimer::timeout, window, [this] { update(); }); timer.start(16);
         QObject::connect(&devicesTimer, &QTimer::timeout, window, [this] {
@@ -244,6 +245,7 @@ struct ExampleWidget::Impl {
     }
     void applyEffects()
     {
+        effectsPending = false;
         spectrum::AnalysisConfig config;
         config.bandCount = bandCount->value(); config.lowFrequency = low->value(); config.highFrequency = high->value();
         config.bandwidthOffset = response->value(); config.peakWidth = peakWidth->value(); config.contrast = contrast->value();
@@ -310,6 +312,7 @@ struct ExampleWidget::Impl {
 
     void update()
     {
+        if (effectsPending) applyEffects();
         latest = &reader.read();
         const auto& current = *latest;
         configuration = session.configuration();

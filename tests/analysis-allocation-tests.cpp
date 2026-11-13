@@ -40,7 +40,7 @@ int main()
 {
     try {
         for (int channels : {1, 2, 8}) {
-            for (int bands : {17, 64, 160}) {
+            for (int bands : {17, 64, 160, spectrum::AnalysisConfig::MaxBandCount - 1, spectrum::AnalysisConfig::MaxBandCount}) {
                 spectrum::AnalysisConfig config; config.bandCount = bands;
                 spectrum::SpectrumAnalyzer analyser(48000, channels, config);
                 spectrum::SpectrumFrame frame;

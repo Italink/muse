@@ -19,37 +19,6 @@ function Invoke-PackageNative([string]$Executable, [string[]]$Arguments) {
     if ($nativeExitCode -ne 0) { throw "$Executable failed with exit code $nativeExitCode" }
 }
 
-function Copy-NativeDependencies([string]$BinDirectory) {
-    $nativeQueue = New-Object 'System.Collections.Generic.Queue[string]'
-    $nativeCopied = New-Object 'System.Collections.Generic.List[string]'
-    Get-ChildItem -LiteralPath $BinDirectory -Recurse -Filter '*.dll' -File | ForEach-Object { $nativeQueue.Enqueue($_.FullName) }
-    $nativeQueue.Enqueue((Join-Path $BinDirectory 'QtDemo.exe'))
-    while ($nativeQueue.Count) {
-        $nativeModule = $nativeQueue.Dequeue()
-        $nativeImports = @(dumpbin /DEPENDENTS $nativeModule)
-        if ($LASTEXITCODE -ne 0) { throw "Cannot inspect native imports: $nativeModule" }
-        foreach ($nativeLine in $nativeImports) {
-            if ($nativeLine -notmatch '^\s+([A-Za-z0-9_.-]+\.dll)\s*$') { continue }
-            $nativeName = $Matches[1]
-            if ($nativeName -match '^(api-ms-|ext-ms-)' -or
-                (Test-Path -LiteralPath (Join-Path $BinDirectory $nativeName)) -or
-                (Test-Path -LiteralPath (Join-Path $env:WINDIR ('System32/' + $nativeName)))) { continue }
-            $nativeSource = $null
-            foreach ($nativeDirectory in @((Join-Path $env:QTDIR 'bin')) + $env:Path.Split(';')) {
-                if (-not $nativeDirectory) { continue }
-                $nativeCandidate = Join-Path $nativeDirectory.Trim('"') $nativeName
-                if (Test-Path -LiteralPath $nativeCandidate -PathType Leaf) { $nativeSource = $nativeCandidate; break }
-            }
-            if (-not $nativeSource) { throw "Missing native dependency: $nativeName" }
-            $nativeDestination = Join-Path $BinDirectory $nativeName
-            Copy-Item -LiteralPath $nativeSource -Destination $nativeDestination
-            $nativeQueue.Enqueue($nativeDestination)
-            $nativeCopied.Add($nativeName)
-        }
-    }
-    return $nativeCopied.ToArray()
-}
-
 $packageRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 if (-not $BuildDirectory) { $BuildDirectory = Join-Path $packageRoot 'build/windows-msvc-release' }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $packageRoot 'build/dist' }
@@ -72,15 +41,7 @@ try {
     Invoke-PackageNative -Executable cmake -Arguments @('--install', $BuildDirectory, '--prefix', $packagePath)
     $packageBin = Join-Path $packagePath 'bin'
     $packageExe = Join-Path $packageBin 'QtDemo.exe'
-    Invoke-PackageNative -Executable windeployqt -Arguments @('--release', '--compiler-runtime', '--no-translations',
-        '--include-plugins', 'qoffscreen', '--skip-plugin-types', 'generic,networkinformation,tls', '--dir', $packageBin, $packageExe)
-    if ($env:VCToolsRedistDir) {
-        $packageCrt = Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT'
-        if (Test-Path -LiteralPath $packageCrt) {
-            Get-ChildItem -LiteralPath $packageCrt -Filter '*.dll' -File | Copy-Item -Destination $packageBin
-        } else { throw 'The MSVC app-local CRT directory was not found.' }
-    } else { throw 'VCToolsRedistDir is missing; load the MSVC developer environment first.' }
-    $packageNativeDependencies = @(Copy-NativeDependencies $packageBin)
+    $packageNativeDependencies = @(& (Join-Path $PSScriptRoot 'deploy-qt.ps1') -Executable $packageExe)
     $packageLicenseRoot = Join-Path $packagePath 'share/licenses/spectrumengine'
     Copy-Item -LiteralPath $packageQtLicenses -Destination (Join-Path $packageLicenseRoot 'qt') -Recurse
     Copy-Item -LiteralPath 'docs/THIRD_PARTY_NOTICES.md' -Destination $packageLicenseRoot
@@ -96,7 +57,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $packageSourceZip = [System.IO.Compression.ZipFile]::Open((Join-Path $packageSource 'SpectrumEngine-source.zip'), [System.IO.Compression.ZipArchiveMode]::Create)
     try {
-        foreach ($packageFile in (git -c core.quotepath=false ls-files)) {
+        foreach ($packageFile in (git -c core.quotepath=false ls-files --cached --others --exclude-standard)) {
             $packageSourceFile = Join-Path $packageRoot $packageFile
             if (Test-Path -LiteralPath $packageSourceFile -PathType Leaf) {
                 [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($packageSourceZip, $packageSourceFile, $packageFile, [System.IO.Compression.CompressionLevel]::Fastest)

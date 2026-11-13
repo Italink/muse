@@ -10,6 +10,8 @@ namespace spectrum {
 namespace detail { struct AnalysisAccess; }
 
 struct AnalysisConfig {
+    static constexpr int MinBandCount = 16;
+    static constexpr int MaxBandCount = 2048;
     int bandCount = 64;
     double lowFrequency = 40;
     double highFrequency = 12000;

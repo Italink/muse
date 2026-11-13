@@ -163,6 +163,17 @@ int wmain(int argc, wchar_t** argv)
             for (int i = 0; i < 17; ++i)
                 require(std::abs(result.heights[i] - monoPartialFrame.heights[i]) < 1e-12, "Partial SIMD batch or channel power aggregation changed");
         }
+        for (const int bands : {2047, 2048}) {
+            spectrum::AnalysisConfig dense; dense.bandCount = bands;
+            spectrum::SpectrumAnalyzer directMono(rate, 1, dense), directSurround(rate, 8, dense);
+            directMono.push(single.data(), 8192); directSurround.push(surround.data(), 8192);
+            const auto first = directMono.snapshot(), second = directSurround.snapshot();
+            require(first.heights.size() == std::size_t(bands) && second.heights.size() == std::size_t(bands),
+                "Dense spectrum was truncated");
+            for (int i = 0; i < bands; ++i)
+                require(std::abs(first.heights[i] - second.heights[i]) < 1e-12,
+                    "Paired and single-batch SIMD changed dense spectrum power aggregation");
+        }
         std::cout << "Chunk independence, opposite-polarity stereo, reset, silence and input validation: OK\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; return 1;

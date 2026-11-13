@@ -39,15 +39,22 @@ int main(int argc, char** argv)
         auto* width = window.findChild<QDoubleSpinBox*>("effectPeakWidth");
         auto* count = window.findChild<QSpinBox*>("effectBandCount");
         auto* response = window.findChild<QDoubleSpinBox*>("effectResponse");
-        auto* apply = window.findChild<QPushButton*>("applyEffects");
         auto* reset = window.findChild<QPushButton*>("resetEffects");
-        require(width && count && response && apply && reset, "Effect controls are missing");
-        width->setValue(2.5); apply->click();
+        require(width && count && response && reset, "Effect controls are missing");
+        require(!window.findChild<QPushButton*>("applyEffects"), "Effect tuning still requires an apply button");
+        require(count->minimum() == 16 && count->maximum() == 2048, "Qt band count range is incorrect");
+        width->setValue(2.5);
         value = waitFor([](const auto& v) { return v["parameters"].toObject()["peakWidth"].toDouble() == 2.5; });
         require(value["generation"].toInt() == generation, "Peak shaping restarted the audio source");
-        count->setValue(32); response->setValue(2); apply->click();
+        count->setValue(32); response->setValue(2);
         value = waitFor([](const auto& v) { return v["heights"].toArray().size() == 32 && v["audioTime"].toDouble() > 0; });
         require(value["generation"].toInt() == generation, "Layout tuning restarted the audio source");
+        count->setValue(2048);
+        value = waitFor([](const auto& v) { return v["ready"].toBool() && v["heights"].toArray().size() == 2048; });
+        require(value["generation"].toInt() == generation, "Maximum band count restarted the audio source");
+        count->setValue(2047);
+        value = waitFor([](const auto& v) { return v["ready"].toBool() && v["heights"].toArray().size() == 2047; });
+        require(value["error"].toString().isEmpty(), "Non-power-of-two band count failed");
         reset->click();
         value = waitFor([](const auto& v) { return v["heights"].toArray().size() == 64 && v["parameters"].toObject()["peakWidth"].toDouble() == 1.5; });
         require(value["error"].toString().isEmpty(), "Restoring the default effect left an error");
@@ -55,28 +62,41 @@ int main(int argc, char** argv)
         auto* gain = window.findChild<QDoubleSpinBox*>("effectGain");
         require(play && gain, "Playback or gain controls are missing");
         play->click(); value = waitFor([](const auto& v) { return v["paused"].toBool(); });
-        const auto pausedRevision = value["frameConfigRevision"], pausedTime = value["audioTime"];
-        width->setValue(3); apply->click();
-        value = waitFor([&](const auto& v) { return v["targetConfigRevision"].toInteger() > pausedRevision.toInteger(); });
-        const auto pendingRevision = value["targetConfigRevision"];
-        width->setValue(4); gain->setValue(3);
-        value = waitFor([&](const auto& v) { return v["targetConfigRevision"].toInteger() > pendingRevision.toInteger(); });
-        require(value["frameConfigRevision"] == pausedRevision && value["audioTime"] == pausedTime,
+        const auto pausedRevision = value["frameConfigRevision"].toInteger();
+        const auto pausedTime = value["audioTime"].toDouble();
+        width->setValue(3);
+        value = waitFor([&](const auto& v) { return v["targetConfigRevision"].toInteger() > pausedRevision; });
+        const auto pendingRevision = value["targetConfigRevision"].toInteger();
+        auto* contrast = window.findChild<QDoubleSpinBox*>("effectContrast");
+        auto* floor = window.findChild<QDoubleSpinBox*>("effectFloor");
+        auto* bodyMix = window.findChild<QDoubleSpinBox*>("effectBodyMix");
+        auto* adapt = window.findChild<QCheckBox*>("effectAdapt");
+        require(contrast && floor && bodyMix && adapt, "Automatic effect controls are missing");
+        width->setValue(4); gain->setValue(3); contrast->setValue(1.4); floor->setValue(5);
+        bodyMix->setValue(70); adapt->setChecked(false);
+        value = waitFor([&](const auto& v) { return v["targetConfigRevision"].toInteger() > pendingRevision; });
+        require(value["frameConfigRevision"].toInteger() == pausedRevision && value["audioTime"].toDouble() == pausedTime,
             "Qt recomputed a paused frame with a pending effect");
+        require(value["targetConfigRevision"].toInteger() == pendingRevision + 1,
+            "Changes in one UI refresh were not coalesced");
         play->click();
         value = waitFor([](const auto& v) { return v["frameConfigRevision"] == v["targetConfigRevision"] && v["parameters"].toObject()["gainDb"].toDouble() == 3; });
-        require(value["parameters"].toObject()["peakWidth"].toDouble() == 3,
-            "Immediate gain submission overwrote pending effect fields or committed a UI draft");
+        const auto parameters = value["parameters"].toObject();
+        require(parameters["peakWidth"].toDouble() == 4 && parameters["contrast"].toDouble() == 1.4 &&
+            parameters["valleyFloor"].toDouble() == .05 && parameters["toneWeight"].toDouble() == .7 && !parameters["adapt"].toBool(),
+            "Automatic tuning lost pending effect fields");
         require(value["generation"].toInt() == generation, "Pending effect restarted the source");
         reset->click();
         value = waitFor([](const auto& v) { return v["parameters"].toObject()["gainDb"].toDouble() == 0 && v["frameConfigRevision"] == v["targetConfigRevision"]; });
         auto* low = window.findChild<QDoubleSpinBox*>("effectLowFrequency");
         auto* high = window.findChild<QDoubleSpinBox*>("effectHighFrequency");
         require(low && high, "Frequency controls are missing");
-        low->setValue(20000); high->setValue(10000); apply->click();
+        low->setValue(20000); high->setValue(10000);
         value = state();
         require(!value["error"].toString().isEmpty() && value["parameters"].toObject()["lowFrequency"].toDouble() == 40,
             "Invalid effect settings replaced the active effect");
+        high->setValue(24000);
+        waitFor([](const auto& v) { return v["error"].toString().isEmpty() && v["parameters"].toObject()["lowFrequency"].toDouble() == 20000; });
         reset->click();
         const auto clickPath = temporary.path() + "/rhythm.wav";
         window.selectMicrophone("SpectrumEngine-invalid-microphone");
@@ -101,7 +121,7 @@ int main(int argc, char** argv)
         const auto locked = value["rhythm"].toObject();
         require(locked["tempoBpm"].toDouble() < 125 && locked["confidence"].toDouble() >= .35,
             "Qt did not publish the known audio tempo");
-        count->setValue(17); apply->click();
+        count->setValue(17);
         value = waitFor([](const auto& v) { return v["heights"].toArray().size() == 17; });
         require(value["rhythm"].toObject()["samples"].toDouble() >= locked["samples"].toDouble() &&
             value["rhythm"].toObject()["tempoBpm"].toDouble() > 115,

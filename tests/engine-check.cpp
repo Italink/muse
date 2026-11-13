@@ -105,7 +105,7 @@ void hardware(int seconds)
     if (stopMs > 2000) throw std::runtime_error("Loaded capture did not promptly cancel");
 }
 
-void benchmark(int rate, bool silent = false, bool rhythmic = false)
+void benchmark(int rate, bool silent = false, bool rhythmic = false, int bands = 64)
 {
     constexpr int seconds = 30;
     std::vector<float> pcm(std::size_t(rate) * seconds * 2);
@@ -120,7 +120,11 @@ void benchmark(int rate, bool silent = false, bool rhythmic = false)
             pcm[i * 2 + 1] = float(.08 * std::sin(6.283185307179586 * 1600 * t));
         }
     }
-    spectrum::SpectrumAnalyzer analyser(rate, 2);
+    spectrum::AnalysisConfig config; config.bandCount = bands;
+    const auto constructionStart = Clock::now(); const double memoryBefore = privateMiB();
+    spectrum::SpectrumAnalyzer analyser(rate, 2, config);
+    const double constructionMs = std::chrono::duration<double, std::milli>(Clock::now() - constructionStart).count();
+    const double analyzerMiB = privateMiB() - memoryBefore;
     std::vector<double> hops; hops.reserve(pcm.size() / 512);
     const auto start = Clock::now(); const double cpu = cpuTime();
     for (std::size_t offset = 0; offset + 256 <= pcm.size() / 2; offset += 256) {
@@ -130,9 +134,10 @@ void benchmark(int rate, bool silent = false, bool rhythmic = false)
     const double wall = std::chrono::duration<double>(Clock::now() - start).count();
     std::sort(hops.begin(), hops.end());
     const auto rhythm = analyser.rhythmSnapshot();
-    std::cout << "{\"rate\":" << rate << ",\"silent\":" << (silent ? "true" : "false") << ",\"rhythmic\":" << (rhythmic ? "true" : "false") << ",\"tempoBpm\":" << rhythm.tempoBpm << ",\"confidence\":" << rhythm.confidence << ",\"channels\":2,\"audioSeconds\":30,\"wallSeconds\":" << wall << ",\"cpuSeconds\":" << cpuTime() - cpu
+    std::cout << "{\"rate\":" << rate << ",\"bands\":" << bands << ",\"constructionMs\":" << constructionMs << ",\"analyzerPrivateMiB\":" << analyzerMiB
+        << ",\"silent\":" << (silent ? "true" : "false") << ",\"rhythmic\":" << (rhythmic ? "true" : "false") << ",\"tempoBpm\":" << rhythm.tempoBpm << ",\"confidence\":" << rhythm.confidence << ",\"channels\":2,\"audioSeconds\":30,\"wallSeconds\":" << wall << ",\"cpuSeconds\":" << cpuTime() - cpu
         << ",\"realTimeFactor\":" << wall / seconds << ",\"hopP95Ms\":" << hops[hops.size() * 95 / 100] << ",\"hopMaximumMs\":" << hops.back() << "}\n";
-    if (wall >= seconds) throw std::runtime_error("Default analysis is slower than realtime");
+    if (wall >= seconds) throw std::runtime_error("Configured analysis is slower than realtime");
 }
 
 void captureClock()
@@ -185,7 +190,10 @@ int wmain(int argc, wchar_t** argv)
         else if (mode == L"--rhythm-live" && argc == 4) traceRhythm(std::clamp(std::stoi(argv[2]), 1, 60), argv[3]);
         else if (mode == L"--benchmark-silence") { benchmark(44100, true); benchmark(48000, true); }
         else if (mode == L"--benchmark-rhythm") { benchmark(44100, false, true); benchmark(48000, false, true); }
-        else if (mode == L"--benchmark") { benchmark(44100); benchmark(48000); }
+        else if (mode == L"--benchmark") {
+            const int bands = argc > 2 ? std::stoi(argv[2]) : 64;
+            benchmark(44100, false, false, bands); benchmark(48000, false, false, bands);
+        }
         else if (mode == L"--hardware") hardware(argc > 2 ? std::clamp(std::stoi(argv[2]), 1, 3600) : 5);
         else if (mode == L"--devices") {
             for (const auto& device : spectrum::audioOutputDevices())
@@ -207,6 +215,6 @@ int wmain(int argc, wchar_t** argv)
                 output << frame.audioTime; for (double value : frame.heights) output << ',' << value; output << '\n';
             }
             if (!output) throw std::runtime_error("Cannot write reference spectrum");
-        } else throw std::runtime_error("Use --benchmark, --benchmark-silence, --benchmark-rhythm, --clock, --rhythm-live seconds csv, --hardware [seconds], --devices, or --reference pcm csv rate channels");
+        } else throw std::runtime_error("Use --benchmark [bands], --benchmark-silence, --benchmark-rhythm, --clock, --rhythm-live seconds csv, --hardware [seconds], --devices, or --reference pcm csv rate channels");
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

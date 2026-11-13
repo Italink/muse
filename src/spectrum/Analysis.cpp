@@ -40,11 +40,15 @@ using Neighbors = std::vector<std::vector<std::pair<int, double>>>;
 Neighbors spatialWeights(int count, double width)
 {
     Neighbors weights(count);
-    for (int i = 0; i < count; ++i)
-        for (int j = 0; j < count; ++j) {
+    const int radius = int(std::ceil(4 * width));
+    for (int i = 0; i < count; ++i) {
+        const int first = std::max(0, i - radius), last = std::min(count - 1, i + radius);
+        weights[i].reserve(last - first + 1);
+        for (int j = first; j <= last; ++j) {
             const double distance = (i - j) / width;
             if (std::abs(distance) <= 4) weights[i].emplace_back(j, std::exp(-.5 * distance * distance));
         }
+    }
     return weights;
 }
 bool requiresLayoutRebuild(const AnalysisConfig& current, const AnalysisConfig& next) noexcept
@@ -56,7 +60,7 @@ bool requiresLayoutRebuild(const AnalysisConfig& current, const AnalysisConfig& 
 
 void validateAnalysisConfig(const AnalysisConfig& config)
 {
-    if (config.bandCount < 16 || config.bandCount > 160 ||
+    if (config.bandCount < AnalysisConfig::MinBandCount || config.bandCount > AnalysisConfig::MaxBandCount ||
         !std::isfinite(config.lowFrequency) || !std::isfinite(config.highFrequency) ||
         config.lowFrequency < 1 || config.highFrequency <= config.lowFrequency ||
         config.highFrequency > 96000 || !std::isfinite(config.gainDb) || std::abs(config.gainDb) > 24)
@@ -92,6 +96,7 @@ struct SpectrumAnalyzer::Impl {
     std::vector<Band> bands;
     Neighbors spatial;
     std::vector<double> window, power, baseline;
+    std::vector<double> magnitudes, tones, vectorPower;
     double windowPower = 0, backgroundRms = .03;
     double attackDecay = 0, releaseDecay = 0;
     bool initialized = false;
@@ -113,6 +118,8 @@ struct SpectrumAnalyzer::Impl {
         history.assign(channels, std::vector<float>(2 * HistorySize));
         bands.resize(config.bandCount);
         baseline.resize(config.bandCount);
+        magnitudes.resize(config.bandCount); tones.resize(config.bandCount);
+        if (vectorized) vectorPower.resize(config.bandCount);
         spatial = spatialWeights(config.bandCount, config.peakWidth);
         window.resize(FftSize); power.resize(FftSize / 2 + 1);
         frame.sampleRate = rate; frame.channels = channels;
@@ -245,9 +252,7 @@ struct SpectrumAnalyzer::Impl {
         if (!initialized && rms > .001) backgroundRms = std::max(rms, .025);
         const double adaptation = config.adapt ? std::clamp(.12 / std::max(backgroundRms, .004), .25, 16.0) : 1;
         const double gain = adaptation * std::pow(10.0, config.gainDb / 20);
-        std::array<double, 160> magnitudes, tones;
 #ifdef SPECTRUM_AVX2_BACKEND
-        std::array<double, 160> vectorPower;
         if (nonzeroSamples && vectorized) {
             std::array<const float*, 8> historyEnd{};
             for (int ch = 0; ch < channels; ++ch) historyEnd[ch] = history[ch].data() + write + HistorySize;

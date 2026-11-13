@@ -16,7 +16,8 @@ struct AnalysisReader::Impl {
     Impl(std::shared_ptr<detail::FrameExchange> owner, std::size_t channel, const detail::AnalysisSnapshot* initial)
         : exchange(std::move(owner)) {
         subscription.channel = channel;
-        frame.spectrum.heights.reserve(160); frame.spectrum.frequenciesHz.reserve(160);
+        frame.spectrum.heights.reserve(AnalysisConfig::MaxBandCount);
+        frame.spectrum.frequenciesHz.reserve(AnalysisConfig::MaxBandCount);
         frame.events.reserve(AudioAnalyzer::EventHistoryCapacity);
         if (initial) {
             subscription.sequence = initial->sequence;

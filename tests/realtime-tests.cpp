@@ -268,6 +268,44 @@ void sameFieldUsesAcceptanceOrderAcrossControlThreads() {
     require(status.targetRevision == std::max(revisions[0], revisions[1]) && status.target.gainDb == expected,
         "Same-field winner did not follow accepted revision order");
 }
+void largeLayoutsMatchDirectAnalysisAcrossReaders() {
+    const auto pcm = pulseAudio(1);
+    spectrum::AudioAnalyzer analyzer(spectrum::AudioFormat{48000, 1});
+    auto first = analyzer.reader(), second = analyzer.reader();
+    analyzer.push(pcm.data(), 8192);
+    const auto stream = first.read().clock.streamId;
+    auto samples = first.read().clock.positionSamples;
+    for (const int bands : {2048, 2047, 16}) {
+        spectrum::AnalysisConfig config; config.bandCount = bands;
+        spectrum::SpectrumAnalyzer reference(48000, 1, config);
+        spectrum::ConfigPatch patch; patch.spectrum.bandCount = bands;
+        const auto accepted = analyzer.configure(patch);
+        require(bool(accepted), "Extended band count was rejected");
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (analyzer.configuration().preparedRevision != accepted.value()) {
+            require(std::chrono::steady_clock::now() < deadline, "Extended layout preparation timed out");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        analyzer.push(pcm.data(), 8192); reference.push(pcm.data(), 8192); samples += 8192;
+        const auto& frame = first.read(); const auto& other = second.read();
+        const auto expected = reference.snapshot();
+        require(frame.spectrum.ready && frame.config.revision == accepted.value() &&
+            frame.clock.streamId == stream && frame.clock.positionSamples == samples,
+            "Extended layout lost readiness, configuration or stream continuity");
+        require(frame.spectrum.heights == expected.heights && frame.spectrum.frequenciesHz == expected.frequencies &&
+            other.spectrum.heights == expected.heights && other.spectrum.frequenciesHz == expected.frequencies,
+            "Extended layout was truncated or differed between readers and direct analysis");
+        for (double height : frame.spectrum.heights)
+            require(std::isfinite(height) && height >= 0 && height <= 1, "Extended layout produced an invalid height");
+    }
+    const auto revision = analyzer.configuration().targetRevision;
+    for (const int bands : {15, 2049}) {
+        spectrum::ConfigPatch invalid; invalid.spectrum.bandCount = bands;
+        require(!analyzer.configure(invalid) && analyzer.configuration().targetRevision == revision,
+            "Out-of-range band count changed the target configuration");
+    }
+}
+
 int main(int argc, char** argv) {
     const char* current = "startup";
     try {
@@ -277,7 +315,8 @@ int main(int argc, char** argv) {
             {"events", readersConsumeAllReportedEventsIndependently}, {"config", parametersApplyTogetherAtNextAnalysisTick},
             {"layout", layoutKeepsRhythmAndContinuousClock}, {"overflow", overflowAndFragmentationAreObservable},
             {"concurrent", readersRemainIndependentDuringConcurrentLayoutChanges},
-            {"reset-events", resetReportsUnconsumedOldStreamEvents}, {"same-field", sameFieldUsesAcceptanceOrderAcrossControlThreads}
+            {"reset-events", resetReportsUnconsumedOldStreamEvents}, {"same-field", sameFieldUsesAcceptanceOrderAcrossControlThreads},
+            {"large-layouts", largeLayoutsMatchDirectAnalysisAcrossReaders}
         };
         bool selected = false;
         for (const auto& test : cases) if (argc == 1 || std::string_view(argv[1]) == test.name) {

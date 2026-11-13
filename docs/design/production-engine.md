@@ -18,7 +18,7 @@ auto frame = analyzer.snapshot();
 
 `frameCount` 为音频帧数，每帧含构造时指定的全部声道。PCM 为 interleaved float，NaN/Inf 当作 0，超范围样本裁剪至 [-1, 1]。采样率支持 8000–192000 Hz，声道数为 1–8。分析器调用由调用者串行进行；`reset()` 清除历史并保留格式与配置。更换格式时构造新实例。`setConfig()` 用于实时修改效果：峰宽、曲线、谷底、混合、增益和电平适应保留分析历史；频带布局或变窗响应改变时清空分析历史。
 
-默认 64 个 log bands、40–12000 Hz、256-sample hop，基础 FFT 固定为 2048 点。频带数支持 16–160，最低频率至少 1 Hz，最大请求上限 96000 Hz；实际布局按 Nyquist 与既有低频规则裁剪。显示增益范围 ±24 dB。格式和配置不合法时同步抛出 `std::invalid_argument`。
+默认 64 个 log bands、40–12000 Hz、256-sample hop，基础 FFT 固定为 2048 点。频带数支持 16–2048 之间的任意整数，与 FFT 长度独立；范围常量为 `AnalysisConfig::MinBandCount/MaxBandCount`。最低频率至少 1 Hz，最大请求上限 96000 Hz；实际布局按 Nyquist 与既有低频规则裁剪。显示增益范围 ±24 dB。格式和配置不合法时同步抛出 `std::invalid_argument`。
 
 输出 `heights` 位于 [0, 1]，`frequencies` 为实际中心 Hz；时间及 `samples` 属于最近完成的分析 hop，首个结果在累计 2048 samples 后出现；布局重置后重新累计。文件会话的 `position` 始终表示曲目位置，独立于分析历史时钟。`shortestWindowMs/longestWindowMs` 是分析窗跨度，不代表系统端到端延迟。
 
@@ -28,11 +28,11 @@ auto frame = analyzer.snapshot();
 
 ## 可调效果参数
 
-Qt 面板提供效果参数、统一应用和恢复默认。显示增益与电平适应即时提交；其余效果点击“应用效果参数”。内部 hop 与历史容量固定，用户无需调节执行预算。
+Qt 面板提供效果参数与恢复默认。所有效果参数修改后自动响应，同一次界面刷新中的修改合并提交，在库内 Analysis Tick 应用；暂停时保留目标，恢复输入后生效。非法频率范围等修改保留当前有效效果，修正后自动重试。内部 hop 与历史容量固定，用户无需调节执行预算。
 
 | 公共字段 | Qt 名称 | 默认值 / 范围 | 效果 |
 | --- | --- | --- | --- |
-| bandCount | 柱数 | 64 / 16–160 | 频率方向的显示密度 |
+| bandCount | 柱数 | 64 / 16–2048 | 频率方向的显示密度，支持非 2 次幂 |
 | lowFrequency / highFrequency | 起始 / 截止 Hz | 40–12000 Hz | 关注的音域，实际受 Nyquist 限制 |
 | bandwidthOffset | 变窗响应 | 1 / 0–8 | 值大缩短观察窗，响应更快，低频分辨率下降 |
 | peakWidth | 峰宽 / 柱 | 1.5 / 0.25–12 | 峰簇宽度与邻柱联动范围 |

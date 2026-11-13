@@ -68,7 +68,8 @@ void steadyAndHotUpdatesDoNotAllocateOrReleaseOnAnalysisThread() {
     }
     for (int index = 0; index < 8; ++index) {
         spectrum::ConfigPatch patch;
-        patch.spectrum.bandCount = index % 2 ? 32 : 96;
+        const int bands[] = {96, spectrum::AnalysisConfig::MaxBandCount - 1, spectrum::AnalysisConfig::MaxBandCount, 32};
+        patch.spectrum.bandCount = bands[index % 4];
         patch.spectrum.peakWidth = index % 2 ? .5 : 2;
         patch.spectrum.gainDb = index % 2 ? -6 : 6;
         const auto submitted = analyzer.configure(patch); require(bool(submitted), "Valid hot configuration rejected");

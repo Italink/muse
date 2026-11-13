@@ -24,7 +24,8 @@ int main(int argc, char** argv)
     parser.addOption({"silent", "Analyse files without sound playback"});
     parser.addOption({"snapshot", "Save a live screenshot and JSON after three seconds", "path"});
     parser.addOption({"quit-after", "Exit after a number of milliseconds", "ms"});
-    parser.addOption({"bands", "Spectrum bar count (16-160)", "count", "64"});
+    parser.addOption({"bands", QString("Spectrum bar count (%1-%2)")
+        .arg(spectrum::AnalysisConfig::MinBandCount).arg(spectrum::AnalysisConfig::MaxBandCount), "count", "64"});
     parser.addOption({"range", "Frequency range, low:high Hz", "hz", "40:12000"});
     parser.addOption({"response", "Variable-window response, 0-8", "value", "1"});
     parser.addOption({"width", "Peak width in display bands", "bands", "1.5"});
