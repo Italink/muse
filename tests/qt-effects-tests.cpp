@@ -29,6 +29,7 @@ int main(int argc, char** argv)
             throw std::runtime_error("Effect controls did not reach the expected state");
         };
         auto value = waitFor([](const auto& v) { return v["ready"].toBool() && v["position"].toDouble() > .15; });
+        require(!value["nowPlaying"].toObject()["active"].toBool(), "External media information remained active for a file source");
         const auto rhythm = value["rhythm"].toObject();
         require(rhythm["samples"].toDouble() > 0 && rhythm["bandPower"].toArray().size() == 3,
             "Qt did not expose independent rhythm data");
@@ -106,6 +107,7 @@ int main(int argc, char** argv)
             value["inputDeviceSelection"].toString() == "SpectrumEngine-invalid-microphone",
             "Qt microphone source did not retain its selection or disable output controls");
         require(window.findChild<QComboBox*>("inputDevice"), "Qt microphone selector is missing");
+        require(!value["nowPlaying"].toObject()["active"].toBool(), "External media information remained active for a microphone");
         QFile click(clickPath); require(click.open(QIODevice::WriteOnly), "Cannot create rhythm audio fixture");
         QDataStream wave(&click); wave.setByteOrder(QDataStream::LittleEndian);
         wave.writeRawData("RIFF", 4); wave << quint32(36 + 48000 * 8 * 2); wave.writeRawData("WAVEfmt ", 8);

@@ -90,6 +90,7 @@ install(FILES README.md docs/design/production-engine.md docs/design/production-
 install(FILES docs/design/realtime-core.md docs/design/realtime-core-performance.json docs/design/realtime-core-review.md
     docs/design/realtime-session.md docs/design/realtime-session-performance.json docs/design/realtime-session-review.md
     docs/design/microphone-capture.md
+    docs/design/now-playing.md
     docs/design/repository-cleanup.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine)
 install(FILES tests/sdk-consumer/CMakeLists.txt tests/sdk-consumer/main.cpp DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine/examples/sdk-consumer)

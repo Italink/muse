@@ -19,6 +19,8 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 
 默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
 
+系统输出模式增加“正在播放”面板，通过 GSMTC 显示播放器上报的曲名、歌手、封面和进度，支持自动或手动选择 Media Session。歌词优先查询 QQ 音乐、网易云音乐，再由 LRCLIB 补充，逐行高亮并显示来源；缺少歌词或播放位置时降级展示。媒体信息与输出设备混音分别处理，完整说明和验证命令见[当前播放信息与歌词](docs/design/now-playing.md)。
+
 音源切到“麦克风”可实时分析默认或指定输入设备，复用同一频谱、节奏与效果配置。SDK 使用 `Source::microphone()` 或 `Source::microphone(endpointId)`，设备列表通过 `audioInputDevices()` 获取；完整说明见[麦克风采集](docs/design/microphone-capture.md)。
 
 效果面板可调柱数（16–2048，支持任意整数）、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。修改参数自动响应，同一次界面刷新中的修改合并提交，由库内 Analysis Tick 统一应用。调参保留音乐播放位置；改变布局或观察窗重新积累频谱，独立节奏继续跟踪。面板显示准备、等待输入及实际应用状态；暂停时可修改目标，恢复输入后生效。

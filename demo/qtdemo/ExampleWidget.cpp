@@ -1,4 +1,5 @@
 #include "ExampleWidget.h"
+#include "nowplaying/NowPlayingPanel.h"
 #include <spectrum/Session.h>
 #include <QtWidgets>
 #include <algorithm>
@@ -114,6 +115,7 @@ struct ExampleWidget::Impl {
     QDoubleSpinBox *low, *high, *response, *peakWidth, *contrast, *floor, *bodyMix;
     QLabel *status, *metrics, *configurationLabel;
     SpectrumView* view;
+    nowplaying::NowPlayingPanel* nowPlaying;
     RhythmView* rhythmView;
     QWidget *deviceControls, *inputControls, *fileControls;
     QTimer timer, devicesTimer;
@@ -193,7 +195,11 @@ struct ExampleWidget::Impl {
         status = new QLabel; status->setTextFormat(Qt::PlainText); status->setWordWrap(true); layout->addWidget(status);
         metrics = new QLabel; metrics->setStyleSheet("color:#8ea7b8;"); layout->addWidget(metrics);
         rhythmView = new RhythmView; layout->addWidget(rhythmView);
-        view = new SpectrumView; layout->addWidget(view, 1);
+        view = new SpectrumView;
+        auto* visualizations = new QHBoxLayout;
+        visualizations->addWidget(view, 1);
+        nowPlaying = new nowplaying::NowPlayingPanel(window); visualizations->addWidget(nowPlaying);
+        layout->addLayout(visualizations, 1);
         auto* hint = new QLabel("选择系统输出或麦克风实时分析，也可打开 Ogg、WAV、MP3 等音乐文件。");
         hint->setWordWrap(true); hint->setStyleSheet("color:#8ea7b8;"); layout->addWidget(hint);
         QObject::connect(source, &QComboBox::currentIndexChanged, window, [this] { applySource(); });
@@ -270,6 +276,7 @@ struct ExampleWidget::Impl {
         const auto selected = spectrum::AudioSource(source->currentData().toInt());
         const bool file = selected == spectrum::AudioSource::File;
         const bool mic = selected == spectrum::AudioSource::Microphone;
+        nowPlaying->setCaptureActive(selected == spectrum::AudioSource::Output);
         fileControls->setEnabled(file); play->setEnabled(file); deviceControls->setEnabled(selected == spectrum::AudioSource::Output);
         deviceControls->setVisible(!mic); inputControls->setVisible(mic); inputControls->setEnabled(mic);
         uiError.clear();
@@ -421,6 +428,7 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     QJsonArray energy; for (double value : {rhythm.energy.bassPower, rhythm.energy.midPower, rhythm.energy.treblePower}) energy.append(value);
     rhythmState["bandPower"] = energy;
     state["rhythm"] = rhythmState;
+    state["nowPlaying"] = impl->nowPlaying->snapshot();
     QJsonArray heights; for (double value : frame.heights) heights.append(value); state["heights"] = heights;
     QJsonArray devices;
     for (int i = 0; i < impl->device->count(); ++i) { QJsonObject device; device["id"] = impl->device->itemData(i).toString(); device["name"] = impl->device->itemText(i); devices.append(device); }
