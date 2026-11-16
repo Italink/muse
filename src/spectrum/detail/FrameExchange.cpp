@@ -10,24 +10,36 @@ struct AnalysisReader::Impl {
     std::shared_ptr<detail::FrameExchange> exchange;
     detail::FrameExchange::Subscription subscription;
     AnalysisFrame frame;
+    Feature requested;
+    std::shared_ptr<void> lifetime;
+    std::array<std::uint64_t, 3> consumedByKind{};
+    std::uint64_t epoch = 0;
     std::uint64_t consumed = 0, stream = 0;
     unsigned sourceGeneration = 0;
 
-    Impl(std::shared_ptr<detail::FrameExchange> owner, std::size_t channel, const detail::AnalysisSnapshot* initial)
-        : exchange(std::move(owner)) {
+    Impl(std::shared_ptr<detail::FrameExchange> owner, std::size_t channel, const detail::AnalysisSnapshot* initial,
+         Feature features, std::shared_ptr<void> lease)
+        : exchange(std::move(owner)), requested(features), lifetime(std::move(lease)) {
         subscription.channel = channel;
-        frame.spectrum.heights.reserve(AnalysisConfig::MaxBandCount);
-        frame.spectrum.frequenciesHz.reserve(AnalysisConfig::MaxBandCount);
-        frame.events.reserve(AudioAnalyzer::EventHistoryCapacity);
+        frame.features.requested = requested;
+        if (hasFeature(requested, Feature::Spectrum)) {
+            frame.spectrum.heights.reserve(AnalysisConfig::MaxBandCount);
+            frame.spectrum.frequenciesHz.reserve(AnalysisConfig::MaxBandCount);
+        }
+        if (any(requested & (Feature::Onset | Feature::Accent | Feature::Beat))) frame.events.reserve(AudioAnalyzer::EventHistoryCapacity);
         if (initial) {
             subscription.sequence = initial->sequence;
             populate(*initial);
             consumed = initial->eventWatermark; stream = initial->clock.streamId;
             frame.events.clear(); frame.eventsDropped = 0; frame.streamChanged = false;
+            frame.discontinuity = false;
         }
     }
     ~Impl() { exchange->release(subscription); }
     void populate(const detail::AnalysisSnapshot& source) {
+        frame.features = {requested, source.readyFeatures & requested};
+        frame.discontinuity = source.processingEpoch != epoch || source.clock.streamId != stream;
+        frame.processingEpoch = source.processingEpoch; epoch = source.processingEpoch;
         frame.clock = source.clock; frame.config = source.config;
         frame.input.state = source.input.state; frame.input.kind = source.input.kind;
         frame.input.format = source.input.format; frame.input.formatReady = source.input.formatReady;
@@ -38,25 +50,51 @@ struct AnalysisReader::Impl {
             else frame.input.outputDeviceId.clear();
             frame.input.error = metadata->error;
         } else { frame.input.name.clear(); frame.input.deviceId.clear(); frame.input.outputDeviceId.clear(); frame.input.error.reset(); }
-        frame.level = source.level; frame.rhythm = source.rhythm;
+        frame.level = hasFeature(requested, Feature::Level) ? source.level : LevelFrame{};
+        frame.rhythm = {};
+        if (hasFeature(requested, Feature::Energy)) frame.rhythm.energy = source.rhythm.energy;
+        if (hasFeature(requested, Feature::Onset)) frame.rhythm.onset = source.rhythm.onset;
+        if (hasFeature(requested, Feature::Accent)) frame.rhythm.accent = source.rhythm.accent;
+        if (hasFeature(requested, Feature::Beat)) frame.rhythm.beat = source.rhythm.beat;
+        if (any(requested & (Feature::Energy | Feature::Onset | Feature::Accent | Feature::Beat))) frame.rhythm.featureTime = source.rhythm.featureTime;
         auto& spectrum = frame.spectrum;
-        spectrum.ready = source.spectrumReady;
-        spectrum.heights.assign(source.heights.begin(), source.heights.begin() + source.bands);
-        spectrum.frequenciesHz.assign(source.frequencies.begin(), source.frequencies.begin() + source.bands);
-        spectrum.autoGainDb = source.autoGainDb; spectrum.shortestWindowMs = source.shortestWindowMs;
-        spectrum.longestWindowMs = source.longestWindowMs; spectrum.processingMilliseconds = source.processingMilliseconds;
+        const auto bands = hasFeature(requested, Feature::Spectrum) ? source.bands : 0;
+        spectrum.ready = hasFeature(requested, Feature::Spectrum) && source.spectrumReady;
+        spectrum.heights.assign(source.heights.begin(), source.heights.begin() + bands);
+        spectrum.frequenciesHz.assign(source.frequencies.begin(), source.frequencies.begin() + bands);
+        const bool withSpectrum = hasFeature(requested, Feature::Spectrum);
+        spectrum.autoGainDb = withSpectrum ? source.autoGainDb : 0;
+        spectrum.shortestWindowMs = withSpectrum ? source.shortestWindowMs : 0;
+        spectrum.longestWindowMs = withSpectrum ? source.longestWindowMs : 0;
+        spectrum.processingMilliseconds = withSpectrum ? source.processingMilliseconds : 0;
         frame.events.clear(); frame.eventsDropped = 0;
         frame.streamChanged = source.clock.streamId != stream;
         const auto first = source.eventCount ? source.events[0].sequence : source.eventWatermark + 1;
-        if (consumed + 1 < first) frame.eventsDropped = first - consumed - 1;
-        for (std::size_t i = 0; i < source.eventCount; ++i)
-            if (source.events[i].sequence > consumed) frame.events.push_back(source.events[i].event);
+        if (!source.typedEventTotals && consumed + 1 < first) frame.eventsDropped = first - consumed - 1;
+        constexpr Feature eventFeatures[] = {Feature::Onset, Feature::Accent, Feature::Beat};
+        std::array<std::uint64_t, 3> received{};
+        for (std::size_t i = 0; i < source.eventCount; ++i) if (source.events[i].sequence > consumed) {
+            const auto kind = source.events[i].event.index();
+            if (kind < 3 && hasFeature(requested, eventFeatures[kind])) {
+                frame.events.push_back(source.events[i].event); ++received[kind];
+            }
+        }
+        if (source.typedEventTotals) for (std::size_t kind = 0; kind < 3; ++kind)
+            if (hasFeature(requested, eventFeatures[kind])) {
+                const auto delta = source.eventTotals[kind] - consumedByKind[kind];
+                if (delta > received[kind]) frame.eventsDropped += delta - received[kind];
+            }
+        consumedByKind = source.eventTotals;
         consumed = source.eventWatermark; stream = source.clock.streamId;
     }
     const AnalysisFrame& read() {
         if (const auto* source = exchange->poll(subscription)) populate(*source);
-        else { frame.events.clear(); frame.eventsDropped = 0; frame.streamChanged = false; }
-        if (exchange->isClosed()) frame.input.state = InputState::Closed;
+        else { frame.events.clear(); frame.eventsDropped = 0; frame.streamChanged = false; frame.discontinuity = false; }
+        if (exchange->isClosed()) {
+            frame.input.state = InputState::Closed; frame.features.ready = Feature::None;
+            frame.level.ready = false; frame.spectrum.ready = false;
+            frame.events.clear(); frame.eventsDropped = 0;
+        }
         return frame;
     }
 };
@@ -95,16 +133,16 @@ const AnalysisSnapshot* FrameExchange::poll(Subscription& subscription) noexcept
     subscription.sequence = snapshot.sequence;
     return &snapshot;
 }
-AnalysisReader FrameExchange::reader() {
+AnalysisReader FrameExchange::reader(Feature features, std::shared_ptr<void> lifetime) {
     std::lock_guard<std::mutex> guard(registrationMutex);
     for (std::size_t i = 1; i <= AudioAnalyzer::ReaderCapacity; ++i)
-        if (!channels[i].leased) return makeReader(i);
+        if (!channels[i].leased) return makeReader(i, features, std::move(lifetime));
     throw std::length_error("SpectrumEngine reader capacity (16) exceeded");
 }
-AnalysisReader FrameExchange::makeReader(std::size_t channel) {
+AnalysisReader FrameExchange::makeReader(std::size_t channel, Feature features, std::shared_ptr<void> lifetime) {
     poll(registration);
     const auto* initial = registration.front != Empty ? &cells[registration.front].snapshot : nullptr;
-    auto result = std::make_unique<AnalysisReader::Impl>(shared_from_this(), channel, initial);
+    auto result = std::make_unique<AnalysisReader::Impl>(shared_from_this(), channel, initial, features, std::move(lifetime));
     channels[channel].leased = true;
     return AnalysisReader(std::move(result));
 }

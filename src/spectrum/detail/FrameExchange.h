@@ -15,6 +15,10 @@ struct InputStatus {
 struct InputDescriptor { std::string name; std::wstring deviceId; std::optional<Error> error; };
 struct PublishedEvent { std::uint64_t sequence = 0; RhythmEvent event; };
 struct AnalysisSnapshot {
+    Feature readyFeatures = Feature::None;
+    std::uint64_t processingEpoch = 0;
+    bool typedEventTotals = false;
+    std::array<std::uint64_t, 3> eventTotals{};
     std::uint64_t sequence = 0, eventWatermark = 0;
     AudioClock clock;
     FrameConfiguration config;
@@ -38,7 +42,7 @@ public:
     struct Subscription { std::uint32_t front = Empty; std::uint64_t sequence = 0; std::size_t channel = 0; };
     explicit FrameExchange(bool compatibility = false) : compatibility(compatibility) {}
     ~FrameExchange();
-    AnalysisReader reader();
+    AnalysisReader reader(Feature features = Feature::All, std::shared_ptr<void> lifetime = {});
     AnalysisReader compatibilityReader();
     std::optional<AppliedConfiguration> appliedConfiguration();
     const AnalysisSnapshot* poll(Subscription& subscription) noexcept;
@@ -69,6 +73,6 @@ private:
     std::uint64_t sequence = 0;
     void releaseCell(std::uint32_t index) noexcept;
     void releaseMetadata(std::uint32_t index) noexcept;
-    AnalysisReader makeReader(std::size_t channel);
+    AnalysisReader makeReader(std::size_t channel, Feature features = Feature::All, std::shared_ptr<void> lifetime = {});
 };
 }

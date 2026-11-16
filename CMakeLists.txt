@@ -22,10 +22,12 @@ add_library(SpectrumEngine STATIC
     src/spectrum/Realtime.h src/spectrum/Realtime.cpp
     src/spectrum/detail/FrameExchange.h src/spectrum/detail/FrameExchange.cpp
     src/spectrum/detail/AnalysisAccess.h
+    src/spectrum/detail/FftPlanning.h
     src/spectrum/detail/ConfigurationControl.h src/spectrum/detail/ConfigurationControl.cpp
     src/spectrum/detail/SessionAccess.h
     src/spectrum/detail/SessionRuntime.inl
     src/spectrum/Session.h src/spectrum/Session.cpp
+    src/spectrum/Pcm.h src/spectrum/Pcm.cpp src/spectrum/detail/PcmExchange.h
     src/spectrum/Rhythm.h src/spectrum/detail/RhythmTracker.h src/spectrum/detail/RhythmTracker.cpp
 )
 target_compile_options(SpectrumEngine PRIVATE /utf-8)
@@ -70,6 +72,10 @@ target_include_directories(
 )
 
 option(SPECTRUM_BUILD_DEMOS "Build the Qt example" ON)
+option(SPECTRUM_BUILD_STEMS "Build the optional native stem analysis module" ${SPECTRUM_BUILD_DEMOS})
+if(SPECTRUM_BUILD_STEMS)
+    add_subdirectory(src/stems)
+endif()
 if(SPECTRUM_BUILD_DEMOS)
     add_subdirectory(demo)
 endif()
@@ -78,7 +84,7 @@ if(BUILD_TESTING)
 endif()
 
 install(TARGETS SpectrumEngine spectrum_vorbis EXPORT SpectrumEngineTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-install(DIRECTORY src/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h" PATTERN "detail" EXCLUDE)
+install(DIRECTORY src/spectrum/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/spectrum FILES_MATCHING PATTERN "*.h" PATTERN "detail" EXCLUDE)
 install(EXPORT SpectrumEngineTargets NAMESPACE SpectrumEngine:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/spectrumengine)
 configure_package_config_file(cmake/SpectrumEngineConfig.cmake.in
     ${CMAKE_CURRENT_BINARY_DIR}/SpectrumEngineConfig.cmake INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/spectrumengine)
@@ -94,6 +100,11 @@ install(FILES docs/design/realtime-core.md docs/design/realtime-core-performance
     docs/design/repository-cleanup.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine)
 install(FILES tests/sdk-consumer/CMakeLists.txt tests/sdk-consumer/main.cpp DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine/examples/sdk-consumer)
+if(SPECTRUM_BUILD_STEMS)
+    install(FILES docs/design/stems-api.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine)
+    install(FILES tests/sdk-stems-consumer/CMakeLists.txt tests/sdk-stems-consumer/main.cpp
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine/examples/stems-consumer)
+endif()
 install(FILES 3rdparty/fftw3/COPYING DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/spectrumengine RENAME FFTW-COPYING)
 install(FILES 3rdparty/stb_vorbis/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/spectrumengine RENAME stb_vorbis-LICENSE)
 

@@ -44,6 +44,9 @@ struct AudioAnalyzer::Impl {
         snapshot.autoGainDb = spectrum.autoGainDb; snapshot.shortestWindowMs = spectrum.shortestWindowMs;
         snapshot.longestWindowMs = spectrum.longestWindowMs; snapshot.processingMilliseconds = spectrum.processingMilliseconds;
         snapshot.level = {rhythm.samples != 0, rhythm.rmsDb};
+        snapshot.readyFeatures = rhythm.samples ? Feature::Level | Feature::Energy | Feature::Onset | Feature::Accent : Feature::None;
+        if (snapshot.spectrumReady) snapshot.readyFeatures |= Feature::Spectrum;
+        if (rhythm.tempoBpm > 0) snapshot.readyFeatures |= Feature::Beat;
         auto& result = snapshot.rhythm;
         result.energy = {rhythm.bandPower[0], rhythm.bandPower[1], rhythm.bandPower[2]};
         result.onset.strength = rhythm.onsetStrength; result.onset.count = rhythm.onsetCount;
@@ -130,6 +133,12 @@ Result<ConfigRevision> detail::SessionAccess::replace(AudioAnalyzer& analyzer, c
     return analyzer.impl->control.replace(config, revision);
 }
 const detail::AnalysisSnapshot& detail::SessionAccess::snapshot(const AudioAnalyzer& analyzer) noexcept { return analyzer.impl->snapshot; }
+AudioClock detail::SessionAccess::clock(const AudioAnalyzer& analyzer) noexcept {
+    auto result = analyzer.impl->snapshot.clock;
+    result.positionSamples = analyzer.impl->samples;
+    result.timeSeconds = double(result.positionSamples) / result.sampleRate;
+    return result;
+}
 void detail::SessionAccess::present(AudioAnalyzer& analyzer, InputState state, std::optional<PlaybackFrame> playback) {
     analyzer.impl->snapshot.input.state = state; analyzer.impl->snapshot.playback = std::move(playback);
 }

@@ -41,6 +41,12 @@ try {
     Invoke-PackageNative -Executable cmake -Arguments @('--install', $BuildDirectory, '--prefix', $packagePath)
     $packageBin = Join-Path $packagePath 'bin'
     $packageExe = Join-Path $packageBin 'QtDemo.exe'
+    if (Test-Path -LiteralPath (Join-Path $packageBin 'stems/scnet-0.975-fp16.onnx')) {
+        @'
+@echo off
+start "" "%~dp0bin\QtDemo.exe" --stems --stem-model "%~dp0bin\stems\scnet-0.975-fp16.onnx" --stem-hops 2
+'@ | Set-Content -Encoding ASCII -LiteralPath (Join-Path $packagePath 'Start-1s-LowLatency.cmd')
+    }
     $packageNativeDependencies = @(& (Join-Path $PSScriptRoot 'deploy-qt.ps1') -Executable $packageExe)
     $packageLicenseRoot = Join-Path $packagePath 'share/licenses/spectrumengine'
     Copy-Item -LiteralPath $packageQtLicenses -Destination (Join-Path $packageLicenseRoot 'qt') -Recurse

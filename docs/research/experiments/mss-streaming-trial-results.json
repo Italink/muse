@@ -1,0 +1,212 @@
+{
+  "date": "2026-11-15",
+  "input": "黄龄《琵琶行》104–125 s",
+  "runs": {
+    "default_7_8_warm": {
+      "upstream_commit": "2f8ab68714dec929d5bb6a9456c230d7d4d5cb05",
+      "input_sha256": "c8d170e35b1b34f7bf634c59935b21783d988ba2681f20150830eb944450b0ea",
+      "checkpoint_sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+      "gpu": "NVIDIA GeForce RTX 5090 D",
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "demucs": "4.1.0",
+        "numpy": "2.5.4",
+        "soundfile": "0.13.1"
+      },
+      "model": {
+        "sources": [
+          "drums",
+          "bass",
+          "other",
+          "vocals"
+        ],
+        "segment": 343980,
+        "hop": 1024,
+        "window_size": 4096,
+        "sample_rate": 44100,
+        "hop_ms": 23.219954648526077
+      },
+      "selected_backend": "compiled",
+      "streaming": {
+        "wall_seconds": 25.438764899998205,
+        "wall_rtf": 1.2113697571427717,
+        "hops": 912,
+        "per_hop_model_wall_ms": {
+          "p50": 24.519350001355633,
+          "p95": 37.6900299990666,
+          "p99": 41.879103003011544,
+          "max": 47.89359999995213
+        },
+        "deadline_misses": 538,
+        "note": "File-driven causal-window simulation, unpaced; includes three readouts and output copies, excludes audio capture and playback."
+      },
+      "prefix_check": {
+        "-3": {
+          "compared_samples": 43008,
+          "maximum_absolute_error": 1.1920928955078125e-07
+        },
+        "0": {
+          "compared_samples": 39936,
+          "maximum_absolute_error": 1.1920928955078125e-07
+        },
+        "4": {
+          "compared_samples": 35840,
+          "maximum_absolute_error": 1.1920928955078125e-07
+        }
+      },
+      "compiler_comparison": {
+        "maximum_absolute_error": 0.0003523528575897217,
+        "relative_rms_error": 0.00028110810671932995
+      },
+      "stream_warmup_seconds": 1.1754558999964502,
+      "encoding_gain": 0.9207144779502903,
+      "benchmark": {
+        "eager": {
+          "gpu_ms": {
+            "p50": 86.11764907836914,
+            "p95": 119.51471710205077,
+            "p99": 124.2093270111084,
+            "max": 125.5902099609375
+          },
+          "wall_ms": {
+            "p50": 86.3863000049605,
+            "p95": 121.30738999949244,
+            "p99": 124.83388300104707,
+            "max": 126.22800000099232
+          },
+          "median_rtf": 3.720347490448006,
+          "deadline_misses": 30,
+          "iterations": 30
+        },
+        "compiled": {
+          "gpu_ms": {
+            "p50": 38.4046573638916,
+            "p95": 44.544633293151854,
+            "p99": 48.28607849121094,
+            "max": 49.31932830810547
+          },
+          "wall_ms": {
+            "p50": 39.31440000087605,
+            "p95": 45.7699450016662,
+            "p99": 48.99126000083924,
+            "max": 50.40049999661278
+          },
+          "median_rtf": 1.6931299219127283,
+          "deadline_misses": 50,
+          "iterations": 50
+        }
+      },
+      "audio_validation": {
+        "unique_wav_files": 25,
+        "sample_frames": 926100,
+        "sample_rate": 44100,
+        "channels": 2,
+        "all_finite": true,
+        "clipping": false
+      }
+    },
+    "short_3_9_warm": {
+      "upstream_commit": "2f8ab68714dec929d5bb6a9456c230d7d4d5cb05",
+      "input_sha256": "c8d170e35b1b34f7bf634c59935b21783d988ba2681f20150830eb944450b0ea",
+      "checkpoint_sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+      "gpu": "NVIDIA GeForce RTX 5090 D",
+      "versions": {
+        "torch": "2.11.0+cu130",
+        "demucs": "4.1.0",
+        "numpy": "2.5.4",
+        "soundfile": "0.13.1"
+      },
+      "model": {
+        "sources": [
+          "drums",
+          "bass",
+          "other",
+          "vocals"
+        ],
+        "segment": 171990,
+        "hop": 1024,
+        "window_size": 4096,
+        "sample_rate": 44100,
+        "hop_ms": 23.219954648526077
+      },
+      "selected_backend": "compiled",
+      "streaming": {
+        "wall_seconds": 12.728492100002768,
+        "wall_rtf": 0.6061186714287032,
+        "hops": 912,
+        "per_hop_model_wall_ms": {
+          "p50": 13.355800001590978,
+          "p95": 16.57767500146292,
+          "p99": 17.795046001119772,
+          "max": 26.94290000363253
+        },
+        "deadline_misses": 1,
+        "note": "File-driven causal-window simulation, unpaced; includes three readouts and output copies, excludes audio capture and playback."
+      },
+      "prefix_check": {
+        "-3": {
+          "compared_samples": 43008,
+          "maximum_absolute_error": 1.1920928955078125e-07
+        },
+        "0": {
+          "compared_samples": 39936,
+          "maximum_absolute_error": 1.1920928955078125e-07
+        },
+        "4": {
+          "compared_samples": 35840,
+          "maximum_absolute_error": 1.1920928955078125e-07
+        }
+      },
+      "compiler_comparison": {
+        "maximum_absolute_error": 0.00036913156509399414,
+        "relative_rms_error": 0.0003014923131559044
+      },
+      "stream_warmup_seconds": 0.44411740000214195,
+      "encoding_gain": 0.900999025222558,
+      "benchmark": {
+        "eager": {
+          "gpu_ms": {
+            "p50": 32.31790351867676,
+            "p95": 34.5702787399292,
+            "p99": 34.5835665512085,
+            "max": 34.58473587036133
+          },
+          "wall_ms": {
+            "p50": 32.39835000204039,
+            "p95": 34.62893499781785,
+            "p99": 34.7983370028669,
+            "max": 34.860600004321896
+          },
+          "median_rtf": 1.3952805030175597,
+          "deadline_misses": 30,
+          "iterations": 30
+        },
+        "compiled": {
+          "gpu_ms": {
+            "p50": 14.573103904724121,
+            "p95": 17.370363330841062,
+            "p99": 17.79453737258911,
+            "max": 17.807519912719727
+          },
+          "wall_ms": {
+            "p50": 14.623150000261376,
+            "p95": 17.47485000123561,
+            "p99": 18.06217399855086,
+            "max": 18.168700000387616
+          },
+          "median_rtf": 0.629766518565944,
+          "deadline_misses": 0,
+          "iterations": 50
+        }
+      },
+      "audio_validation": {
+        "unique_wav_files": 25,
+        "sample_frames": 926100,
+        "sample_rate": 44100,
+        "channels": 2,
+        "all_finite": true,
+        "clipping": false
+      }
+    }
+  }
+}

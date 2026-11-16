@@ -23,6 +23,8 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 
 音源切到“麦克风”可实时分析默认或指定输入设备，复用同一频谱、节奏与效果配置。SDK 使用 `Source::microphone()` 或 `Source::microphone(endpointId)`，设备列表通过 `audioInputDevices()` 获取；完整说明见[麦克风采集](docs/design/microphone-capture.md)。
 
+Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML，无 Python 分析服务；支持 SCNet 模型、资源挡位、四轨频谱/节奏及对齐录音。默认约 1 s 历史、每批约 46 ms，复用重叠历史的原始 STFT，优先显示最新结果；另提供 CPU mixed INT8 实验档和线程数选择。模型与 Native runtime 需按[分轨部署说明](demo/qtdemo/stems/README.md)部署，研究及验证边界见[验证与迭代记录](docs/research/native-stems-overnight.md)。
+
 效果面板可调柱数（16–2048，支持任意整数）、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。修改参数自动响应，同一次界面刷新中的修改合并提交，由库内 Analysis Tick 统一应用。调参保留音乐播放位置；改变布局或观察窗重新积累频谱，独立节奏继续跟踪。面板显示准备、等待输入及实际应用状态；暂停时可修改目标，恢复输入后生效。
 
 “打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
@@ -35,6 +37,8 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 ```
 
 ## 公共 C++ 接口
+
+可选分轨入口 [Stems.h](src/spectrum/Stems.h) 提供 `StemAnalyzer`，按“声部＋Feature”订阅，音频另用 `audioReader()` 读取。Qt 已使用该接口，并提供声部与特征筛选；多 reader 共享按需计算。仅构建原生 module 不需要 Qt，链接 `SpectrumEngine::Stems`；完整语义与安装用法见 [StemAnalyzer 接口](docs/design/stems-api.md)。
 
 正式入口位于 [Realtime.h](src/spectrum/Realtime.h) 和 [Session.h](src/spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。PCM 分析、每线程独立 reader、节奏事件和热配置见[实时核心](docs/design/realtime-core.md)，托管音源、错误与迁移约定见[统一会话](docs/design/realtime-session.md)。
 

@@ -53,6 +53,8 @@ struct AudioSession::Impl {
     AnalysisConfig settings;
     ConfigRevision settingsRevision = 0;
     std::shared_ptr<AudioAnalyzer> current;
+    std::shared_ptr<detail::PcmExchange> pcmStorage;
+    std::atomic<detail::PcmExchange*> pcm{nullptr};
     std::optional<ConfigurationFailure> failure;
     std::shared_ptr<detail::FrameExchange> exchange = std::make_shared<detail::FrameExchange>(true);
     mutable AnalysisReader legacy = exchange->compatibilityReader();
@@ -72,6 +74,7 @@ struct AudioSession::Impl {
     ~Impl() {
         { std::lock_guard<std::mutex> lock(mutex); running = false; changed.notify_all(); }
         worker.join(); current.reset(); exchange->close();
+        if (pcmStorage) pcmStorage->close();
     }
     Result<ConfigRevision> configureLocked(const AnalysisConfig& candidate) {
         try { validateAnalysisConfig(candidate); }
@@ -160,6 +163,7 @@ struct AudioSession::Impl {
         if (force || metadataChanged || state != presentedState || status.ended != presentedEnded) exchange->publish(last);
         presentedState = state; presentedEnded = status.ended;
         publishedInput.store(state, std::memory_order_release);
+        if (auto* output = pcm.load(std::memory_order_acquire)) output->setState(state, last.clock.streamId);
         if (acknowledged.load(std::memory_order_relaxed) < status.generation) {
             acknowledged.store(status.generation, std::memory_order_release); changed.notify_all();
         }
@@ -169,6 +173,10 @@ struct AudioSession::Impl {
         std::size_t offset = 0;
         while (offset < frames && !cancelled()) {
             const auto count = std::min(frames - offset, std::size_t(SpectrumAnalyzer::HopSize));
+            if (auto* output = pcm.load(std::memory_order_acquire)) {
+                const auto clock = detail::SessionAccess::clock(core);
+                output->push(clock, {clock.sampleRate, channels}, values + offset * channels, count);
+            }
             core.push(values + offset * channels, count); offset += count;
         }
         return offset;
@@ -343,6 +351,15 @@ Result<void> AudioSession::start(const Source& source) {
     catch (const std::runtime_error& error) { return Error{ErrorCode::InputFailure, error.what()}; }
 }
 AnalysisReader AudioSession::reader() const { return impl->exchange->reader(); }
+PcmReader AudioSession::pcmReader() {
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    if (!impl->pcmStorage) {
+        impl->pcmStorage = std::make_shared<detail::PcmExchange>();
+        impl->pcmStorage->setState(impl->publishedInput.load(std::memory_order_acquire), 0);
+        impl->pcm.store(impl->pcmStorage.get(), std::memory_order_release);
+    }
+    return impl->pcmStorage->reader();
+}
 Result<ConfigRevision> AudioSession::configure(const ConfigPatch& patch) { return impl->configure(patch); }
 ConfigurationStatus AudioSession::configuration() const { return impl->configuration(); }
 void AudioSession::setAnalysisConfig(const AnalysisConfig& config) {

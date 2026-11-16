@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "detail/PcmExchange.h"
 #include "detail/FrameExchange.h"
 #include "detail/ConfigurationControl.h"
 #include "detail/SessionAccess.h"

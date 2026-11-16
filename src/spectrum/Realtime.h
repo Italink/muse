@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Analysis.h"
+#include "Features.h"
 #include <optional>
 #include <string>
 #include <variant>
@@ -103,6 +104,9 @@ struct RhythmResult {
 };
 struct FrameConfiguration { std::uint64_t revision = 0; };
 struct AnalysisFrame {
+    FeatureAvailability features;
+    std::uint64_t processingEpoch = 0;
+    bool discontinuity = false;
     AudioClock clock;
     FrameConfiguration config;
     InputFrame input;
@@ -113,6 +117,11 @@ struct AnalysisFrame {
     std::vector<RhythmEvent> events;
     bool streamChanged = false;
     std::uint64_t eventsDropped = 0;
+    FeatureState featureState(Feature feature) const noexcept {
+        if (!any(features.requested & feature)) return FeatureState::NotRequested;
+        if (input.state == InputState::Failed) return FeatureState::Failed;
+        return hasFeature(features.ready, feature) ? FeatureState::Ready : FeatureState::WarmingUp;
+    }
 };
 
 class AnalysisReader {
