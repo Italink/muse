@@ -219,7 +219,7 @@ struct LyricsClient::Impl {
         if (!query.isEmpty()) url.setQuery(query);
         QNetworkRequest request(url);
         request.setRawHeader("User-Agent", stage == Stage::QQSearch ? "QQMusic 20080508(android)" :
-            "SpectrumEngine/0.3.1 (https://github.com/Italink/SpectrumEngine)");
+            "muse/0.3.1 (https://github.com/Italink/muse)");
         request.setRawHeader("Accept", "application/json");
         if (netease) request.setRawHeader("Referer", "https://music.163.com/");
         if (qq) request.setRawHeader("Referer", "https://y.qq.com/");

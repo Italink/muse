@@ -1,6 +1,6 @@
 # 流式 RhythmFrame：一手资料与实现边界
 
-日期：2026-11-12。本文按 `research` skill 核对官方文档、原论文和固定版本源码，只提出适合 SpectrumEngine 的 causal 方案，不移植上游代码。源码基线为 `829bf9b0a303de558e411482571f8156226047d9` 的 `src/spectrum/Analysis.cpp`；并行开发中的实现不作为本文的已验证结果。已先读取 `docs/agents/domain.md` 和 `CONTEXT.md`。
+日期：2026-11-12。本文按 `research` skill 核对官方文档、原论文和固定版本源码，只提出适合 muse 的 causal 方案，不移植上游代码。源码基线为 `829bf9b0a303de558e411482571f8156226047d9` 的 `src/spectrum/Analysis.cpp`；并行开发中的实现不作为本文的已验证结果。已先读取 `docs/agents/domain.md` 和 `CONTEXT.md`。
 
 ## 1. 可直接采用的结论
 

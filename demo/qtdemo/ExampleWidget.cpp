@@ -124,7 +124,7 @@ struct ExampleWidget::Impl {
 
     explicit Impl(ExampleWidget* owner) : window(owner)
     {
-        window->setWindowTitle("SpectrumEngine · 实时音乐频谱"); window->resize(1200, 1040); window->setMinimumSize(900, 800);
+        window->setWindowTitle("muse · 实时音乐频谱"); window->resize(1200, 1040); window->setMinimumSize(900, 800);
         auto* layout = new QVBoxLayout(window); layout->setContentsMargins(20, 16, 20, 16); layout->setSpacing(12);
         auto* title = new QLabel("实时音乐频谱"); title->setStyleSheet("font-size:24px;font-weight:600;"); layout->addWidget(title);
         auto* inputs = new QHBoxLayout;

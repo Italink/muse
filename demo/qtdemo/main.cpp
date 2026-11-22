@@ -8,7 +8,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName("SpectrumEngine");
+    app.setApplicationName("muse");
     const auto fonts = qEnvironmentVariable("WINDIR", "C:/Windows") + "/Fonts/";
     QFontDatabase::addApplicationFont(fonts + "msyh.ttc"); app.setFont(QFont("Microsoft YaHei UI", 10));
     app.setStyleSheet("QWidget{background:#0d151e;color:#e4edf4;} QLabel{background:transparent;}"

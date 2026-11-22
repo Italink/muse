@@ -1,4 +1,4 @@
-# SpectrumEngine
+# muse
 
 Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认的“变窗 · 重叠覆盖”：按频带带宽分配因果观察窗，保留局部声音的进入与消退。支持系统输出 WASAPI Loopback、麦克风采集，以及内置 Ogg Vorbis 和 Media Foundation 文件播放。
 
@@ -77,7 +77,7 @@ cmake --build build/core --parallel 8
 cmake --install build/core --prefix build/sdk
 ```
 
-安装后使用 `find_package(SpectrumEngine CONFIG REQUIRED)`，链接 `SpectrumEngine::SpectrumEngine`，并将安装目录加入 `CMAKE_PREFIX_PATH`。静态依赖由 target 传递。公共头路径统一为小写目录，例如 `<spectrum/Session.h>`；旧全局 SpectrumEngine/SpectrumProvider、ConsoleDemo 和研究原型已移除，迁移与清理范围见[仓库清理](docs/design/repository-cleanup.md)。
+安装后使用 `find_package(muse CONFIG REQUIRED)`，链接 `muse::muse`，并将安装目录加入 `CMAKE_PREFIX_PATH`。静态依赖由 target 传递。公共头路径统一为小写目录，例如 `<spectrum/Session.h>`；旧全局 SpectrumEngine/SpectrumProvider、ConsoleDemo 和研究原型已移除，迁移与清理范围见[仓库清理](docs/design/repository-cleanup.md)。
 
 ## 验证与打包
 
@@ -86,9 +86,9 @@ cmake --install build/core --prefix build/sdk
 Release 默认启用运行时 CPU 检测的四频带 AVX2 和可用时的 IPO/LTCG，不支持 AVX2 时自动回退。统一入口处理 30 秒 48 kHz stereo 的交付复测为 0.333 秒；额外 4 reader、双控制线程和热配置为 0.476 秒。稳态及配置应用的分析线程 C++ new/delete 检查为 0。读取复用 reader 缓存；创建 reader 和布局准备属于非实时操作。实际尾部耗时与测量边界见[统一会话交付记录](docs/design/realtime-session.md)，此前 DSP 优化见[性能记录](docs/design/engine-performance.md)。
 
 ```powershell
-cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --benchmark
-& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --hardware 300
+cmake --build --preset windows-msvc-release --target museCheck
+& .\build\windows-msvc-release\tests\museCheck.exe --benchmark
+& .\build\windows-msvc-release\tests\museCheck.exe --hardware 300
 .\tools\package.ps1 -QtSource E:\Qt\qtbase-dev\src
 ```
 
@@ -98,4 +98,4 @@ cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
 
 [Web 对照实验](demo/webbenchmark/README.md)复用正式分析核心，提供 AudioWorklet 实时处理、Worker 离线分析及 Native / WebAssembly / JavaScript 同机基准。测量口径与结论见[性能报告](docs/research/web-audio-performance.md)。
 
-历史原型保留在[清理前 commit](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype)。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。清理前原型的 338 帧独立输出已固化为 [oracle](tests/fixtures/README.md)，正式库逐帧对照该 fixture。
+历史原型保留在[清理前 commit](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype)。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。清理前原型的 338 帧独立输出已固化为 [oracle](tests/fixtures/README.md)，正式库逐帧对照该 fixture。

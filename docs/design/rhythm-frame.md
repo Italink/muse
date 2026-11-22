@@ -1,6 +1,6 @@
 # RhythmFrame：流式节奏数据
 
-日期：2026-11-12；任务：[GitHub #6](https://github.com/Italink/SpectrumEngine/issues/6)。基于正式引擎 `829bf9b`，初次接入版本为 0.3.0，当前 SDK 为 0.3.1。[锁定修复](rhythm-lock-fix.md)记录真实音乐反馈后的回归与算法调整。
+日期：2026-11-12；任务：[GitHub #6](https://github.com/Italink/muse/issues/6)。基于正式引擎 `829bf9b`，初次接入版本为 0.3.0，当前 SDK 为 0.3.1。[锁定修复](rhythm-lock-fix.md)记录真实音乐反馈后的回归与算法调整。
 
 ## 目标与验收
 
@@ -75,8 +75,8 @@ const auto sessionRhythm = state.rhythm;
 ```powershell
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
-cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark-rhythm
+cmake --build --preset windows-msvc-release --target museCheck
+& ./build/windows-msvc-release/tests/museCheck.exe --benchmark-rhythm
 ```
 
 ## 本轮交付验证

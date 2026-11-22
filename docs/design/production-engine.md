@@ -2,11 +2,11 @@
 
 本文记录最初接入。当前推荐的统一 reader、热配置与会话入口见[实时核心](realtime-core.md)和[统一会话](realtime-session.md)；下列旧接口继续保留兼容适配。
 
-日期：2026-11-12。规格为 [GitHub #1](https://github.com/Italink/SpectrumEngine/issues/1)，依赖顺序为 [#2](https://github.com/Italink/SpectrumEngine/issues/2) → [#3](https://github.com/Italink/SpectrumEngine/issues/3) → [#4](https://github.com/Italink/SpectrumEngine/issues/4)。实验原型继续作为确认效果的一手参照。
+日期：2026-11-12。规格为 [GitHub #1](https://github.com/Italink/muse/issues/1)，依赖顺序为 [#2](https://github.com/Italink/muse/issues/2) → [#3](https://github.com/Italink/muse/issues/3) → [#4](https://github.com/Italink/muse/issues/4)。实验原型继续作为确认效果的一手参照。
 
 ## 公共接口
 
-正式入口为 [Analysis.h](../../src/spectrum/Analysis.h) 与 [Session.h](../../src/spectrum/Session.h)，位于 `spectrum` namespace。公共头文件不引入 Qt 或 Windows 类型。旧全局 `SpectrumEngine`、`SpectrumProvider` 在后续[仓库清理](repository-cleanup.md)中移除；当前 Qt 示例使用统一会话与 reader。
+正式入口为 [Analysis.h](../../src/spectrum/Analysis.h) 与 [Session.h](../../src/spectrum/Session.h)，位于 `spectrum` namespace。公共头文件不引入 Qt 或 Windows 类型。旧全局 `muse`、`SpectrumProvider` 在后续[仓库清理](repository-cleanup.md)中移除；当前 Qt 示例使用统一会话与 reader。
 
 ```cpp
 #include <spectrum/Analysis.h>
@@ -74,12 +74,12 @@ session.stop();
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
-cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --benchmark
-& .\build\windows-msvc-release\tests\SpectrumEngineCheck.exe --hardware 300
+cmake --build --preset windows-msvc-release --target museCheck
+& .\build\windows-msvc-release\tests\museCheck.exe --benchmark
+& .\build\windows-msvc-release\tests\museCheck.exe --hardware 300
 ```
 
-只构建库时，配置 `-DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF`，不需要 Qt。安装后可通过 `find_package(SpectrumEngine CONFIG REQUIRED)` 和 `SpectrumEngine::SpectrumEngine` 链接；静态依赖由 CMake target 传递。
+只构建库时，配置 `-DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF`，不需要 Qt。安装后可通过 `find_package(muse CONFIG REQUIRED)` 和 `muse::muse` 链接；静态依赖由 CMake target 传递。
 
 打包入口为 [package.ps1](../../tools/package.ps1)：在 MSVC/Qt 环境中运行，默认完成构建、CTest、安装、Qt 插件与 CRT 部署、授权及对应项目源码收集，输出目录和 ZIP。`-QtSource` 可指定对应 Qt 源码树。`-SkipBuild` 仅供同一已验证构建的重新打包。发布包的 `bin/QtDemo.exe` 可直接运行。
 

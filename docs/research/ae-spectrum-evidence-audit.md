@@ -1,6 +1,6 @@
 # AE 目标的证据审计
 
-原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
 
 日期：2026-11-11。针对“多行看起来一样”和“改动必须有依据”的反馈，本次仅复核证据，不引入新算法或修改界面。既有研究见 [AE 专题](ae-spectrum-motion.md)。
 
@@ -47,7 +47,7 @@
 | 第 6/7 行输出高度的平均绝对差，满高为 1 | 0.002261 | 0.011309 | 两行在这两段输入上差异较小，不能充当强差异方案 |
 | 各行平均目标截顶比例 | 均为 0 | 各行均小于 0.09% | 本次雷同主要不能归因于截顶 |
 
-峰高相关性只统计五处峰都高于 0.02 的帧，频率邻域为标称 band 的前后两柱；完整定义在[分析脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-motion-audit.py)。余弦相似度会忽略整体尺度，须结合高度差一起读；这些数值不是视觉质量评分。
+峰高相关性只统计五处峰都高于 0.02 的帧，频率邻域为标称 band 的前后两柱；完整定义在[分析脚本](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-motion-audit.py)。余弦相似度会忽略整体尺度，须结合高度差一起读；这些数值不是视觉质量评分。
 
 ![现有七行的输出，以及参考画面两个区域的峰高变化](figures/spectrum-motion-audit.png)
 
@@ -71,7 +71,7 @@ cl.exe /nologo /EHsc /std:c++17 /O2 /utf-8 /MD /DNOMINMAX /DWIN32_LEAN_AND_MEAN 
 python docs/research/experiments/spectrum-motion-audit.py
 ```
 
-采集器见 [C++ 源码](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-motion-audit.cpp)，图表和指标脚本需要 Python、NumPy、Pillow 和 Matplotlib。CSV 留在 ignored 的 `build/research/`，不将原视频音频作为仓库素材发布。
+采集器见 [C++ 源码](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-motion-audit.cpp)，图表和指标脚本需要 Python、NumPy、Pillow 和 Matplotlib。CSV 留在 ignored 的 `build/research/`，不将原视频音频作为仓库素材发布。
 
 ## 当前有依据的下一步
 

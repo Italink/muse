@@ -1,4 +1,4 @@
-# SpectrumEngine：Native C++ 与 Web 同机对照
+# muse：Native C++ 与 Web 同机对照
 
 日期：2026-11-12。原型：[demo/webbenchmark](../../demo/webbenchmark/README.md)；[原始结果](experiments/web-audio-benchmark-results.json)；[平台能力与一手来源](web-audio-platform-sources.md)。
 

@@ -1,6 +1,6 @@
 # 频谱表示审计：哪些处理会改变重音与主峰
 
-原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
 
 研究日期：2026-11-11。审计基线为 `2e554c6`。唯一素材是 [YouTube cT2nu16IB3g](https://www.youtube.com/watch?v=cT2nu16IB3g)，本文没有加入其他 case，没有改算法或根据视频逐帧拟合柱高。
 
@@ -10,9 +10,9 @@
 
 ## 1. 实际审计的是哪条路径
 
-网页使用的采集器设置见 [rhythm-motion-capture.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-motion-capture.cpp)：`FFT2048`、`hop256`、64 bands、40–12000 Hz、log frequency、`peakWidth=1.5`、`contrast=1.2`、`coupling=0.85`、`releaseMs=180`。不要拿头文件中另一组 shape-study 默认值代替这里的运行设置。
+网页使用的采集器设置见 [rhythm-motion-capture.cpp](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-motion-capture.cpp)：`FFT2048`、`hop256`、64 bands、40–12000 Hz、log frequency、`peakWidth=1.5`、`contrast=1.2`、`coupling=0.85`、`releaseMs=180`。不要拿头文件中另一组 shape-study 默认值代替这里的运行设置。
 
-核心实现见 [MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `configure()`、`updateKernel()`、`analyseRhythm()`、`analyse()` 和 `push()`。基线的共同动作路径可写为：
+核心实现见 [MotionAnalyser.cpp](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `configure()`、`updateKernel()`、`analyseRhythm()`、`analyse()` 和 `push()`。基线的共同动作路径可写为：
 
 ```text
 per-channel FFT -> mean channel power -> band power integration

@@ -2,7 +2,7 @@
 
 状态：accepted，已在 QtDemo 实现。日期：2026-11-13。
 
-对应 spec：[GitHub Issue #11](https://github.com/Italink/SpectrumEngine/issues/11)。
+对应 spec：[GitHub Issue #11](https://github.com/Italink/muse/issues/11)。
 
 QtDemo 的曲目信息、专辑封面和逐行同步歌词属于所选 Media Session；频谱仍属于输出设备混音对应的 Audio Stream。两者分别标识和计时：歌词使用 Media Playback Position，外部播放器切歌、暂停、seek 或歌词查询完成均不单独触发分析输入重启，也不据此更换 `streamId`。媒体信息读取与歌词查询在音频分析路径之外完成。
 

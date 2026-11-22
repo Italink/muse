@@ -1,4 +1,4 @@
-# SpectrumEngine
+# muse
 
 ## 协作约定
 
@@ -8,7 +8,7 @@
 
 ### Issue tracker
 
-任务与 spec 使用 GitHub Issues（`Italink/SpectrumEngine`）；创建、读取或更新任务时，读取 [issue-tracker.md](docs/agents/issue-tracker.md)。
+任务与 spec 使用 GitHub Issues（`Italink/muse`）；创建、读取或更新任务时，读取 [issue-tracker.md](docs/agents/issue-tracker.md)。
 
 ### Triage labels
 

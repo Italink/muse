@@ -1,6 +1,6 @@
 # 实时分析核心接口
 
-日期：2026-11-12。对应 [#9](https://github.com/Italink/SpectrumEngine/issues/9)，来源为 [spec #8](https://github.com/Italink/SpectrumEngine/issues/8)。核心已实现并完成[双轴审查](realtime-core-review.md)与验证；托管音源与 Qt 迁移属于 [#10](https://github.com/Italink/SpectrumEngine/issues/10)。
+日期：2026-11-12。对应 [#9](https://github.com/Italink/muse/issues/9)，来源为 [spec #8](https://github.com/Italink/muse/issues/8)。核心已实现并完成[双轴审查](realtime-core-review.md)与验证；托管音源与 Qt 迁移属于 [#10](https://github.com/Italink/muse/issues/10)。
 
 ## 使用方式
 

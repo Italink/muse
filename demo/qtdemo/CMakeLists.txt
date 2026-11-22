@@ -11,7 +11,7 @@ target_compile_definitions(SpectrumNowPlaying PRIVATE NOMINMAX WIN32_LEAN_AND_ME
 target_compile_options(SpectrumNowPlaying PRIVATE /utf-8 /W4)
 set_target_properties(SpectrumNowPlaying PROPERTIES FOLDER "demo")
 add_executable(QtDemo WIN32 ExampleWidget.h ExampleWidget.cpp main.cpp)
-target_link_libraries(QtDemo PRIVATE Qt6::Widgets SpectrumEngine SpectrumNowPlaying)
+target_link_libraries(QtDemo PRIVATE Qt6::Widgets muse SpectrumNowPlaying)
 target_compile_options(QtDemo PRIVATE /utf-8 /W4)
 set_target_properties(QtDemo PROPERTIES FOLDER "demo")
 install(TARGETS QtDemo RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

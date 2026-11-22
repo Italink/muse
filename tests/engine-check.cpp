@@ -60,7 +60,7 @@ void hardware(int seconds)
     if (defaultDevice == devices.end()) throw std::runtime_error("Hardware check needs an active default output");
     spectrum::AudioSession session;
     spectrum::SourceConfig request; request.source = spectrum::AudioSource::Output;
-    request.outputDeviceId = L"{SpectrumEngine-invalid-endpoint}"; session.setSource(request);
+    request.outputDeviceId = L"{muse-invalid-endpoint}"; session.setSource(request);
     auto status = waitFor(session, [](const auto& value) { return !value.error.empty() && !value.ready; });
     std::cout << "{\"invalidEndpointRejected\":true}\n";
     for (const auto& device : devices) {

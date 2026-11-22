@@ -35,7 +35,7 @@ int wmain(int argc, wchar_t** argv)
         if (session.snapshot().source != spectrum::AudioSource::Stopped)
             throw std::runtime_error("New sessions must start stopped");
         spectrum::SourceConfig source; source.source = spectrum::AudioSource::File;
-        source.path = L"SpectrumEngine-nonexistent-audio.ogg";
+        source.path = L"muse-nonexistent-audio.ogg";
         session.setSource(source);
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (session.snapshot().error.empty() && std::chrono::steady_clock::now() < deadline)
@@ -47,7 +47,7 @@ int wmain(int argc, wchar_t** argv)
             throw std::runtime_error("Stop did not cancel and clear the failed source");
         std::cout << "Stopped startup, failed source and synchronous stop: OK\n";
         const auto fixture = std::filesystem::temp_directory_path() /
-            ("SpectrumEngine-session-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".wav");
+            ("muse-session-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".wav");
         struct RemoveFixture { std::filesystem::path path; ~RemoveFixture() { std::error_code error; std::filesystem::remove(path, error); } } cleanup{fixture};
         writeWave(fixture);
         source.path = fixture.wstring(); source.audible = false; source.loop = false;

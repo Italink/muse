@@ -1,4 +1,4 @@
-# SpectrumEngine Web 对照实验
+# muse Web 对照实验
 
 此 Demo 把正式 `SpectrumAnalyzer` 与 `RhythmTracker` 编译到浏览器，保留相同变窗 tone bank、2048-point FFT、声道功率聚合、显示处理和节奏分析。它用于评估运行环境，不替代正式 `AudioSession`，也不决定最终架构。
 

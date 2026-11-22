@@ -1,6 +1,6 @@
 # 统一会话交付双轴审查
 
-日期：2026-11-12。任务 [#10](https://github.com/Italink/SpectrumEngine/issues/10)，固定基线 `e8997f5c67398260ae4cb11554536e35e91ac451`，初始候选 `4d3f1fd`，修复候选 `d40247c`。两个独立 review agents 分别检查 Standards 和 Spec，使用 `git diff e8997f5...HEAD`；审查后由主 agent 汇总并验证修复。
+日期：2026-11-12。任务 [#10](https://github.com/Italink/muse/issues/10)，固定基线 `e8997f5c67398260ae4cb11554536e35e91ac451`，初始候选 `4d3f1fd`，修复候选 `d40247c`。两个独立 review agents 分别检查 Standards 和 Spec，使用 `git diff e8997f5...HEAD`；审查后由主 agent 汇总并验证修复。
 
 ## Standards
 

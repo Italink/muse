@@ -1,6 +1,6 @@
 # 第三轮：用局部重音驱动频谱节奏动作
 
-原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
 
 日期：2026-11-11。用户明确要求真实迭代动态节奏感，不以逐帧对齐某段 AE 视频作为目标。本轮已实现到 Qt 原型，主视图从七组参数实验切换为三种动态响应；旧实验可切换。
 
@@ -26,7 +26,7 @@
 
 ## 实现与依据
 
-实现位于 [MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `analyseRhythm()`，不是只改标题或显示增益。
+实现位于 [MotionAnalyser.cpp](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp) 的 `analyseRhythm()`，不是只改标题或显示增益。
 
 1. 每声道分别计算 FFT 功率后平均，再进入显示频带。默认 64 个 log 频带、40–12000 Hz、2048 点 Hann、256 samples hop。高频上限受 Nyquist 限制；低采样率文件的窗跨度会更长。
 2. 将频带分入 12 个 log 频率区域。用未乘显示增益的幅度构造 `log1p(20*a/max(backgroundRms,0.004))`，与约 16 ms 历史跟随值的邻频最大值比较，取正向变化。邻频参考用于降低小幅频率摆动带来的误触发；没有声称实现完整 SuperFlux 或乐器分离。

@@ -1,6 +1,6 @@
 # 频谱本体为什么缺少流动：活跃开源实现审计
 
-原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
 
 后续实施见[第七轮记录](../design/spectrum-rhythm-iteration7.md)。本文保留源码审计时的事实与待验证设计；其中局部活动、频带变窗和持续滤波器现已作为独立候选实现，变窗原生响应已获用户确认。
 
@@ -41,14 +41,14 @@
 
 ### 1. 新检测保留了起跳，汇总时丢掉驱动的位置
 
-[SpectralNovelty.h](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/SpectralNovelty.h)先得到各带正差，随后做：
+[SpectralNovelty.h](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/SpectralNovelty.h)先得到各带正差，随后做：
 
 ```text
 novelty = sqrt(sum_b(delta[b]^2))
 novelty -> one common spring motion
 ```
 
-例如变化只发生在频带 B 和只发生在频带 C，可以得到同一个 novelty 值。汇总后的驱动不再携带 B/C 的区别；[MotionAnalyser.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)第 13 号候选仍将该共同动作乘在整个 rawCommonShape 上。
+例如变化只发生在频带 B 和只发生在频带 C，可以得到同一个 novelty 值。汇总后的驱动不再携带 B/C 的区别；[MotionAnalyser.cpp](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/MotionAnalyser.cpp)第 13 号候选仍将该共同动作乘在整个 rawCommonShape 上。
 
 显示的谱形仍保留频带位置，因此不能说整个输出丢掉了频率信息。实际缺口是：新声部出现时，旧声部也会收到同一个共同动作强调。它更容易表现成全谱呼吸，局部活动只能依赖下面那条谱形自己缓慢改变。这能解释为什么增加全局 novelty 后仍只看到部分流动。
 

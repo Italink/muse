@@ -40,5 +40,5 @@ export function createServer(port = 8765) {
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const server = await createServer(Number(process.argv[2] ?? 8765));
-  console.log(`SpectrumEngine Web: http://127.0.0.1:${server.address().port}`);
+  console.log(`muse Web: http://127.0.0.1:${server.address().port}`);
 }

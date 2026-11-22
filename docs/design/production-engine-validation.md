@@ -17,7 +17,7 @@
 | ZIP 解压到含空格路径、清除 Qt PATH、中文音频路径，Windows/offscreen 运行 | 通过 |
 | 发布包 manifest 逐文件 SHA256、对应源码及音乐排除 | 通过 |
 
-普通测试命令：`ctest --test-dir build/windows-msvc-release --output-on-failure`。普通测试不依赖用户音乐或可用声卡。Qt offscreen 插件存在时启用窗口启动检查；真实设备检查通过 `SpectrumEngineCheck` 显式运行。
+普通测试命令：`ctest --test-dir build/windows-msvc-release --output-on-failure`。普通测试不依赖用户音乐或可用声卡。Qt offscreen 插件存在时启用窗口启动检查；真实设备检查通过 `museCheck` 显式运行。
 
 完整参考回归使用原有 Media Foundation 解码到 float PCM，再逐 hop 提交给正式公共分析器，和确认的原型快照比较；PCM 和结果只保留在 ignored 缓存，不提交用户素材。
 
@@ -34,7 +34,7 @@
 
 优化前公共会话持续捕获 300 秒，累计 CPU 时间约 19.53 秒。进程 private memory 从约 3.02 MiB 开始，采样峰值约 3.38 MiB，停止后约 2.87 MiB；本次未观察到持续增长。期间有设备 packet discontinuity，分析历史按契约重建，捕获继续推进且未返回运行错误。系统播放声出现时采集得到非零谱体，最大柱高约 0.335。
 
-持续检查发现并修复静音时钟问题：原来按固定 10 ms 补零，在实际约 2.015 秒内只推进 1.312 秒。现在按单调时钟的真实间隔补齐静音，约 2.014 秒墙钟对应 2.016 秒分析时间；`SpectrumEngineCheck --clock` 保留复查入口。该修正只作用于无 packet 的捕获入口，不改变相同 PCM 的确认输出。
+持续检查发现并修复静音时钟问题：原来按固定 10 ms 补零，在实际约 2.015 秒内只推进 1.312 秒。现在按单调时钟的真实间隔补齐静音，约 2.014 秒墙钟对应 2.016 秒分析时间；`museCheck --clock` 保留复查入口。该修正只作用于无 packet 的捕获入口，不改变相同 PCM 的确认输出。
 
 本轮用户补充效果参数要求后，进行了保持数值的热路径优化：连续镜像历史避免 ring 内循环取模，立体声 Goertzel 并行推进独立状态，频率包络仅遍历非零邻域，缓存固定响应系数。完整历史精确为 0 时跳过 FFT/Goertzel，仍推进时钟和基础谱体回落；微弱非零输入仍完整分析。
 

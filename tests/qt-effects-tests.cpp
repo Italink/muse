@@ -100,11 +100,11 @@ int main(int argc, char** argv)
         waitFor([](const auto& v) { return v["error"].toString().isEmpty() && v["parameters"].toObject()["lowFrequency"].toDouble() == 20000; });
         reset->click();
         const auto clickPath = temporary.path() + "/rhythm.wav";
-        window.selectMicrophone("SpectrumEngine-invalid-microphone");
+        window.selectMicrophone("muse-invalid-microphone");
         value = waitFor([](const auto& v) { return v["source"].toInt() == int(spectrum::AudioSource::Microphone) && !v["error"].toString().isEmpty(); });
         require(value["inputControlsEnabled"].toBool() && !value["deviceControlsEnabled"].toBool() &&
-            value["deviceId"].toString() == "SpectrumEngine-invalid-microphone" &&
-            value["inputDeviceSelection"].toString() == "SpectrumEngine-invalid-microphone",
+            value["deviceId"].toString() == "muse-invalid-microphone" &&
+            value["inputDeviceSelection"].toString() == "muse-invalid-microphone",
             "Qt microphone source did not retain its selection or disable output controls");
         require(window.findChild<QComboBox*>("inputDevice"), "Qt microphone selector is missing");
         require(!value["nowPlaying"].toObject()["active"].toBool(), "External media information remained active for a microphone");

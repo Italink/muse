@@ -35,14 +35,14 @@ try {
         Invoke-PackageNative -Executable ctest -Arguments @('--test-dir', $BuildDirectory, '--output-on-failure')
     }
     $packageRevision = (git rev-parse --short HEAD).Trim()
-    $packageName = 'spectrumengine-windows-x64-' + $packageRevision + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+    $packageName = 'muse-windows-x64-' + $packageRevision + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
     $packagePath = Join-Path ([System.IO.Path]::GetFullPath($OutputDirectory)) $packageName
     [void](New-Item -ItemType Directory -Path $packagePath)
     Invoke-PackageNative -Executable cmake -Arguments @('--install', $BuildDirectory, '--prefix', $packagePath)
     $packageBin = Join-Path $packagePath 'bin'
     $packageExe = Join-Path $packageBin 'QtDemo.exe'
     $packageNativeDependencies = @(& (Join-Path $PSScriptRoot 'deploy-qt.ps1') -Executable $packageExe)
-    $packageLicenseRoot = Join-Path $packagePath 'share/licenses/spectrumengine'
+    $packageLicenseRoot = Join-Path $packagePath 'share/licenses/muse'
     Copy-Item -LiteralPath $packageQtLicenses -Destination (Join-Path $packageLicenseRoot 'qt') -Recurse
     Copy-Item -LiteralPath 'docs/THIRD_PARTY_NOTICES.md' -Destination $packageLicenseRoot
     if ($packageNativeDependencies -contains 'zstd.dll') {
@@ -55,7 +55,7 @@ try {
     [void](New-Item -ItemType Directory -Path $packageSource)
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $packageSourceZip = [System.IO.Compression.ZipFile]::Open((Join-Path $packageSource 'SpectrumEngine-source.zip'), [System.IO.Compression.ZipArchiveMode]::Create)
+    $packageSourceZip = [System.IO.Compression.ZipFile]::Open((Join-Path $packageSource 'muse-source.zip'), [System.IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($packageFile in (git -c core.quotepath=false ls-files --cached --others --exclude-standard)) {
             $packageSourceFile = Join-Path $packageRoot $packageFile

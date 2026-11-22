@@ -28,7 +28,7 @@ QQ 的组合关键词搜索返回业务错误或无匹配候选时，会额外�
 - `MediaModel.*`：独立的媒体时间锚点、暂停与恢复、seek、LRC 解析和行定位。
 - `LyricsProviders.*`：来源响应解析、候选筛选与歌词解码。
 - `LyricsClient.*`：异步查询、来源回退、限流、超时和缓存。
-- `NowPlayingPanel.*`：Qt 展示，100 ms 刷新；SpectrumEngine 正式库不新增 Qt Network 或歌词依赖。
+- `NowPlayingPanel.*`：Qt 展示，100 ms 刷新；muse 正式库不新增 Qt Network 或歌词依赖。
 
 部署时需要 Qt6Network 和 TLS backend；`tools/deploy-qt.ps1` 通过 windeployqt 收集它们，本机部署包含 Windows Schannel backend。
 

@@ -65,10 +65,10 @@ AVX2 在 mono/stereo 下交错执行两组独立 Goertzel batch，保持每个�
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
-cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark
-& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark 2048
-& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --benchmark-silence
+cmake --build --preset windows-msvc-release --target museCheck
+& ./build/windows-msvc-release/tests/museCheck.exe --benchmark
+& ./build/windows-msvc-release/tests/museCheck.exe --benchmark 2048
+& ./build/windows-msvc-release/tests/museCheck.exe --benchmark-silence
 ```
 
 兼容路径可用独立构建复测，不依赖 Qt：

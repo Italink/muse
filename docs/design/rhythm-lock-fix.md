@@ -1,6 +1,6 @@
 # 实时音乐节拍长期未锁定：诊断与修复
 
-日期：2026-11-12；[任务 #7](https://github.com/Italink/SpectrumEngine/issues/7)，基线为 `d4a5d1d`。用户在 WASAPI 输出捕获中观察到节拍长期未锁定。修复版本为 0.3.1。
+日期：2026-11-12；[任务 #7](https://github.com/Italink/muse/issues/7)，基线为 `d4a5d1d`。用户在 WASAPI 输出捕获中观察到节拍长期未锁定。修复版本为 0.3.1。
 
 ## 复现与验收
 
@@ -39,8 +39,8 @@ ctest --test-dir build/windows-msvc-release -R '^spectrum.rhythm$' --output-on-f
 真实系统输出的公开会话诊断只记录特征，不录制音频：
 
 ```powershell
-cmake --build --preset windows-msvc-release --target SpectrumEngineCheck
-& ./build/windows-msvc-release/tests/SpectrumEngineCheck.exe --rhythm-live 15 build/rhythm-live.csv
+cmake --build --preset windows-msvc-release --target museCheck
+& ./build/windows-msvc-release/tests/museCheck.exe --rhythm-live 15 build/rhythm-live.csv
 ```
 
 CSV 包含墙钟、音频时钟、采样计数、原始电平、音头/重音计数、BPM、相位、置信度和拍点计数。录音重放 harness 与临时诊断日志均保留在明确的 ignored debug 位置 `build/workflow/rhythm-lock/`，不进入正式库或发布包。源码中的临时调试打印已移除。

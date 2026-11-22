@@ -91,4 +91,4 @@
 
 实现按可独立验证的纵向切片展开，先扩展新入口，再接入事件、热配置与托管会话，最后迁移 Qt 和验证 SDK。具体拆分另行核对；本 spec 发布不意味着各 implementation ticket 已完成。
 
-原型一手资料固定在 commit [`1261b2e06447c7cc526df89fdc1c0b728bd6b5d5`](https://github.com/Italink/SpectrumEngine/commit/1261b2e06447c7cc526df89fdc1c0b728bd6b5d5)，分支为 `prototype/realtime-interface`。该提交同时包含可双击的状态演示、原生并发实验、重现命令和原始测量数据；实现任务应从该证据复核决定，不把原型直接当作正式 module。
+原型一手资料固定在 commit [`1261b2e06447c7cc526df89fdc1c0b728bd6b5d5`](https://github.com/Italink/muse/commit/1261b2e06447c7cc526df89fdc1c0b728bd6b5d5)，分支为 `prototype/realtime-interface`。该提交同时包含可双击的状态演示、原生并发实验、重现命令和原始测量数据；实现任务应从该证据复核决定，不把原型直接当作正式 module。

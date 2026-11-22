@@ -43,7 +43,7 @@ LRCLIB 匿名调用无需 API key，但要求标识客户端，并在限流时�
 
 如果需要更复杂的逐字歌词和中文平台格式，可进一步参考 **[Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper)**。它是 Apache-2.0 的 .NET 歌词工具库，提供歌词搜索、匹配、获取及解析，支持 LRC、QRC、KRC、YRC、TTML 等格式。它属于歌词处理层，不能替代系统当前播放 session 的发现。
 
-## 对 SpectrumEngine 的建议
+## 对 muse 的建议
 
 若目标是给现有 Windows C++ 可视化增加当前曲名、封面与同步歌词，建议先验证 **C++/WinRT + GSMTC → 曲目信息与 timeline → LRCLIB → 歌词显示**。这条路径可直接使用原生 API；Microsoft 已提供读取其他应用播放信息的 C++ 示例。若希望同时接入浏览器 extension、Rainmeter/OBS 生态，则优先评估 **WebNowPlaying-Library + 独立歌词来源**。这是调研后的选型建议，不构成本仓库已采用的架构决策。[Microsoft 示例](https://devblogs.microsoft.com/oldnewthing/20231108-00/?p=108980)、[WebNowPlaying adapter library](https://github.com/keifufu/WebNowPlaying-Library)、[LRCLIB](https://lrclib.net/docs.txt)
 

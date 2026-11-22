@@ -1,6 +1,6 @@
 # 音乐频谱的跃动感：AE、projectM、Gist 与实时频谱项目的机制研究
 
-原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](../design/repository-cleanup.md)。
 
 研究日期：2026-11-11。仓库代码基线：9975f0e01be71943b0a8095c4b4e4262af4d0b39。
 
@@ -269,7 +269,7 @@ y(t) = max(x(t), y(t−1)) − gravityStep / estimatedUpdatesPerSecond
 
 ### 7.1 已完成的数值复现
 
-[实验脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-baseline.py) 用 NumPy rFFT 按 FFTW 文档重建 R2HC，并执行选定旧公式；**未执行整个 C++ 应用或实际音频捕获**。
+[实验脚本](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectrum-baseline.py) 用 NumPy rFFT 按 FFTW 文档重建 R2HC，并执行选定旧公式；**未执行整个 C++ 应用或实际音频捕获**。
 
 Fs=48 kHz、N=4096、Hann、峰值 0.05、996.09375 Hz 的同幅单音：
 
@@ -348,13 +348,13 @@ python docs/research/experiments/spectrum-baseline.py
 [sound-analyser-paper]: https://nime.org/proceedings/2014/nime2014_348.pdf
 [sound-analyser-readme]: https://github.com/adamstark/Sound-Analyser/blob/8225f6930a88f7bf77dbb0e3e89e86a83a1158f3/README.md#L4-L12
 [sound-analyser-editor]: https://github.com/adamstark/Sound-Analyser/blob/8225f6930a88f7bf77dbb0e3e89e86a83a1158f3/Source/PluginEditor.cpp#L197-L256
-[repo-analyser]: https://github.com/Italink/SpectrumEngine/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumAnalyser.cpp
-[repo-channel]: https://github.com/Italink/SpectrumEngine/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumAnalyser.h
-[repo-provider]: https://github.com/Italink/SpectrumEngine/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumProvider.cpp
-[repo-engine]: https://github.com/Italink/SpectrumEngine/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumEngine.cpp
-[repo-engine-header]: https://github.com/Italink/SpectrumEngine/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumEngine.h
-[repo-widget]: https://github.com/Italink/SpectrumEngine/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Demo/QtDemo/ExampleWidget.cpp
-[repo-capture]: https://github.com/Italink/SpectrumEngine/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/AudioCapture.cpp
+[repo-analyser]: https://github.com/Italink/muse/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumAnalyser.cpp
+[repo-channel]: https://github.com/Italink/muse/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumAnalyser.h
+[repo-provider]: https://github.com/Italink/muse/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumProvider.cpp
+[repo-engine]: https://github.com/Italink/muse/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumEngine.cpp
+[repo-engine-header]: https://github.com/Italink/muse/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/SpectrumEngine.h
+[repo-widget]: https://github.com/Italink/muse/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Demo/QtDemo/ExampleWidget.cpp
+[repo-capture]: https://github.com/Italink/muse/blob/9975f0e01be71943b0a8095c4b4e4262af4d0b39/Src/AudioCapture.cpp
 [fftw-hc]: https://www.fftw.org/doc/The-Halfcomplex_002dformat-DFT.html
 [fftw-license]: https://fftw.org/faq/section1.html#isfftwfree
 [wasapi-mix]: https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getmixformat

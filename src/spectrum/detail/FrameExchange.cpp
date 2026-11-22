@@ -99,7 +99,7 @@ AnalysisReader FrameExchange::reader() {
     std::lock_guard<std::mutex> guard(registrationMutex);
     for (std::size_t i = 1; i <= AudioAnalyzer::ReaderCapacity; ++i)
         if (!channels[i].leased) return makeReader(i);
-    throw std::length_error("SpectrumEngine reader capacity (16) exceeded");
+    throw std::length_error("muse reader capacity (16) exceeded");
 }
 AnalysisReader FrameExchange::makeReader(std::size_t channel) {
     poll(registration);

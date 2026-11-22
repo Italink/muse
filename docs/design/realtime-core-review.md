@@ -1,6 +1,6 @@
 # 实时分析核心双轴审查
 
-日期：2026-11-12。范围为核心 [#9](https://github.com/Italink/SpectrumEngine/issues/9)，不包含后续音源/Qt 任务 #10。
+日期：2026-11-12。范围为核心 [#9](https://github.com/Italink/muse/issues/9)，不包含后续音源/Qt 任务 #10。
 
 固定基线 `21e4deb457b38eeb7639bde4940cbc8b60020367`，首次审查快照 `8ff51d190026e801ba77b557fc0aa8f86263a062`。快照来自暂存工作树，未提前推进实现分支；Standards 与 Spec 分别由独立 agent 只读审查。
 

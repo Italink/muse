@@ -96,7 +96,7 @@ void errorsAndMetadataRemainSafe(const wchar_t* fixture) {
     std::vector<const spectrum::AnalysisFrame*> caches;
     std::vector<std::string> names;
     for (int index = 0; index < 48; ++index) {
-        const auto path = L"SpectrumEngine-unified-missing-" + std::to_wstring(index) + L".ogg";
+        const auto path = L"muse-unified-missing-" + std::to_wstring(index) + L".ogg";
         require(bool(session.start(spectrum::Source::file(path))), "Missing path should be an asynchronous input error");
         const auto& failed = waitFrame(reader, [&](const auto& frame) {
             return frame.input.kind == spectrum::InputKind::File && frame.input.error && frame.input.name.find(std::to_string(index) + ".ogg") != std::string::npos;
@@ -113,14 +113,14 @@ void errorsAndMetadataRemainSafe(const wchar_t* fixture) {
         const auto& latest = held[index].read();
         require(latest.input.error && latest.input.name.find("47.ogg") != std::string::npos, "Slow metadata reader did not catch up");
     }
-    require(bool(session.start(spectrum::Source::output(L"SpectrumEngine-invalid-endpoint"))), "Explicit endpoint request rejected synchronously");
+    require(bool(session.start(spectrum::Source::output(L"muse-invalid-endpoint"))), "Explicit endpoint request rejected synchronously");
     waitFrame(reader, [](const auto& frame) { return frame.input.kind == spectrum::InputKind::SystemOutput && frame.input.error.has_value(); });
     spectrum::PlaybackOptions options; options.audible = false;
     require(bool(session.start(spectrum::Source::file(fixture, options))), "Recovery file rejected");
     const auto& recovered = waitFrame(reader, [](const auto& frame) { return frame.spectrum.ready && frame.playback.has_value(); });
     require(!recovered.input.error, "Source recovery retained stale error");
     const auto previousStream = recovered.clock.streamId;
-    const std::wstring missingInput = L"SpectrumEngine-invalid-microphone";
+    const std::wstring missingInput = L"muse-invalid-microphone";
     require(bool(session.start(spectrum::Source::microphone(missingInput))), "Microphone request rejected synchronously");
     const auto& microphone = waitFrame(reader, [&](const auto& frame) {
         return frame.input.kind == spectrum::InputKind::Microphone && frame.input.error.has_value();
@@ -182,7 +182,7 @@ void resumeFramesHaveConsistentPlaybackState(const wchar_t* fixture) {
 }
 struct TemporaryRhythmFile {
     std::filesystem::path path = std::filesystem::temp_directory_path() /
-        (L"SpectrumEngine-\u97f3\u9891-" + std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()) + L".wav");
+        (L"muse-\u97f3\u9891-" + std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()) + L".wav");
     TemporaryRhythmFile() {
         std::ofstream file(path, std::ios::binary);
         const auto write = [&](auto value) { file.write(reinterpret_cast<const char*>(&value), sizeof(value)); };

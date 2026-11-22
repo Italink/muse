@@ -15,7 +15,7 @@
 | stb_vorbis | 正式 Ogg 解码仍使用，保留源码、固定版本信息和授权 |
 | Zstandard | 保留 Qt runtime 所需的两份来源/授权文件；仓库中没有待删除的 zstd DLL 或数值实现 |
 
-FFTW 固定为当前实际使用的 double、单线程 scalar 静态 profile；删除上游 generator、Autotools、MPI/threads、未使用的 SIMD codelets、benchmark 与文档，不再暴露已删除模块的构建选项。SpectrumEngine 的运行时 AVX2 音调核独立保留。完整原树位于 [a38de3c](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/3rdparty/fftw3)，具体说明见 [vendor README](../../3rdparty/fftw3/README.md)。
+FFTW 固定为当前实际使用的 double、单线程 scalar 静态 profile；删除上游 generator、Autotools、MPI/threads、未使用的 SIMD codelets、benchmark 与文档，不再暴露已删除模块的构建选项。SpectrumEngine 的运行时 AVX2 音调核独立保留。完整原树位于 [a38de3c](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/3rdparty/fftw3)，具体说明见 [vendor README](../../3rdparty/fftw3/README.md)。
 
 ## 目录与使用方式
 

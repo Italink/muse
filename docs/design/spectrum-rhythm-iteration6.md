@@ -1,6 +1,6 @@
 # 第六轮：通用 novelty 驱动与频谱分辨率消融
 
-原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/SpectrumEngine/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
+原型与实验脚本已从当前构建移除；本页相关源码和命令对应[清理前快照](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e)。当前入口与迁移见[仓库清理](repository-cleanup.md)。
 
 历史记录。当前原型见[第七轮](spectrum-rhythm-iteration7.md)：逐频带活动、变窗原生响应与连续滤波器已接入，用户已认可变窗原生响应作为后续基线。
 
@@ -26,7 +26,7 @@ novelty + motion state + amplitude -> displayed height
 
 第五轮默认综合模式的共同重音，主要由短时总能量和低频能量的相对上升决定。总能量近似不变而音符改变时，该路径可能没有新事件。原有局部区域虽有谱变化检测，其结果没有完整补入这一共同驱动。
 
-新增 [SpectralNovelty.h](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/SpectralNovelty.h)，在短窗功率上计算：
+新增 [SpectralNovelty.h](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype/SpectralNovelty.h)，在短窗功率上计算：
 
 ```text
 q[b] = sqrt(P[b] / sum(P))
@@ -62,7 +62,7 @@ score = clamp((novelty-threshold) / max(0.04, 3*d), 0, 1)
 
 ## 与曲目无关的性质验证
 
-[spectral-novelty-check.cpp](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectral-novelty-check.cpp)直接调用实际 C++ 模块，用非音频的功率向量验证数学性质，不向网站增加其他音乐 case：
+[spectral-novelty-check.cpp](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/spectral-novelty-check.cpp)直接调用实际 C++ 模块，用非音频的功率向量验证数学性质，不向网站增加其他音乐 case：
 
 | 检查 | 结果 |
 |---|---|
@@ -126,6 +126,6 @@ python docs/research/experiments/rhythm-iteration6-analysis.py
 python docs/research/experiments/rhythm-motion-report.py
 ```
 
-[测量脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-iteration6-analysis.py)保留旧基线 CSV 与本轮窗口候选 CSV 的核对，文件位于 ignored 的本机缓存中；重现历史对照需要相应基线采集。详细记录见 [results.json](../research/experiments/rhythm-iteration6-results.json)。[浏览器检查脚本](https://github.com/Italink/SpectrumEngine/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/check-rhythm-video.cjs)使用 Node 内置 WebSocket 和独立 Edge CDP 实例，端口可通过命令行指定；音视频缓存均不提交。
+[测量脚本](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/rhythm-iteration6-analysis.py)保留旧基线 CSV 与本轮窗口候选 CSV 的核对，文件位于 ignored 的本机缓存中；重现历史对照需要相应基线采集。详细记录见 [results.json](../research/experiments/rhythm-iteration6-results.json)。[浏览器检查脚本](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/docs/research/experiments/check-rhythm-video.cjs)使用 Node 内置 WebSocket 和独立 Edge CDP 实例，端口可通过命令行指定；音视频缓存均不提交。
 
 当前得到的是有公式依据、可检验的独立候选。仍需继续验证颤音和密集重触发、低频分辨率与弱声部的表现；没有将事件数、峰谷比或更高的柱体当作已经达到 AE 节奏感的证据。

@@ -155,7 +155,7 @@ void clientTests()
     const auto count = api.requests.size();
     client.request(track, 3, callback);
     require(delivered == 3 && api.requests.size() == count, "Successful lyrics were not cached");
-    require(api.requests.front().contains("User-Agent: SpectrumEngine/"), "API client identification is missing");
+    require(api.requests.front().contains("User-Agent: muse/"), "API client identification is missing");
     require(api.requests.front().contains("duration=123") && api.requests.front().contains("artist_name=Artist"), "Track signature was not sent");
 
     track.title = "Missing"; api.script.push_back({404, "{}"});

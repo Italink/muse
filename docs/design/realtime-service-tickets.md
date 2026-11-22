@@ -1,6 +1,6 @@
 # 实时接口实现任务拆分草案
 
-状态：用户已确认按推荐的两张实施，并已发布。Parent spec 为 [GitHub #8](https://github.com/Italink/SpectrumEngine/issues/8)。核心任务为 [#9](https://github.com/Italink/SpectrumEngine/issues/9)，交付任务为 [#10](https://github.com/Italink/SpectrumEngine/issues/10)，已设置 #10 被 #9 阻塞的原生依赖。原型证据固定在 [1261b2e](https://github.com/Italink/SpectrumEngine/commit/1261b2e06447c7cc526df89fdc1c0b728bd6b5d5)。
+状态：用户已确认按推荐的两张实施，并已发布。Parent spec 为 [GitHub #8](https://github.com/Italink/muse/issues/8)。核心任务为 [#9](https://github.com/Italink/muse/issues/9)，交付任务为 [#10](https://github.com/Italink/muse/issues/10)，已设置 #10 被 #9 阻塞的原生依赖。原型证据固定在 [1261b2e](https://github.com/Italink/muse/commit/1261b2e06447c7cc526df89fdc1c0b728bd6b5d5)。
 
 用户认为原来的五张过于分散。现合并为两张：完整可用的分析核心，以及实际音源到 Qt/SDK 的完整交付。原有细项全部保留为各任务内部验收，不再独立排队。
 

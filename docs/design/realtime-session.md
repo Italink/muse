@@ -1,6 +1,6 @@
 # 统一音频会话与 Qt/SDK 交付
 
-日期：2026-11-12。对应 [#10](https://github.com/Italink/SpectrumEngine/issues/10)，基于已完成的[实时核心](realtime-core.md)和 [spec #8](https://github.com/Italink/SpectrumEngine/issues/8)。
+日期：2026-11-12。对应 [#10](https://github.com/Italink/muse/issues/10)，基于已完成的[实时核心](realtime-core.md)和 [spec #8](https://github.com/Italink/muse/issues/8)。
 
 ## 调用方式
 
