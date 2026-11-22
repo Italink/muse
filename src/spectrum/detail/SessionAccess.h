@@ -15,6 +15,7 @@ struct SessionAccess {
     static std::shared_ptr<AudioAnalyzer> create(AudioFormat format, const AnalysisConfig& config, const AnalyzerContext& context);
     static Result<ConfigRevision> replace(AudioAnalyzer& analyzer, const AnalysisConfig& config, ConfigRevision revision);
     static const AnalysisSnapshot& snapshot(const AudioAnalyzer& analyzer) noexcept;
+    static AudioClock clock(const AudioAnalyzer& analyzer) noexcept;
     static void present(AudioAnalyzer& analyzer, InputState state, std::optional<PlaybackFrame> playback);
     static std::uint64_t streamId() noexcept;
     static unsigned sourceGeneration(const AnalysisReader& reader) noexcept;

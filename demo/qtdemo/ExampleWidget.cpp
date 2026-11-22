@@ -1,5 +1,7 @@
 #include "ExampleWidget.h"
+#include "DemoDefaults.h"
 #include "nowplaying/NowPlayingPanel.h"
+#include "stems/StemPanel.h"
 #include <spectrum/Session.h>
 #include <QtWidgets>
 #include <algorithm>
@@ -117,6 +119,9 @@ struct ExampleWidget::Impl {
     SpectrumView* view;
     nowplaying::NowPlayingPanel* nowPlaying;
     RhythmView* rhythmView;
+    StemPanel* stems;
+    QTabWidget* visualTabs;
+    bool monitorMutedOriginal = false, shuttingDown = false;
     QWidget *deviceControls, *inputControls, *fileControls;
     QTimer timer, devicesTimer;
     QString filePath, uiError;
@@ -174,8 +179,8 @@ struct ExampleWidget::Impl {
         };
         field(0, 0, "柱数", bandCount); field(0, 1, "起始 Hz", low); field(0, 2, "截止 Hz", high); field(0, 3, "变窗响应", response);
         field(1, 0, "峰宽 / 柱", peakWidth); field(1, 1, "幅度曲线", contrast); field(1, 2, "谷底阈值", floor); field(1, 3, "原生谱体", bodyMix);
-        response->setToolTip("值越大，观察窗越短、响应越快，低频分辨率会下降；默认 1。");
-        peakWidth->setToolTip("相邻柱形成峰簇的宽度；值大时峰更宽、邻柱联动更明显。");
+        response->setToolTip(QString("值越大，观察窗越短、响应越快，低频峰也会明显展宽；默认 %1，保留原谱形。").arg(demo::DefaultSpectrumResponse));
+        peakWidth->setToolTip("控制相邻柱的额外扩展；值大时峰更宽。观察窗造成的低频展宽需调低变窗响应。");
         contrast->setToolTip("大于 1 时压低肩部、突出强峰；小于 1 时抬起细小变化。");
         floor->setToolTip("压低较弱的谱体，突出峰谷差异。");
         bodyMix->setToolTip("原生变窗谱体的占比，其余为基础谱体；默认 85%。");
@@ -196,10 +201,28 @@ struct ExampleWidget::Impl {
         metrics = new QLabel; metrics->setStyleSheet("color:#8ea7b8;"); layout->addWidget(metrics);
         rhythmView = new RhythmView; layout->addWidget(rhythmView);
         view = new SpectrumView;
-        auto* visualizations = new QHBoxLayout;
+        visualTabs = new QTabWidget; visualTabs->setObjectName("visualTabs");
+        auto* mixtureTab = new QWidget;
+        auto* visualizations = new QHBoxLayout(mixtureTab);
+        visualizations->setContentsMargins(0, 4, 0, 0);
         visualizations->addWidget(view, 1);
         nowPlaying = new nowplaying::NowPlayingPanel(window); visualizations->addWidget(nowPlaying);
-        layout->addLayout(visualizations, 1);
+        visualTabs->addTab(mixtureTab, "混音频谱");
+        stems = new StemPanel(session, [this](bool monitoring) {
+            if (shuttingDown) return;
+            if (monitoring && audible->isChecked()) { monitorMutedOriginal = true; audible->setChecked(false); }
+            else if (!monitoring && monitorMutedOriginal) {
+                monitorMutedOriginal = false;
+                const bool previous = updating;
+                if (spectrum::AudioSource(source->currentData().toInt()) != spectrum::AudioSource::File) updating = true;
+                audible->setChecked(true); updating = previous;
+            }
+        }, [this] { if (!shuttingDown) stems->poll(reader.read()); }, window);
+        visualTabs->addTab(stems, "实时四轨分离");
+        QObject::connect(visualTabs, &QTabWidget::currentChanged, window, [this](int index) {
+            rhythmView->setVisible(index == 0);
+        });
+        layout->addWidget(visualTabs, 1);
         auto* hint = new QLabel("选择系统输出或麦克风实时分析，也可打开 Ogg、WAV、MP3 等音乐文件。");
         hint->setWordWrap(true); hint->setStyleSheet("color:#8ea7b8;"); layout->addWidget(hint);
         QObject::connect(source, &QComboBox::currentIndexChanged, window, [this] { applySource(); });
@@ -227,17 +250,22 @@ struct ExampleWidget::Impl {
         for (auto* spin : {low, high, response, peakWidth, contrast, floor, bodyMix, gain})
             QObject::connect(spin, &QDoubleSpinBox::valueChanged, window, configure);
         QObject::connect(adapt, &QCheckBox::toggled, window, configure);
-        QObject::connect(defaults, &QPushButton::clicked, window, [this] { window->setAnalysisConfig({}); });
-        QObject::connect(&timer, &QTimer::timeout, window, [this] { update(); }); timer.start(16);
+        QObject::connect(defaults, &QPushButton::clicked, window, [this] { window->setAnalysisConfig(demo::defaultAnalysisConfig()); });
+        QObject::connect(&timer, &QTimer::timeout, window, [this] { update(); });
+        timer.setTimerType(Qt::PreciseTimer);
+        const auto screenRate = window->screen() ? window->screen()->refreshRate() : 60.;
+        const auto refreshRate = screenRate > 60. ? std::min(screenRate, 120.) : 60.;
+        timer.start(std::clamp(int(1000. / refreshRate), 8, 16));
         QObject::connect(&devicesTimer, &QTimer::timeout, window, [this] {
             const auto selected = spectrum::AudioSource(source->currentData().toInt());
             if (!device->view()->isVisible() && !microphone->view()->isVisible() &&
                 (selected == spectrum::AudioSource::Output || selected == spectrum::AudioSource::Microphone)) refreshDevices();
         });
-        loadEffects({});
+        loadEffects(demo::defaultAnalysisConfig());
         refreshDevices();
         devicesTimer.start(2000); applySource();
     }
+    ~Impl() { shuttingDown = true; delete stems; }
 
     void loadEffects(const spectrum::AnalysisConfig& config)
     {
@@ -268,6 +296,7 @@ struct ExampleWidget::Impl {
     {
         const auto accepted = session.configure(patch);
         uiError = accepted ? QString() : "效果参数未接受 · " + QString::fromStdString(accepted.error().message);
+        if (accepted) stems->setAnalysisConfig(session.configuration().target);
     }
 
     void applySource()
@@ -277,8 +306,8 @@ struct ExampleWidget::Impl {
         const bool file = selected == spectrum::AudioSource::File;
         const bool mic = selected == spectrum::AudioSource::Microphone;
         nowPlaying->setCaptureActive(selected == spectrum::AudioSource::Output);
-        fileControls->setEnabled(file); play->setEnabled(file); deviceControls->setEnabled(selected == spectrum::AudioSource::Output);
-        deviceControls->setVisible(!mic); inputControls->setVisible(mic); inputControls->setEnabled(mic);
+        fileControls->setEnabled(file); fileControls->setVisible(file); play->setEnabled(file); deviceControls->setEnabled(selected == spectrum::AudioSource::Output);
+        deviceControls->setVisible(selected == spectrum::AudioSource::Output); inputControls->setVisible(mic); inputControls->setEnabled(mic);
         uiError.clear();
         if (file && filePath.isEmpty()) {
             session.stop(); uiError = "请选择音乐文件"; return;
@@ -322,6 +351,7 @@ struct ExampleWidget::Impl {
         if (effectsPending) applyEffects();
         latest = &reader.read();
         const auto& current = *latest;
+        stems->poll(current);
         configuration = session.configuration();
         rhythmView->frame = current.rhythm; rhythmView->clock = current.clock; rhythmView->update();
         const bool redraw = view->frame.heights != current.spectrum.heights || view->frame.frequenciesHz != current.spectrum.frequenciesHz ||
@@ -350,9 +380,9 @@ struct ExampleWidget::Impl {
         configurationLabel->setToolTip(QString("目标版本 %1 · 当前帧版本 %2%3").arg(configuration.targetRevision).arg(current.config.revision)
             .arg(configuration.error ? " · " + QString::fromStdString(configuration.error->error.message) : QString()));
         const auto& frame = current.spectrum;
-        metrics->setText(current.input.formatReady ? QString("%1 Hz · %2 声道 · %3 柱 · 输入 %4 dBFS · 电平适应 %5 dB · 分析 %6 ms")
+        metrics->setText(current.input.formatReady ? QString("%1 Hz · %2 声道 · %3 柱 · 输入 %4 dBFS · 电平适应 %5 dB · 计算 %6 ms · 观察窗 %7–%8 ms")
             .arg(current.input.format.sampleRate).arg(current.input.format.channels).arg(frame.heights.size()).arg(current.level.rmsDbfs, 0, 'f', 1).arg(frame.autoGainDb, 0, 'f', 1)
-            .arg(frame.processingMilliseconds, 0, 'f', 3) : QString());
+            .arg(frame.processingMilliseconds, 0, 'f', 3).arg(frame.shortestWindowMs, 0, 'f', 1).arg(frame.longestWindowMs, 0, 'f', 1) : QString());
         metrics->setToolTip(QString("当前观察窗 %1–%2 ms；单次分析耗时不含音频缓冲和界面绘制。").arg(frame.shortestWindowMs, 0, 'f', 1).arg(frame.longestWindowMs, 0, 'f', 1));
     }
 };
@@ -382,6 +412,14 @@ void ExampleWidget::selectMicrophone(const QString& id)
     impl->updating = false; impl->applySource();
 }
 void ExampleWidget::setAnalysisConfig(const spectrum::AnalysisConfig& config) { impl->loadEffects(config); }
+void ExampleWidget::enableStems(bool enabled) { impl->stems->enableSeparation(enabled); if (enabled) impl->visualTabs->setCurrentIndex(1); }
+void ExampleWidget::setStemPerformance(spectrum::StemPerformance value) { impl->stems->setPerformance(value); }
+void ExampleWidget::setStemProvider(const QString& name) { impl->stems->setProvider(name); }
+void ExampleWidget::setStemModelBundle(const QString& path) { impl->stems->setModelBundle(path); }
+void ExampleWidget::setStemRuntimeDirectory(const QString& path) { impl->stems->setRuntimeDirectory(path); }
+void ExampleWidget::setStemGpuDevice(int index) { impl->stems->setGpuDevice(index); }
+void ExampleWidget::recordStems(const QString& directory) { impl->stems->recordTo(directory); }
+QJsonObject ExampleWidget::stemState() const { return impl->stems->snapshot(); }
 
 bool ExampleWidget::saveSnapshot(const QString& path)
 {
@@ -413,6 +451,7 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     parameters["bandwidthOffset"] = config.bandwidthOffset; parameters["peakWidth"] = config.peakWidth; parameters["contrast"] = config.contrast;
     parameters["valleyFloor"] = config.valleyFloor; parameters["toneWeight"] = config.toneWeight; parameters["gainDb"] = config.gainDb; parameters["adapt"] = config.adapt;
     state["parameters"] = parameters; state["processingMilliseconds"] = frame.processingMilliseconds;
+    state["refreshIntervalMs"] = impl->timer.interval();
     const auto& rhythm = latest.rhythm;
     QJsonObject rhythmState;
     rhythmState["samples"] = qint64(latest.clock.positionSamples); rhythmState["audioTime"] = latest.clock.timeSeconds;
@@ -429,6 +468,7 @@ bool ExampleWidget::saveSnapshot(const QString& path)
     rhythmState["bandPower"] = energy;
     state["rhythm"] = rhythmState;
     state["nowPlaying"] = impl->nowPlaying->snapshot();
+    state["stems"] = impl->stems->snapshot();
     QJsonArray heights; for (double value : frame.heights) heights.append(value); state["heights"] = heights;
     QJsonArray devices;
     for (int i = 0; i < impl->device->count(); ++i) { QJsonObject device; device["id"] = impl->device->itemData(i).toString(); device["name"] = impl->device->itemText(i); devices.append(device); }

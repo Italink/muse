@@ -18,6 +18,7 @@ function Copy-NativeDependencies([string]$BinDirectory) {
             $nativeName = $Matches[1]
             if ($nativeName -match '^(api-ms-|ext-ms-)' -or
                 (Test-Path -LiteralPath (Join-Path $BinDirectory $nativeName)) -or
+                (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $nativeModule) $nativeName)) -or
                 (Test-Path -LiteralPath (Join-Path $env:WINDIR ('System32/' + $nativeName)))) { continue }
             $nativeSource = $null
             foreach ($nativeDirectory in @((Join-Path $env:QTDIR 'bin')) + $env:Path.Split(';')) {

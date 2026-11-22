@@ -5,8 +5,8 @@
 
 namespace spectrum::detail {
 
-RhythmTracker::RhythmTracker(int sampleRate, int size, int hop)
-    : rate(sampleRate), fftSize(size), hopSize(hop)
+RhythmTracker::RhythmTracker(int sampleRate, int size, int hop, Feature requested)
+    : rate(sampleRate), fftSize(size), hopSize(hop), features(requested)
 {
     frame.sampleRate = rate;
     featureBand.fill(-1);
@@ -39,6 +39,7 @@ void RhythmTracker::process(const double* power, std::uint64_t samples) noexcept
         total += power[i];
     }
     frame.rmsDb = 10 * std::log10(std::max(total, 1e-12));
+    if (!any(features & (Feature::Onset | Feature::Accent | Feature::Beat))) return;
     const double dt = double(hopSize) / rate, rms = std::sqrt(total);
     double flux = 0;
     for (int i = 0; i < 32; ++i) {
@@ -56,7 +57,7 @@ void RhythmTracker::process(const double* power, std::uint64_t samples) noexcept
         ++frame.onsetCount; frame.lastOnsetTime = eventTime;
         lastObservedOnsetTime = frame.audioTime;
         report({RhythmEventKind::Onset, eventTime, previousStrength});
-        const double accent = previousStrength * std::clamp((previousRms / std::max(levelMean, 1e-5) - .8) / 1.5, 0.0, 1.0);
+        const double accent = hasFeature(features, Feature::Accent) ? previousStrength * std::clamp((previousRms / std::max(levelMean, 1e-5) - .8) / 1.5, 0.0, 1.0) : 0;
         if (accent >= .35) {
             ++frame.accentCount; frame.lastAccentTime = eventTime;
             frame.accentStrength = std::max(frame.accentStrength, accent);
@@ -70,11 +71,12 @@ void RhythmTracker::process(const double* power, std::uint64_t samples) noexcept
     fluxMean += (limited - fluxMean) * adaptation;
     levelMean += (rms - levelMean) * (1 - std::exp(-dt));
     initialized = true;
-    updateTempo(strength);
+    if (hasFeature(features, Feature::Beat)) updateTempo(strength);
 }
 
 void RhythmTracker::updateTempo(double strength) noexcept
 {
+    ++tempoUpdates;
     tempoFiltered += (strength - tempoFiltered) * (1 - tempoFilterDecay);
     strength = tempoFiltered;
     if (strength >= tempoPeak) { tempoPeak = strength; tempoPeakTime = frame.featureTime; }
@@ -105,6 +107,8 @@ void RhythmTracker::updateTempo(double strength) noexcept
 
 void RhythmTracker::report(RhythmObservation event) noexcept
 {
+    const auto requested = event.kind == RhythmEventKind::Onset ? Feature::Onset : event.kind == RhythmEventKind::Accent ? Feature::Accent : Feature::Beat;
+    if (!hasFeature(features, requested)) return;
     assert(observations.count < observations.values.size());
     if (observations.count < observations.values.size()) observations.values[observations.count++] = event;
 }

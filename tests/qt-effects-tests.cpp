@@ -1,9 +1,12 @@
 #include "ExampleWidget.h"
+#include "DemoDefaults.h"
 #include <spectrum/Session.h>
 #include <QtWidgets>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <array>
+#include <algorithm>
 
 void require(bool valid, const char* message) { if (!valid) throw std::runtime_error(message); }
 
@@ -12,7 +15,25 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     try {
         require(argc > 1, "Missing music fixture");
+        const auto peakBands = [](spectrum::AnalysisConfig config, int bands, double frequency) {
+            config.bandCount = bands; config.adapt = false;
+            spectrum::SpectrumAnalyzer analyzer(48000, 1, config);
+            for (int position = 0; position < 48000; position += 256) {
+                std::array<float, 256> block{};
+                for (int i = 0; i < 256; ++i)
+                    block[i] = float(.2 * std::sin(6.283185307179586 * frequency * (position + i) / 48000));
+                analyzer.push(block.data(), block.size());
+            }
+            const auto frame = analyzer.snapshot();
+            const auto maximum = *std::max_element(frame.heights.begin(), frame.heights.end());
+            return std::count_if(frame.heights.begin(), frame.heights.end(), [&](double height) { return height >= .5 * maximum; });
+        };
+        for (const int bands : {160, 1024}) for (const auto frequency : {80., 220., 1000.})
+            require(peakBands(demo::defaultAnalysisConfig(), bands, frequency) <= peakBands({}, bands, frequency) + 2,
+                "Demo defaults broadened the confirmed spectrum peaks");
         QTemporaryDir temporary; require(temporary.isValid(), "Cannot create snapshot directory");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temporary.path());
         ExampleWidget window; window.setSilent(true); window.openFile(QString::fromLocal8Bit(argv[1])); window.show();
         const auto state = [&] {
             const auto path = temporary.path() + "/effects.png";
@@ -29,6 +50,8 @@ int main(int argc, char** argv)
             throw std::runtime_error("Effect controls did not reach the expected state");
         };
         auto value = waitFor([](const auto& v) { return v["ready"].toBool() && v["position"].toDouble() > .15; });
+        require(value["parameters"].toObject()["bandwidthOffset"].toDouble() == 1,
+            "Startup changed the confirmed spectrum response");
         require(!value["nowPlaying"].toObject()["active"].toBool(), "External media information remained active for a file source");
         const auto rhythm = value["rhythm"].toObject();
         require(rhythm["samples"].toDouble() > 0 && rhythm["bandPower"].toArray().size() == 3,
@@ -44,6 +67,7 @@ int main(int argc, char** argv)
         require(width && count && response && reset, "Effect controls are missing");
         require(!window.findChild<QPushButton*>("applyEffects"), "Effect tuning still requires an apply button");
         require(count->minimum() == 16 && count->maximum() == 2048, "Qt band count range is incorrect");
+        require(count->value() == 256, "Default Qt spectrum count is not 256");
         width->setValue(2.5);
         value = waitFor([](const auto& v) { return v["parameters"].toObject()["peakWidth"].toDouble() == 2.5; });
         require(value["generation"].toInt() == generation, "Peak shaping restarted the audio source");
@@ -57,7 +81,9 @@ int main(int argc, char** argv)
         value = waitFor([](const auto& v) { return v["ready"].toBool() && v["heights"].toArray().size() == 2047; });
         require(value["error"].toString().isEmpty(), "Non-power-of-two band count failed");
         reset->click();
-        value = waitFor([](const auto& v) { return v["heights"].toArray().size() == 64 && v["parameters"].toObject()["peakWidth"].toDouble() == 1.5; });
+        value = waitFor([](const auto& v) { return v["heights"].toArray().size() == 256 &&
+            v["parameters"].toObject()["peakWidth"].toDouble() == 1.5 &&
+            v["parameters"].toObject()["bandwidthOffset"].toDouble() == 1; });
         require(value["error"].toString().isEmpty(), "Restoring the default effect left an error");
         auto* play = window.findChild<QPushButton*>("playbackToggle");
         auto* gain = window.findChild<QDoubleSpinBox*>("effectGain");
@@ -129,7 +155,7 @@ int main(int argc, char** argv)
             value["rhythm"].toObject()["tempoBpm"].toDouble() > 115,
             "Qt layout tuning interrupted acquired rhythm tracking");
         reset->click();
-        waitFor([](const auto& v) { return v["heights"].toArray().size() == 64 && v["rhythm"].toObject()["tempoBpm"].toDouble() > 115; });
+        waitFor([](const auto& v) { return v["heights"].toArray().size() == 256 && v["rhythm"].toObject()["tempoBpm"].toDouble() > 115; });
         if (argc > 2) require(window.saveSnapshot(QString::fromLocal8Bit(argv[2])), "Cannot save requested Qt rhythm preview");
         std::cout << "Effect tuning, live playback, defaults and validation: OK\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

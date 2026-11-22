@@ -2,6 +2,7 @@
 #include "detail/ToneKernel.h"
 #include "detail/RhythmTracker.h"
 #include "detail/AnalysisAccess.h"
+#include "detail/FftPlanning.h"
 #include <fftw3.h>
 #include <algorithm>
 #include <array>
@@ -17,10 +18,16 @@
 #endif
 
 namespace spectrum {
+namespace detail {
+std::mutex& fftPlanningMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+}
 namespace {
 constexpr double Pi = 3.14159265358979323846;
 constexpr int HistorySize = 8192;
-std::mutex planMutex;
 bool supportsAvx2() noexcept
 {
 #ifdef SPECTRUM_WASM_SIMD_BACKEND
@@ -102,6 +109,8 @@ struct SpectrumAnalyzer::Impl {
     double windowPower = 0, backgroundRms = .03;
     double attackDecay = 0, releaseDecay = 0;
     bool initialized = false;
+    bool rhythmEnabled = true;
+    std::uint64_t spectrumUpdates = 0;
     double* input = nullptr;
     fftw_complex* output = nullptr;
     fftw_plan plan = nullptr;
@@ -193,7 +202,7 @@ struct SpectrumAnalyzer::Impl {
         input = static_cast<double*>(fftw_malloc(sizeof(double) * FftSize));
         output = static_cast<fftw_complex*>(fftw_malloc(sizeof(fftw_complex) * power.size()));
         if (input && output) {
-            std::lock_guard<std::mutex> lock(planMutex);
+            std::lock_guard<std::mutex> lock(detail::fftPlanningMutex());
             plan = fftw_plan_dft_r2c_1d(FftSize, input, output, FFTW_ESTIMATE);
         }
         if (!plan) {
@@ -204,7 +213,7 @@ struct SpectrumAnalyzer::Impl {
 
     ~Impl()
     {
-        { std::lock_guard<std::mutex> lock(planMutex); fftw_destroy_plan(plan); }
+        { std::lock_guard<std::mutex> lock(detail::fftPlanningMutex()); fftw_destroy_plan(plan); }
         fftw_free(input); fftw_free(output);
     }
 
@@ -248,7 +257,7 @@ struct SpectrumAnalyzer::Impl {
     {
         transform(history, write, HistorySize);
         const double rms = std::sqrt(std::accumulate(power.begin(), power.end(), 0.0));
-        if (rhythm->samples % HopSize == 0) rhythm->tracker.process(power.data(), rhythm->samples);
+        if (rhythmEnabled && rhythm->samples % HopSize == 0) rhythm->tracker.process(power.data(), rhythm->samples);
         const double rmsDb = 20 * std::log10(std::max(rms, 1e-6));
         const double gate = unit((rmsDb + 78) / 14);
         if (!initialized && rms > .001) backgroundRms = std::max(rms, .025);
@@ -311,10 +320,11 @@ struct SpectrumAnalyzer::Impl {
 
     void analyse() noexcept
     {
+        ++spectrumUpdates;
         const auto started = std::chrono::steady_clock::now();
         if (nonzeroSamples) analyseActive();
         else {
-            if (rhythm->samples % HopSize == 0) rhythm->tracker.process(nullptr, rhythm->samples);
+            if (rhythmEnabled && rhythm->samples % HopSize == 0) rhythm->tracker.process(nullptr, rhythm->samples);
             const double adaptation = config.adapt ? std::clamp(.12 / std::max(backgroundRms, .004), .25, 16.0) : 1;
             for (int i = 0; i < config.bandCount; ++i) {
                 baseline[i] *= releaseDecay;
@@ -337,6 +347,13 @@ SpectrumAnalyzer::SpectrumAnalyzer(int sampleRate, int channels, const AnalysisC
     : impl(std::make_unique<Impl>(sampleRate, channels, config)) {}
 SpectrumAnalyzer::~SpectrumAnalyzer() = default;
 const SpectrumFrame& detail::AnalysisAccess::spectrum(const SpectrumAnalyzer& analyzer) noexcept { return analyzer.impl->frame; }
+void detail::AnalysisAccess::setRhythmEnabled(SpectrumAnalyzer& analyzer, bool enabled) noexcept { analyzer.impl->rhythmEnabled = enabled; }
+void detail::AnalysisAccess::setRhythmFeatures(SpectrumAnalyzer& analyzer, Feature features) {
+    analyzer.impl->rhythmEnabled = any(features & (Feature::Energy | Feature::Onset | Feature::Accent | Feature::Beat));
+    analyzer.impl->rhythm->tracker = detail::RhythmTracker(analyzer.impl->rate, SpectrumAnalyzer::FftSize, SpectrumAnalyzer::HopSize, features);
+}
+std::uint64_t detail::AnalysisAccess::spectrumTicks(const SpectrumAnalyzer& analyzer) noexcept { return analyzer.impl->spectrumUpdates; }
+std::uint64_t detail::AnalysisAccess::tempoTicks(const SpectrumAnalyzer& analyzer) noexcept { return analyzer.impl->rhythm->tracker.tempoTicks(); }
 const detail::RhythmObservations& detail::AnalysisAccess::events(const SpectrumAnalyzer& analyzer) noexcept { return analyzer.impl->rhythm->tracker.events(); }
 void detail::AnalysisAccess::prepare(SpectrumAnalyzer& analyzer, const AnalysisConfig& config)
 {
@@ -377,6 +394,7 @@ void SpectrumAnalyzer::setConfig(const AnalysisConfig& config)
     const auto& old = impl->config;
     if (requiresLayoutRebuild(old, config)) {
         auto replacement = std::make_unique<Impl>(impl->rate, impl->channels, config);
+        replacement->rhythmEnabled = impl->rhythmEnabled;
         replacement->rhythm = std::move(impl->rhythm); impl = std::move(replacement);
     } else {
         if (old.peakWidth != config.peakWidth) impl->spatial = spatialWeights(config.bandCount, config.peakWidth);
@@ -394,15 +412,19 @@ void SpectrumAnalyzer::push(const float* values, std::size_t frames)
             impl->history[ch][impl->write] = sample;
             impl->history[ch][impl->write + HistorySize] = sample;
             auto& rhythm = *impl->rhythm;
-            rhythm.nonzero += int(sample != 0) - int(rhythm.history[ch][rhythm.write] != 0);
-            rhythm.history[ch][rhythm.write] = sample;
-            rhythm.history[ch][rhythm.write + FftSize] = sample;
+            if (impl->rhythmEnabled) {
+                rhythm.nonzero += int(sample != 0) - int(rhythm.history[ch][rhythm.write] != 0);
+                rhythm.history[ch][rhythm.write] = sample;
+                rhythm.history[ch][rhythm.write + FftSize] = sample;
+            }
         }
         impl->write = (impl->write + 1) & (HistorySize - 1);
-        impl->rhythm->write = (impl->rhythm->write + 1) & (FftSize - 1);
-        ++impl->rhythm->samples;
+        if (impl->rhythmEnabled) {
+            impl->rhythm->write = (impl->rhythm->write + 1) & (FftSize - 1);
+            ++impl->rhythm->samples;
+        }
         if (++impl->samples >= FftSize && impl->samples % HopSize == 0) impl->analyse();
-        else if (impl->rhythm->samples >= FftSize && impl->rhythm->samples % HopSize == 0) impl->analyseRhythm();
+        else if (impl->rhythmEnabled && impl->rhythm->samples >= FftSize && impl->rhythm->samples % HopSize == 0) impl->analyseRhythm();
     }
 }
 }

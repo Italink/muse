@@ -22,10 +22,12 @@ add_library(muse STATIC
     src/spectrum/Realtime.h src/spectrum/Realtime.cpp
     src/spectrum/detail/FrameExchange.h src/spectrum/detail/FrameExchange.cpp
     src/spectrum/detail/AnalysisAccess.h
+    src/spectrum/detail/FftPlanning.h
     src/spectrum/detail/ConfigurationControl.h src/spectrum/detail/ConfigurationControl.cpp
     src/spectrum/detail/SessionAccess.h
     src/spectrum/detail/SessionRuntime.inl
     src/spectrum/Session.h src/spectrum/Session.cpp
+    src/spectrum/Pcm.h src/spectrum/Pcm.cpp src/spectrum/detail/PcmExchange.h
     src/spectrum/Rhythm.h src/spectrum/detail/RhythmTracker.h src/spectrum/detail/RhythmTracker.cpp
 )
 target_compile_options(muse PRIVATE /utf-8)
@@ -70,6 +72,10 @@ target_include_directories(
 )
 
 option(SPECTRUM_BUILD_DEMOS "Build the Qt example" ON)
+option(SPECTRUM_BUILD_STEMS "Build the optional native stem analysis module" ${SPECTRUM_BUILD_DEMOS})
+if(SPECTRUM_BUILD_STEMS)
+    add_subdirectory(src/stems)
+endif()
 if(SPECTRUM_BUILD_DEMOS)
     add_subdirectory(demo)
 endif()
@@ -78,7 +84,7 @@ if(BUILD_TESTING)
 endif()
 
 install(TARGETS muse spectrum_vorbis EXPORT museTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-install(DIRECTORY src/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h" PATTERN "detail" EXCLUDE)
+install(DIRECTORY src/spectrum/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/spectrum FILES_MATCHING PATTERN "*.h" PATTERN "detail" EXCLUDE)
 install(EXPORT museTargets NAMESPACE muse:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/muse)
 configure_package_config_file(cmake/museConfig.cmake.in
     ${CMAKE_CURRENT_BINARY_DIR}/museConfig.cmake INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/muse)
@@ -94,6 +100,11 @@ install(FILES docs/design/realtime-core.md docs/design/realtime-core-performance
     docs/design/repository-cleanup.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse)
 install(FILES tests/sdk-consumer/CMakeLists.txt tests/sdk-consumer/main.cpp DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse/examples/sdk-consumer)
+if(SPECTRUM_BUILD_STEMS)
+    install(FILES docs/design/stems-api.md docs/design/stem-performance-presets.md docs/design/stems-notification-latency.md docs/design/stems-buffer-performance.md docs/design/fast-stem-visualization.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse)
+    install(FILES tests/sdk-stems-consumer/CMakeLists.txt tests/sdk-stems-consumer/main.cpp
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse/examples/stems-consumer)
+endif()
 install(FILES 3rdparty/fftw3/COPYING DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/muse RENAME FFTW-COPYING)
 install(FILES 3rdparty/stb_vorbis/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/muse RENAME stb_vorbis-LICENSE)
 

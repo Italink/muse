@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Realtime.h"
+#include "Pcm.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -78,6 +79,7 @@ public:
     void stop();
     Result<void> start(const Source& source);
     AnalysisReader reader() const;
+    PcmReader pcmReader();
     Result<ConfigRevision> configure(const ConfigPatch& patch);
     ConfigurationStatus configuration() const;
     SessionSnapshot snapshot() const;

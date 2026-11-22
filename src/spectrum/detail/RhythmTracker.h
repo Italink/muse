@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Rhythm.h"
+#include "../Features.h"
 
 namespace spectrum::detail {
 
@@ -17,13 +18,16 @@ struct RhythmObservations {
 
 class RhythmTracker {
 public:
-    RhythmTracker(int sampleRate, int fftSize, int hopSize);
+    RhythmTracker(int sampleRate, int fftSize, int hopSize, Feature features = Feature::All);
     void process(const double* power, std::uint64_t samples) noexcept;
     RhythmFrame snapshot() const noexcept { return frame; }
     const RhythmObservations& events() const noexcept { return observations; }
+    std::uint64_t tempoTicks() const noexcept { return tempoUpdates; }
 
 private:
     int rate, fftSize, hopSize;
+    Feature features;
+    std::uint64_t tempoUpdates = 0;
     RhythmFrame frame;
     RhythmObservations observations;
     std::array<int, 1025> featureBand{};
