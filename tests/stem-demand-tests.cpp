@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <future>
 
 namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
@@ -132,6 +133,52 @@ void subscriptions() {
     analyzer.stop();
     std::cout << "Subscriptions: shared work, filtering, audio overflow, release, pause and source clock passed\n";
 }
+void updateNotifications() {
+    StemAnalyzer analyzer; std::uint64_t first = 0, second = 0;
+    auto one = std::async(std::launch::async, [&] { return analyzer.waitForUpdate(first, std::chrono::seconds(1)); });
+    auto two = std::async(std::launch::async, [&] { return analyzer.waitForUpdate(second, std::chrono::seconds(1)); });
+    analyzer.interruptUpdateWait();
+    require(one.get() && two.get() && first == second && first > 0, "Update interruption did not wake independent observers");
+    require(!analyzer.waitForUpdate(first, std::chrono::milliseconds(2)), "Unchanged update sequence caused a busy wake");
+    auto source = std::make_shared<detail::PcmExchange>();
+    require(bool(analyzer.start(source->reader(), {})), "Cannot start update notification check");
+    require(analyzer.waitForUpdate(first, std::chrono::seconds(1)), "Start did not notify observers");
+    waitFor([&] { return analyzer.status().appliedRevision > 0; });
+    first = analyzer.status().updateSequence;
+    auto stopped = std::async(std::launch::async, [&] { return analyzer.waitForUpdate(first, std::chrono::seconds(1)); });
+    analyzer.stop();
+    require(stopped.get() && analyzer.status().state == StemState::Stopped, "Stop did not release an update waiter");
+    first = analyzer.status().updateSequence;
+    require(!analyzer.waitForUpdate(first, std::chrono::milliseconds(2)), "Stopped module repeatedly notified without changes");
+    bool rejected = false;
+    try { analyzer.waitForUpdate(first, std::chrono::milliseconds(-1)); } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "Negative update wait timeout was accepted");
+}
+void performancePresets() {
+    auto source = std::make_shared<detail::PcmExchange>();
+    StemAnalyzer analyzer;
+    auto level = analyzer.reader(Stem::Mixture, Feature::Level);
+    require(bool(analyzer.start(source->reader(), {})), "Cannot start performance preset check");
+    waitFor([&] { return analyzer.status().appliedRevision > 0; });
+    for (const auto performance : {StemPerformance::LowLatency, StemPerformance::Quality, StemPerformance::Balanced}) {
+        const auto before = analyzer.status().targetRevision;
+        StemPatch patch; patch.performance = performance;
+        const auto result = analyzer.configureSeparation(patch);
+        require(bool(result), "Performance patch was rejected");
+        waitFor([&] { return analyzer.status().appliedRevision == analyzer.status().targetRevision && analyzer.status().performance == performance; });
+        const auto status = analyzer.status();
+        require(status.targetRevision == before + 1, "Preset did not apply as one configuration revision");
+        require(status.hops == (performance == StemPerformance::LowLatency ? 1 : 2) &&
+            status.inputQueueLimitMs == (performance == StemPerformance::LowLatency ? 60 : 120), "Preset scheduling was not applied");
+        require(status.contextFrames == 0 && status.tracks[4].analysisReaders == 1, "Preset loaded an unrequested model or lost demand");
+        require(bool(analyzer.configureSeparation(patch)) && analyzer.status().targetRevision == status.targetRevision,
+            "Identical preset needlessly changed revision");
+        patch.performance = static_cast<StemPerformance>(99);
+        require(!analyzer.configureSeparation(patch) && analyzer.status().targetRevision == status.targetRevision,
+            "Invalid preset changed the accepted configuration");
+    }
+    analyzer.stop();
+}
 void lazyFailureAndLifetime() {
     auto source = std::make_shared<detail::PcmExchange>();
     StemAnalyzer analyzer;
@@ -152,7 +199,7 @@ void lazyFailureAndLifetime() {
 }
 }
 int main() {
-    try { trackFeatures(); subscriptions(); lazyFailureAndLifetime(); }
+    try { trackFeatures(); subscriptions(); updateNotifications(); performancePresets(); lazyFailureAndLifetime(); }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
     return 0;
 }

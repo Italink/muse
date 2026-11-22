@@ -217,7 +217,7 @@ struct ExampleWidget::Impl {
                 if (spectrum::AudioSource(source->currentData().toInt()) != spectrum::AudioSource::File) updating = true;
                 audible->setChecked(true); updating = previous;
             }
-        }, window);
+        }, [this] { if (!shuttingDown) stems->poll(reader.read()); }, window);
         visualTabs->addTab(stems, "实时四轨分离");
         QObject::connect(visualTabs, &QTabWidget::currentChanged, window, [this](int index) {
             rhythmView->setVisible(index == 0);
@@ -413,10 +413,9 @@ void ExampleWidget::selectMicrophone(const QString& id)
 }
 void ExampleWidget::setAnalysisConfig(const spectrum::AnalysisConfig& config) { impl->loadEffects(config); }
 void ExampleWidget::enableStems(bool enabled) { impl->stems->enableSeparation(enabled); if (enabled) impl->visualTabs->setCurrentIndex(1); }
-void ExampleWidget::setStemLatency(int milliseconds) { impl->stems->setLatency(milliseconds); }
-void ExampleWidget::setStemProfile(int hops) { impl->stems->setProfile(hops); }
+void ExampleWidget::setStemPerformance(spectrum::StemPerformance value) { impl->stems->setPerformance(value); }
 void ExampleWidget::setStemProvider(const QString& name) { impl->stems->setProvider(name); }
-void ExampleWidget::setStemModelPath(const QString& path) { impl->stems->setModelPath(path); }
+void ExampleWidget::setStemModelBundle(const QString& path) { impl->stems->setModelBundle(path); }
 void ExampleWidget::setStemRuntimeDirectory(const QString& path) { impl->stems->setRuntimeDirectory(path); }
 void ExampleWidget::setStemGpuDevice(int index) { impl->stems->setGpuDevice(index); }
 void ExampleWidget::recordStems(const QString& directory) { impl->stems->recordTo(directory); }

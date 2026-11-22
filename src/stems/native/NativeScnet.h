@@ -28,6 +28,7 @@ public:
     void separate(const float* planarStereo, std::size_t frames, std::vector<float>& planarStems);
     void separateRange(const float* planarStereo, std::size_t frames,
                        std::size_t first, std::size_t count, std::vector<float>& planarStems, std::uint32_t sources = 15);
+    void estimateMasks(const float* planarStereo, std::size_t frames, std::size_t shiftFrames, std::vector<float>& masks);
 
 private:
     friend class NativeSeparator;

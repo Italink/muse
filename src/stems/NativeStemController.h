@@ -2,8 +2,10 @@
 #include "native/NativeSeparator.h"
 #include <spectrum/Pcm.h>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -15,15 +17,24 @@ public:
     struct Scheduling {
         int hops = 2;
         int marginHops = 0;
+        bool fastVisualization = false;
+        int semanticHops = 8;
+        double inputQueueLimitMs = 0;
     };
-    struct Output {
+    struct OutputInfo {
+        std::chrono::steady_clock::time_point readyAt{};
         std::uint32_t tracksMask = 31;
         std::uint64_t streamId = 0, epoch = 0, generation = 0, droppedFrames = 0;
         double sourceTime = 0, inferenceMs = 0, queueMs = 0, latencyMs = 0, resamplerDelayMs = 0;
         double stftMs = 0, coreMs = 0, istftMs = 0;
         int inputSampleRate = Rate;
         int batchOffsetFrames = 0;
+        int frames = Frames;
         bool silent = false;
+        bool approximate = false;
+        double maskAgeMs = 0, routingMs = 0;
+    };
+    struct Output : OutputInfo {
         std::array<float, Tracks * 2 * Frames> audio{};
     };
     struct Status {
@@ -39,6 +50,9 @@ public:
         double inferenceMs = 0, queueMs = 0;
         double maxInferenceMs = 0, maxInputQueueMs = 0;
         double stftMs = 0, coreMs = 0, istftMs = 0;
+        bool fastVisualization = false;
+        int outputFrames = Frames, semanticHops = 8;
+        double maskAgeMs = 0, routingMs = 0;
     };
 
     NativeStemController();
@@ -47,6 +61,7 @@ public:
     void stop();
     void configure(Scheduling scheduling);
     void setOutputTracks(std::uint32_t mask);
+    void setOutputNotifier(std::function<void()> notifier);
     void reset();
     void submit(const PcmBlock& block);
     bool take(Output& output);

@@ -17,7 +17,7 @@ struct AnalysisReader::Impl {
     std::uint64_t consumed = 0, stream = 0;
     unsigned sourceGeneration = 0;
 
-    Impl(std::shared_ptr<detail::FrameExchange> owner, std::size_t channel, const detail::AnalysisSnapshot* initial,
+    Impl(std::shared_ptr<detail::FrameExchange> owner, std::size_t channel, const detail::PublishedAnalysisSnapshot* initial,
          Feature features, std::shared_ptr<void> lease)
         : exchange(std::move(owner)), requested(features), lifetime(std::move(lease)) {
         subscription.channel = channel;
@@ -36,8 +36,9 @@ struct AnalysisReader::Impl {
         }
     }
     ~Impl() { exchange->release(subscription); }
-    void populate(const detail::AnalysisSnapshot& source) {
+    void populate(const detail::PublishedAnalysisSnapshot& source) {
         frame.features = {requested, source.readyFeatures & requested};
+        frame.approximate = source.approximate;
         frame.discontinuity = source.processingEpoch != epoch || source.clock.streamId != stream;
         frame.processingEpoch = source.processingEpoch; epoch = source.processingEpoch;
         frame.clock = source.clock; frame.config = source.config;
@@ -113,6 +114,13 @@ unsigned detail::SessionAccess::sourceGeneration(const AnalysisReader& reader) n
 
 namespace spectrum::detail {
 static_assert(std::atomic<std::uint32_t>::is_always_lock_free, "Frame ownership requires lock-free words");
+FrameExchange::FrameExchange(bool compatibility, bool compact) : compatibility(compatibility) {
+    if (!compact) for (auto& cell : cells) {
+        cell.snapshot.heights.reserve(AnalysisConfig::MaxBandCount);
+        cell.snapshot.frequencies.reserve(AnalysisConfig::MaxBandCount);
+        cell.snapshot.events.reserve(AudioAnalyzer::EventHistoryCapacity);
+    }
+}
 void FrameExchange::releaseCell(std::uint32_t index) noexcept {
     if (index != Empty) {
         const auto before = cells[index].references.fetch_sub(1, std::memory_order_acq_rel);
@@ -123,7 +131,7 @@ FrameExchange::~FrameExchange() {
     releaseCell(registration.front);
     for (auto& channel : channels) releaseCell(channel.mailbox.load() & Empty);
 }
-const AnalysisSnapshot* FrameExchange::poll(Subscription& subscription) noexcept {
+const PublishedAnalysisSnapshot* FrameExchange::poll(Subscription& subscription) noexcept {
     auto& mailbox = channels[subscription.channel].mailbox;
     if ((mailbox.load(std::memory_order_acquire) & Dirty) == 0) return nullptr;
     subscription.front = mailbox.exchange(subscription.front, std::memory_order_acq_rel) & Empty;
@@ -163,7 +171,7 @@ void FrameExchange::release(Subscription& subscription) noexcept {
     std::lock_guard<std::mutex> guard(registrationMutex);
     channels[subscription.channel].leased = false;
 }
-bool FrameExchange::publish(const AnalysisSnapshot& source) noexcept {
+bool FrameExchange::publish(const AnalysisSnapshot& source) {
     std::uint32_t index = Empty;
     const auto channelCount = compatibility ? Channels : Channels - 1;
     const auto cellCount = 2 * channelCount + 2;
@@ -174,8 +182,14 @@ bool FrameExchange::publish(const AnalysisSnapshot& source) noexcept {
     assert(index != Empty);
     if (index == Empty) return false;
     auto& snapshot = cells[index].snapshot;
+    try {
+        snapshot.heights.assign(source.heights.begin(), source.heights.begin() + source.bands);
+        snapshot.frequencies.assign(source.frequencies.begin(), source.frequencies.begin() + source.bands);
+        snapshot.events.assign(source.events.begin(), source.events.begin() + source.eventCount);
+    } catch (...) { releaseCell(index); throw; }
     releaseMetadata(snapshot.metadata);
-    snapshot = source; snapshot.sequence = ++sequence; snapshot.metadata = activeMetadata;
+    static_cast<AnalysisSnapshotHeader&>(snapshot) = source;
+    snapshot.sequence = ++sequence; snapshot.metadata = activeMetadata;
     if (activeMetadata != NoMetadata) ++metadata[activeMetadata].references;
     for (std::size_t i = 0; i < channelCount; ++i) {
         auto& channel = channels[i];
@@ -200,7 +214,7 @@ void FrameExchange::setDescriptor(const InputDescriptor& descriptor) {
     }
     throw std::length_error("Input metadata capacity invariant failed");
 }
-const InputDescriptor* FrameExchange::descriptor(const AnalysisSnapshot& snapshot) const noexcept {
+const InputDescriptor* FrameExchange::descriptor(const AnalysisSnapshotHeader& snapshot) const noexcept {
     return snapshot.metadata == NoMetadata ? nullptr : metadata[snapshot.metadata].value.get();
 }
 }

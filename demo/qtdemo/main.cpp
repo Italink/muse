@@ -8,6 +8,8 @@
 #include <QDateTime>
 #include <QFile>
 #include <QJsonDocument>
+#include <QSettings>
+#include <QDir>
 #include <algorithm>
 
 int main(int argc, char** argv)
@@ -23,17 +25,17 @@ int main(int argc, char** argv)
     parser.addOption({"snapshot", "Save a live screenshot and JSON after three seconds", "path"});
     parser.addOption({"snapshot-after", "Snapshot delay in milliseconds", "ms", "3000"});
     parser.addOption({"stems", "Enable native real-time stem separation"});
-    parser.addOption({"stem-latency", "Stem edge margin: 23=0, 93=70, 186=163 ms", "ms", "23"});
-    parser.addOption({"stem-hops", "Contiguous hops per inference: 1, 2, 4 or 8", "hops", "2"});
+    parser.addOption({"stem-performance", "Stem performance: latency (0.5 s), balanced (1 s), quality (2 s)", "preset", "balanced"});
     parser.addOption({"stem-provider", "Native inference provider: directml, cuda or cpu", "provider", "directml"});
-    parser.addOption({"stem-model", "Override the split ONNX model path", "path"});
+    parser.addOption({"stem-models", "Directory containing the three preset ONNX models", "path"});
     parser.addOption({"stem-runtime", "Override the native inference DLL directory", "path"});
     parser.addOption({"stem-device", "DirectML adapter or CUDA device index", "index", "0"});
     parser.addOption({"record-stems", "Record stems into a new directory under this path", "path"});
     parser.addOption({"stem-log", "Write stem status once per second as JSONL", "path"});
     parser.addOption({"quit-after", "Exit after a number of milliseconds", "ms"});
+    parser.addOption({"settings-dir", "Use isolated INI settings for diagnostics", "path"});
     parser.addOption({"bands", QString("Spectrum bar count (%1-%2)")
-        .arg(spectrum::AnalysisConfig::MinBandCount).arg(spectrum::AnalysisConfig::MaxBandCount), "count", "64"});
+        .arg(spectrum::AnalysisConfig::MinBandCount).arg(spectrum::AnalysisConfig::MaxBandCount), "count", QString::number(demo::DefaultSpectrumBandCount)});
     parser.addOption({"range", "Frequency range, low:high Hz", "hz", "40:12000"});
     parser.addOption({"response", "Variable-window response, 0-8", "value", QString::number(demo::DefaultSpectrumResponse)});
     parser.addOption({"width", "Peak width in display bands", "bands", "1.5"});
@@ -43,6 +45,12 @@ int main(int argc, char** argv)
     parser.addOption({"gain", "Display gain in dB", "dB", "0"});
     parser.addOption({"no-adapt", "Disable input level adaptation"});
     parser.process(app);
+    if (parser.isSet("settings-dir")) {
+        const auto directory = parser.value("settings-dir");
+        if (directory.isEmpty() || !QDir().mkpath(directory)) return 2;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory);
+    }
     auto config = demo::defaultAnalysisConfig();
     bool valid = true;
     const auto number = [&](const QString& option) {
@@ -58,23 +66,20 @@ int main(int argc, char** argv)
     config.adapt = !parser.isSet("no-adapt");
     if (!valid) return 2;
     try { spectrum::validateAnalysisConfig(config); } catch (const std::exception&) { return 2; }
+    const auto preset = parser.value("stem-performance").toLower();
+    if (preset != "latency" && preset != "balanced" && preset != "quality") return 2;
     ExampleWidget window;
     window.setAnalysisConfig(config);
     if (parser.isSet("output-device")) window.selectOutput(parser.value("output-device"));
     if (parser.isSet("microphone") || parser.isSet("input-device")) window.selectMicrophone(parser.value("input-device"));
     if (parser.isSet("silent")) window.setSilent(true);
     if (parser.isSet("file")) window.openFile(parser.value("file"));
-    const auto stemLatency = parser.value("stem-latency").toInt();
-    if (stemLatency != 23 && stemLatency != 93 && stemLatency != 186) return 2;
-    window.setStemLatency(stemLatency);
-    const auto stemHops = parser.value("stem-hops").toInt();
-    if (stemHops != 1 && stemHops != 2 && stemHops != 4 && stemHops != 8) return 2;
-    if (parser.isSet("stem-hops")) window.setStemProfile(stemHops);
     const auto stemProvider = parser.value("stem-provider").toLower();
     if (stemProvider != "directml" && stemProvider != "cuda" && stemProvider != "cpu") return 2;
     window.setStemProvider(stemProvider);
-    if (parser.isSet("stem-model")) window.setStemModelPath(parser.value("stem-model"));
-    if (parser.isSet("stem-hops")) window.setStemProfile(stemHops);
+    if (parser.isSet("stem-models")) window.setStemModelBundle(parser.value("stem-models"));
+    if (parser.isSet("stem-performance")) window.setStemPerformance(preset == "latency" ? spectrum::StemPerformance::LowLatency :
+        preset == "quality" ? spectrum::StemPerformance::Quality : spectrum::StemPerformance::Balanced);
     if (parser.isSet("stem-runtime")) window.setStemRuntimeDirectory(parser.value("stem-runtime"));
     bool deviceOk = false; const auto stemDevice = parser.value("stem-device").toInt(&deviceOk);
     if (!deviceOk || stemDevice < 0) return 2;

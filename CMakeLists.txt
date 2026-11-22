@@ -101,7 +101,7 @@ install(FILES docs/design/realtime-core.md docs/design/realtime-core-performance
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine)
 install(FILES tests/sdk-consumer/CMakeLists.txt tests/sdk-consumer/main.cpp DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine/examples/sdk-consumer)
 if(SPECTRUM_BUILD_STEMS)
-    install(FILES docs/design/stems-api.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine)
+    install(FILES docs/design/stems-api.md docs/design/stem-performance-presets.md docs/design/stems-notification-latency.md docs/design/stems-buffer-performance.md docs/design/fast-stem-visualization.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine)
     install(FILES tests/sdk-stems-consumer/CMakeLists.txt tests/sdk-stems-consumer/main.cpp
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/spectrumengine/examples/stems-consumer)
 endif()

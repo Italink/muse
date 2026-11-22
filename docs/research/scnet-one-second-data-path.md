@@ -78,7 +78,9 @@ DirectML 的 Slice1 支持所需5维 float32 tensor；官方 ORT 文档也建议
 
 新 frame `j` 的 FFT 支持是 `[jH−2048,jH+2048)`；旧 frame `j+d` 的支持恰好整体右移 `count`。代码同时要求 `jH≥2048` 和 `(j+d)H+2048≤N`，所以新支持完全位于已比较的 `[0,N-count)` 内，旧支持完全位于原 PCM 的 `[count,N)` 内。每个 FFT 输入 sample 因而逐位相同，不接触新左侧 reflect、旧右侧 zero padding 或 reflect。上界允许等号是正确的：FFT 最后读取的整数 sample 是区间右端减一。
 
-原地复制按 frame 升序进行。因 `d>0`，每次只从尚未处理的较大 frame `j+d` 读出并写入较小 frame `j`；同一 plane/bin 的未来来源不会被提前覆盖。重算 frame 也只写当前 frame，不会覆盖后续来源。`count` 每次重新参与移位和内容比较，不依赖上一批的 K；若跳过静音、断流、换 K 后重叠内容不符，整窗重算；即使内容恰好相符，复用也仍由上述 sample 等式保证。`length!=N` 会先拒绝，重新 load 会创建 `cacheValid=false` 的新实例，不跨 context 长度复用。
+2026-11-16 的实现按 frame 升序原地复制。因 `d>0`，每次只从尚未处理的较大 frame `j+d` 读出并写入较小 frame `j`；同一 plane/bin 的未来来源不会被提前覆盖。重算 frame 也只写当前 frame，不会覆盖后续来源。`count` 每次重新参与移位和内容比较，不依赖上一批的 K；若跳过静音、断流、换 K 后重叠内容不符，整窗重算；即使内容恰好相符，复用也仍由上述 sample 等式保证。`length!=N` 会先拒绝，重新 load 会创建 `cacheValid=false` 的新实例，不跨 context 长度复用。
+
+2026-11-23 将该原地复制改为每个 plane/bin row 的连续 memmove，一次移动同一可复用 frame 区间，然后重新计算边界；重叠复制由 memmove 保证，不再依赖逐 frame 赋值。上述复用范围与内容等式不变，补充实测见[缓冲性能记录](../design/stems-buffer-performance.md#后续stft-输入路径)。
 
 在 `N=42998`、`T=44` 下，允许复用的 frame 是 `2…39-d`：
 

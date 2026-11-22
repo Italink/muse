@@ -12,87 +12,41 @@ void require(bool valid, const char* message) { if (!valid) throw std::runtime_e
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv); configureDemoApplication(app);
+    QTemporaryDir settingsDirectory; require(settingsDirectory.isValid(), "Cannot isolate test settings");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QCommandLineParser parser; parser.addHelpOption();
-    parser.addOption({"model", "Native model", "path"}); parser.addOption({"runtime", "Native DLL directory", "path"});
+    parser.addOption({"models", "Native model bundle", "path"}); parser.addOption({"runtime", "Native DLL directory", "path"});
     parser.addOption({"input", "Audio fixture", "path"}); parser.addOption({"output", "Evidence directory", "path"});
     parser.addOption({"provider", "Native provider", "name", "directml"});
     parser.addOption({"soak-seconds", "Continue the real Qt client for a timed soak", "seconds", "0"});
-    parser.addOption({"alternate-model", "Alternate this model during the soak", "path"});
-    parser.addOption({"cycle-seconds", "Interval between model switches", "seconds", "180"});
-    parser.addOption({"soak-hops", "Resource profile during the soak", "hops", "8"});
-    parser.addOption({"cpu-experimental-model", "Include this CPU model in soak cycles", "path"});
     parser.addOption({"require-continuous", "Fail if the soak drops input or output audio"});
     parser.addOption({"stall-ms", "Inject one UI stall after one second of soak", "milliseconds", "0"});
-    parser.addOption({"cpu-preset-model", "CPU-only preset to validate", "path"});
     parser.addOption({"policy-only", "Only validate model scheduling policies"});
-    parser.addOption({"cpu-live-seconds", "Brief CPU preset audio check for each thread setting", "seconds", "0"});
     parser.addOption({"require-latest-visual", "Require the display to consume the freshest stem frame"});
-    parser.addOption({"paced-visual", "Use the original timestamp-paced visual output"});
+    parser.addOption({"performance", "Final performance preset", "preset", "balanced"});
     parser.process(app);
     try {
-        const auto output = parser.value("output"); require(QDir().mkpath(output), "Cannot create evidence directory");
+        const auto output = parser.isSet("output") ? parser.value("output") : settingsDirectory.path() + "/evidence"; require(QDir().mkpath(output), "Cannot create evidence directory");
         const auto pump = [&](int milliseconds) {
             QElapsedTimer timer; timer.start();
             while (timer.elapsed() < milliseconds) { app.processEvents(); QThread::msleep(5); }
         };
-        if (parser.isSet("cpu-preset-model")) {
+        for (const auto& migration : {std::pair<const char*, int>{"scnet-0.4875-fp16.onnx", 0},
+                {"scnet-0.975-fp16.onnx", 1}, {"scnet-3.9-fp16.onnx", 2}}) {
+            QSettings settings("SpectrumEngine", "QtDemo"); settings.clear();
+            settings.setValue("stems/nativeModel", migration.first);
             ExampleWidget preset;
-            preset.setStemRuntimeDirectory(parser.value("runtime"));
-            preset.setStemModelPath(parser.value("model")); preset.setStemProvider("directml"); preset.setStemProfile(4);
-            preset.setStemModelPath(parser.value("cpu-preset-model"));
-            auto* backend = preset.findChild<QComboBox*>("stemProvider");
-            auto* cadence = preset.findChild<QComboBox*>("stemProfile");
-            require(backend && cadence, "Missing preset controls");
-            require(backend->currentData().toString() == "cpu", "CPU-only model did not select CPU");
-            require(cadence->currentData().toInt() == 8, "CPU preset did not select energy-saving cadence");
-            preset.setStemProvider("directml");
-            require(backend->currentData().toString() == "cpu", "CPU-only model accepted a GPU backend");
-            preset.setStemModelPath(parser.value("model"));
-            require(backend->currentData().toString() == "directml" && cadence->currentData().toInt() == 4,
-                "Leaving the CPU preset did not restore the original settings");
-            preset.setStemModelPath(parser.value("cpu-preset-model"));
-            preset.setStemProvider("cpu"); preset.setStemModelPath(parser.value("model"));
-            require(backend->currentData().toString() == "cpu", "Leaving the preset overrode an explicit CPU request");
-            const auto liveSeconds = parser.value("cpu-live-seconds").toDouble();
-            if (liveSeconds > 0) {
-                preset.setStemModelPath(parser.value("cpu-preset-model"));
-                auto* threads = preset.findChild<QComboBox*>("stemCpuThreads");
-                require(threads, "Missing CPU thread control");
-                preset.setSilent(true); preset.openFile(parser.value("input")); preset.show();
-                QFile log(QDir(output).filePath("cpu-preset.jsonl")); require(log.open(QIODevice::WriteOnly), "Cannot write CPU preset evidence");
-                for (const auto threadCount : {2, 4}) {
-                    threads->setCurrentIndex(threads->findData(threadCount)); preset.enableStems(true);
-                    QElapsedTimer timer; timer.start(); bool active = false; double nextReport = 0;
-                    while (timer.elapsed() < liveSeconds * 1000 + 10000) {
-                        app.processEvents(); auto value = preset.stemState();
-                        require(value["error"].toString().isEmpty(), "CPU preset inference failed");
-                        if (!active && value["outputReady"].toBool()) { active = true; timer.restart(); }
-                        if (active) {
-                            require(value["provider"].toString() == "CPU" && value["cpuThreads"].toInt() == threadCount,
-                                "CPU thread setting did not reach the native session");
-                            if (parser.isSet("require-continuous") && (value["workerDroppedFrames"].toDouble() != 0 ||
-                                value["outputDroppedFrames"].toDouble() != 0 || value["transportDroppedFrames"].toDouble() != 0)) {
-                                QFile failure(QDir(output).filePath("cpu-preset-failure.json"));
-                                if (failure.open(QIODevice::WriteOnly)) failure.write(QJsonDocument(value).toJson());
-                                throw std::runtime_error("CPU preset dropped audio in the short check");
-                            }
-                            if (timer.elapsed() >= nextReport) {
-                                value["utc"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-                                log.write(QJsonDocument(value).toJson(QJsonDocument::Compact) + '\n'); log.flush(); nextReport += 1000;
-                            }
-                            if (timer.elapsed() >= liveSeconds * 1000) break;
-                        }
-                        QThread::msleep(5);
-                    }
-                    require(active, "CPU preset did not produce output"); preset.enableStems(false);
-                }
-                std::cout << "CPU preset: live INT8 output and 2/4 native threads passed\n";
-            }
-            std::cout << "CPU model policy: backend, cadence and restoration passed\n";
-            if (parser.isSet("policy-only")) return 0;
+            auto* selection = preset.findChild<QComboBox*>("stemPerformance");
+            require(selection && selection->count() == 3 && selection->currentData().toInt() == migration.second,
+                "Legacy model did not migrate to one of three performance presets");
+            for (const auto* legacy : {"stemProfile", "stemContext", "stemLatency", "stemComputeMode", "stemCpuThreads", "stemLowLatencyVisual"})
+                require(!preset.findChild<QWidget*>(legacy), "Legacy performance control remains exposed");
+            selection->setCurrentIndex(0);
         }
+        if (parser.isSet("policy-only")) { std::cout << "Three preset controls and settings migration passed\n"; return 0; }
         {
-            ExampleWidget missing; missing.setSilent(true); missing.setStemModelPath(output + "/missing.onnx");
+            ExampleWidget missing; missing.setSilent(true); missing.setStemModelBundle(output + "/missing-models");
             missing.enableStems(true); pump(150);
             QFile missingState(QDir(output).filePath("missing-model.json"));
             if (missingState.open(QIODevice::WriteOnly)) missingState.write(QJsonDocument(missing.stemState()).toJson());
@@ -100,13 +54,9 @@ int main(int argc, char** argv)
                 "Missing model error did not remain observable");
             missing.enableStems(false);
         }
-        ExampleWidget window; window.setSilent(true); window.setStemModelPath(parser.value("model"));
-        if (parser.isSet("paced-visual")) {
-            auto* mode = window.findChild<QCheckBox*>("stemLowLatencyVisual"); require(mode, "Missing visual latency control");
-            mode->setChecked(false);
-        }
+        ExampleWidget window; window.setSilent(true); window.setStemModelBundle(parser.value("models"));
         window.setStemRuntimeDirectory(parser.value("runtime")); window.setStemProvider(parser.value("provider"));
-        window.setStemProfile(8); window.setStemLatency(23);
+        window.setStemPerformance(spectrum::StemPerformance::Balanced);
         spectrum::AnalysisConfig config; config.bandCount = 160; window.setAnalysisConfig(config);
         window.enableStems(true); window.show();
         const auto waitFor = [&](const auto& accept, int timeout = 15000) {
@@ -131,6 +81,11 @@ int main(int argc, char** argv)
         };
         require(tracksHave(state, 160), "Initial stem spectrum count is incorrect");
         auto* view = window.findChild<QWidget*>("stemView"); require(view, "Missing stem spectrum display");
+        if (view->visibleRegion().boundingRect().height() < view->height()) {
+            window.saveSnapshot(QDir(output).filePath("clipped-view.png"));
+            std::cerr << "View height=" << view->height() << " visible=" << view->visibleRegion().boundingRect().height()
+                << " window=" << window.width() << 'x' << window.height() << " panel=" << view->parentWidget()->height() << '\n';
+        }
         require(view->visibleRegion().boundingRect().height() >= view->height(), "Stem spectrum rows are clipped");
         require(window.saveSnapshot(QDir(output).filePath("native-160.png")), "Cannot save initial spectrum evidence");
         auto* count = window.findChild<QSpinBox*>("effectBandCount"); require(count, "Missing shared spectrum settings");
@@ -161,15 +116,29 @@ int main(int argc, char** argv)
         if (demandState.open(QIODevice::WriteOnly)) demandState.write(QJsonDocument(laterLevel).toJson());
         trackFilter->setCurrentIndex(trackFilter->findData(-1)); features->setCurrentIndex(features->findData(2));
         waitFor([&](const auto& value) { return value["outputReady"].toBool() && tracksHave(value, 160); });
-        auto* profile = window.findChild<QComboBox*>("stemProfile"); require(profile, "Missing native scheduling profile");
-        const auto previous = window.stemState()["outputCount"].toInt(); profile->setCurrentIndex(profile->findData(4));
-        waitFor([&](const auto& value) { return value["hops"].toInt() == 4 && value["outputCount"].toInt() > previous + 16 && value["outputReady"].toBool(); });
+        auto* performance = window.findChild<QComboBox*>("stemPerformance"); require(performance, "Missing performance selection");
+        for (const auto index : {0, 2, 1}) {
+            const auto revision = window.stemState()["targetRevision"].toInt();
+            performance->setCurrentIndex(performance->findData(index));
+            const auto expectedContext = index == 0 ? 21499 : index == 2 ? 85995 : 42998;
+            const auto applied = waitFor([&](const auto& value) { return value["ready"].toBool() && value["outputReady"].toBool() &&
+                value["contextFrames"].toInt() == expectedContext && value["appliedRevision"] == value["targetRevision"]; });
+            require(applied["targetRevision"].toInt() == revision + 1, "Preset switch did not apply as one revision");
+            require(applied["hops"].toInt() == (index == 0 ? 1 : 2) &&
+                applied["inputQueueLimitMs"].toInt() == (index == 0 ? 60 : 120), "Preset scheduling did not reach the native worker");
+            require(tracksHave(applied, 160), "Preset switch lost spectrum settings");
+            for (const auto& track : applied["tracks"].toArray()) require(track.toObject()["analysisReaders"].toInt() == 1,
+                "Preset switch replaced or duplicated analysis subscriptions");
+        }
         auto* play = window.findChild<QPushButton*>("playbackToggle"); require(play, "Missing playback controls");
         play->click(); waitFor([](const auto& value) { return !value["outputReady"].toBool(); });
         const auto pausedCount = window.stemState()["outputCount"].toInt(); pump(300);
         require(window.stemState()["outputCount"].toInt() == pausedCount, "Paused input published old native audio");
         play->click(); waitFor([](const auto& value) { return value["outputReady"].toBool(); });
-        window.recordStems(output); pump(1300);
+        window.recordStems(output);
+        waitFor([](const auto& value) { return value["recordedFrames"].toDouble() >= 44100; });
+        QFile recordingState(QDir(output).filePath("recording-state.json"));
+        if (recordingState.open(QIODevice::WriteOnly)) recordingState.write(QJsonDocument(window.stemState()).toJson());
         auto* record = window.findChild<QPushButton*>("recordStems"); require(record, "Missing stem recording controls"); record->click();
         const auto folders = QDir(output).entryList({"stems-*"}, QDir::Dirs | QDir::NoDotAndDotDot);
         require(!folders.empty(), "No native recording was created");
@@ -187,19 +156,16 @@ int main(int argc, char** argv)
         summary.write(QJsonDocument(state).toJson(QJsonDocument::Indented)); summary.close();
         const double soakSeconds = parser.value("soak-seconds").toDouble();
         if (soakSeconds > 0) {
-            window.setStemProfile(parser.value("soak-hops").toInt());
-            const auto firstModel = QFileInfo(parser.value("model")).absoluteFilePath();
-            const auto alternateModel = parser.value("alternate-model");
-            const auto cpuModel = parser.value("cpu-experimental-model");
-            if (!alternateModel.isEmpty()) require(QFileInfo(alternateModel).isFile(), "Missing alternate soak model");
-            if (!cpuModel.isEmpty()) require(QFileInfo(cpuModel).isFile(), "Missing CPU experimental soak model");
-            const double cycleSeconds = parser.value("cycle-seconds").toDouble();
-            require(alternateModel.isEmpty() || cycleSeconds > 0, "Invalid model cycle interval");
+            const auto preset = parser.value("performance");
+            require(preset == "latency" || preset == "balanced" || preset == "quality", "Invalid final preset");
+            window.setStemPerformance(preset == "latency" ? spectrum::StemPerformance::LowLatency :
+                preset == "quality" ? spectrum::StemPerformance::Quality : spectrum::StemPerformance::Balanced);
+            waitFor([&](const auto& value) { return value["ready"].toBool() && value["outputReady"].toBool() && value["appliedPerformance"].toString() == preset; });
             QFile journal(QDir(output).filePath("soak-state.jsonl"));
             require(journal.open(QIODevice::WriteOnly | QIODevice::NewOnly), "Soak evidence already exists");
             QElapsedTimer soak; soak.start();
-            double nextReport = 0, nextCycle = cycleSeconds, lastProgress = 0;
-            int changes = 0; bool alternate = false, stalled = false; double previousOutput = -1; QString previousModel;
+            double nextReport = 0, lastProgress = 0;
+            int changes = 0; bool stalled = false; double previousOutput = -1; QString previousModel;
             while (soak.elapsed() / 1000. < soakSeconds) {
                 app.processEvents(); state = window.stemState();
                 const double elapsed = soak.elapsed() / 1000.;
@@ -216,18 +182,6 @@ int main(int argc, char** argv)
                 const auto model = state["model"].toString(); const auto countNow = state["outputCount"].toDouble();
                 if (countNow != previousOutput || model != previousModel) { lastProgress = elapsed; previousOutput = countNow; previousModel = model; }
                 require(elapsed - lastProgress < 20, "Qt native output stopped progressing during soak");
-                if (!alternateModel.isEmpty() && elapsed >= nextCycle) {
-                    alternate = !alternate; ++changes; nextCycle += cycleSeconds;
-                    if (cpuModel.isEmpty()) window.setStemModelPath(alternate ? alternateModel : firstModel);
-                    else {
-                        const auto phase = changes % 3;
-                        window.enableStems(false);
-                        window.setStemProvider(phase == 2 ? "cpu" : parser.value("provider"));
-                        window.setStemModelPath(phase == 2 ? cpuModel : phase == 1 ? alternateModel : firstModel);
-                        window.enableStems(true);
-                    }
-                    lastProgress = elapsed;
-                }
                 if (elapsed >= nextReport) {
                     state["utc"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
                     state["soakElapsedSeconds"] = elapsed; state["modelChanges"] = changes;
@@ -251,7 +205,7 @@ int main(int argc, char** argv)
             std::cout << "Native Qt soak completed: " << soak.elapsed() / 1000. << " seconds, " << changes << " model switches\n";
         }
         window.enableStems(false);
-        std::cout << "Native Qt: startup, model errors, unclipped spectrum, shared controls, profiles, pause, recording and restart passed\n";
+        std::cout << "Native Qt: three performance presets, startup, model errors, shared controls, pause, recording and restart passed\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

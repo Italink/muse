@@ -42,10 +42,16 @@ try {
     $packageBin = Join-Path $packagePath 'bin'
     $packageExe = Join-Path $packageBin 'QtDemo.exe'
     if (Test-Path -LiteralPath (Join-Path $packageBin 'stems/scnet-0.975-fp16.onnx')) {
-        @'
-@echo off
-start "" "%~dp0bin\QtDemo.exe" --stems --stem-model "%~dp0bin\stems\scnet-0.975-fp16.onnx" --stem-hops 2
-'@ | Set-Content -Encoding ASCII -LiteralPath (Join-Path $packagePath 'Start-1s-LowLatency.cmd')
+        foreach ($packagePresetModel in @('scnet-0.4875-fp16.onnx', 'scnet-0.975-fp16.onnx', 'scnet-1.95-fp16.onnx')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $packageBin ('stems/' + $packagePresetModel)))) {
+                throw "Missing performance preset model: $packagePresetModel"
+            }
+        }
+        foreach ($packagePreset in @(@{Name='LowLatency'; Value='latency'}, @{Name='Balanced'; Value='balanced'}, @{Name='Quality'; Value='quality'})) {
+            $packagePresetCommand = '@echo off' + "`r`n" +
+                'start "" "%~dp0bin\QtDemo.exe" --stems --stem-models "%~dp0bin\stems" --stem-performance ' + $packagePreset.Value
+            $packagePresetCommand | Set-Content -Encoding ASCII -LiteralPath (Join-Path $packagePath ('Start-' + $packagePreset.Name + '.cmd'))
+        }
     }
     $packageNativeDependencies = @(& (Join-Path $PSScriptRoot 'deploy-qt.ps1') -Executable $packageExe)
     $packageLicenseRoot = Join-Path $packagePath 'share/licenses/spectrumengine'

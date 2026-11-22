@@ -63,5 +63,10 @@ void NativeSeparator::separateRange(const float* waveform, std::size_t frames,
     if (impl_->scnet) impl_->scnet->separateRange(waveform, frames, first, count, result, sources);
     else impl_->demucs->separateRange(waveform, frames, first, count, result, sources);
 }
+void NativeSeparator::estimateMasks(const float* waveform, std::size_t frames, std::size_t shiftFrames, std::vector<float>& masks)
+{
+    if (!impl_ || !impl_->scnet) throw std::runtime_error("Fast visualization requires a SCNet model");
+    impl_->scnet->estimateMasks(waveform, frames, shiftFrames, masks);
+}
 
 }

@@ -1,5 +1,6 @@
 #include "StemPanel.h"
 #include "StemLoadMonitor.h"
+#include "QueuedUpdate.h"
 #include <QtWidgets>
 #include <spectrum/Stems.h>
 #include <windows.h>
@@ -10,30 +11,20 @@
 #include <cstring>
 #include <deque>
 #include <optional>
+#include <atomic>
+#include <thread>
 
 namespace {
 constexpr int Frames = 1024, Rate = 44100, Channels = 2, TrackBytes = Frames * Channels * int(sizeof(float));
 const char* TrackNames[] = {"drums", "bass", "other", "vocals", "mixture"};
 const char* DisplayNames[] = {"鼓", "贝斯", "其他伴奏", "人声"};
-struct ModelChoice { const char* label; const char* file; bool cpuOnly = false; int recommendedHops = 2; };
-constexpr ModelChoice ModelChoices[] = {
-    {"SCNet · 1 s 低延迟 FP16", "scnet-0.975-fp16.onnx"},
-    {"SCNet · 轻量 FP16", "scnet-1.95-fp16.onnx"}, {"SCNet · 标准 FP16", "scnet-3.9-fp16.onnx"},
-    {"SCNet · CPU 低延迟 INT8 · 实验", "scnet-0.4875-int8-lstm-linear.onnx", true, 4},
-    {"SCNet · CPU 均衡 INT8 · 实验", "scnet-0.975-int8-lstm-linear.onnx", true, 8},
-    {"SCNet · 超轻量 FP16 · 实验", "scnet-0.4875-fp16.onnx"},
-    {"SCNet · 短历史 FP32 · 实验", "scnet-0.975.onnx"},
-    {"SCNet · 轻量 FP32", "scnet-1.95.onnx"}, {"SCNet · 标准 FP32", "scnet-3.9.onnx"},
-    {"HT · 标准", "htdemucs-3.9.onnx"}, {"HT · 轻量 · 实验", "htdemucs-1.95.onnx"},
-    {"HT · 最低开销 · 实验", "htdemucs-0.975.onnx"}};
-
-int automaticCpuThreads() {
-    DWORD_PTR processMask = 0, systemMask = 0;
-    int available = 0;
-    if (GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
-        while (processMask) { available += int(processMask & 1); processMask >>= 1; }
-    if (!available) available = std::max(1, QThread::idealThreadCount());
-    return std::min(4, available);
+const char* performanceName(spectrum::StemPerformance value) {
+    switch (value) {
+    case spectrum::StemPerformance::LowLatency: return "latency";
+    case spectrum::StemPerformance::Balanced: return "balanced";
+    case spectrum::StemPerformance::Quality: return "quality";
+    }
+    return "balanced";
 }
 
 class Monitor {
@@ -132,6 +123,10 @@ public:
 
 class StemView : public QWidget {
 public:
+    std::chrono::steady_clock::time_point nativeReadyAt{}, analysisPublishedAt{};
+    quint64 outputCount = 0, paintOutputCount = 0;
+    double outputWaitMs = 0, sdkToGuiMs = 0, nativeToGuiMs = 0, sdkToPaintMs = 0, nativeToPaintMs = 0;
+    double timedSourceEnd = -1;
     std::array<spectrum::Feature, 4> requested{};
     std::array<spectrum::Feature, 4> available{};
     std::array<spectrum::SpectrumFrame, 4> spectrum;
@@ -142,6 +137,14 @@ public:
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     }
     void paintEvent(QPaintEvent*) override {
+        if (ready && outputCount != paintOutputCount && nativeReadyAt != std::chrono::steady_clock::time_point{} &&
+            analysisPublishedAt != std::chrono::steady_clock::time_point{}) {
+            const auto now = std::chrono::steady_clock::now();
+            sdkToPaintMs = std::chrono::duration<double, std::milli>(now - analysisPublishedAt).count();
+            nativeToPaintMs = std::chrono::duration<double, std::milli>(now - nativeReadyAt).count();
+            paintOutputCount = outputCount;
+            setProperty("paintOutputCount", qulonglong(paintOutputCount));
+        }
         QPainter p(this); p.fillRect(rect(), QColor("#14212b")); p.setRenderHint(QPainter::Antialiasing);
         const int order[] = {3, 0, 1, 2}; const QColor colors[] = {QColor("#dba3e7"), QColor("#70dcc4"), QColor("#e8bd7a"), QColor("#8cb8f0")};
         for (int row = 0; row < 4; ++row) {
@@ -179,10 +182,14 @@ struct StemPanel::Impl {
     StemPanel* owner;
     spectrum::AudioSession& session;
     std::function<void(bool)> monitorChanged;
-    QCheckBox *enabled, *lowLatencyVisual;
-    QComboBox *latency, *profile, *provider, *listen, *context, *cpuThreads, *trackFilter, *featurePreset;
+    std::function<void()> updateRequested;
+    spectrum::demo::QueuedUpdate bridge;
+    std::thread updateWatcher;
+    std::uint64_t consumedUpdateSequence = 0;
+    QCheckBox* enabled;
+    QComboBox *performance, *provider, *listen, *trackFilter, *featurePreset;
     QPushButton *record, *runtime;
-    QLabel *status, *metrics, *cpuThreadsLabel;
+    QLabel *status, *metrics;
     StemView* view;
     spectrum::StemAnalyzer worker;
     spectrum::demo::StemLoadMonitor loadMonitor;
@@ -193,22 +200,22 @@ struct StemPanel::Impl {
     int monitoredTrack = -1;
     double monitorOriginSource = -1, monitorOriginWall = 0;
     spectrum::AnalysisConfig analysisConfig;
-    QString modelPath, runtimeDirectory, state = "disabled", message;
+    QString modelBundle, runtimeDirectory, state = "disabled", message;
     bool ready = false, inputRunning = false;
-    bool cpuPresetActive = false;
-    QString providerBeforeCpuPreset;
-    int hopsBeforeCpuPreset = 2;
     int gpuDevice = 0;
     spectrum::InputKind kind = spectrum::InputKind::None;
     spectrum::AudioClock inputClock;
     double acceptAfter = 0, lastEnd = -1, inference = 0, lag = 0, queue = 0;
-    quint64 epoch = 0, outputCount = 0, workerDropped = 0, staleCount = 0, outputDropped = 0, inferenceCount = 0;
+    quint64 epoch = 0, outputCount = 0, workerDropped = 0, staleCount = 0, outputDropped = 0, inferenceCount = 0, workerGeneration = 0;
     QElapsedTimer lastResult, lifetime;
     struct VisualFrame {
+        std::chrono::steady_clock::time_point nativeReadyAt{}, analysisPublishedAt{};
+        quint64 outputCount = 0;
+        double outputWaitMs = 0;
         std::array<spectrum::Feature, 4> requested{}, available{};
         std::array<spectrum::SpectrumFrame, 4> spectrum;
         std::array<spectrum::RhythmFrame, 4> rhythm;
-        double sourceTime = 0, dueMilliseconds = 0;
+        double sourceTime = 0, sourceEndTime = 0, dueMilliseconds = 0;
     };
     std::deque<VisualFrame> visualQueue;
     double visualOriginSource = -1, visualOriginWall = 0, visualEnd = -1, visualLag = 0;
@@ -217,33 +224,22 @@ struct StemPanel::Impl {
     Monitor monitor;
     Recording recording;
 
-    Impl(StemPanel* panel, spectrum::AudioSession& value, std::function<void(bool)> changed)
-        : owner(panel), session(value), monitorChanged(std::move(changed)) {
+    Impl(StemPanel* panel, spectrum::AudioSession& value, std::function<void(bool)> changed, std::function<void()> refresh)
+        : owner(panel), session(value), monitorChanged(std::move(changed)), updateRequested(std::move(refresh)),
+          bridge(panel, [this](std::uint64_t sequence) { if (sequence > consumedUpdateSequence && updateRequested) updateRequested(); }) {
         lifetime.start();
         auto* layout = new QVBoxLayout(owner); layout->setContentsMargins(12, 8, 12, 8); layout->setSpacing(5);
         auto* controls = new QHBoxLayout;
         enabled = new QCheckBox("实时四轨"); enabled->setObjectName("enableStems"); controls->addWidget(enabled);
-        profile = new QComboBox; profile->setObjectName("stemProfile");
-        profile->addItem("极速 · 23 ms", 1); profile->addItem("低延迟 · 46 ms", 2);
-        profile->addItem("平衡 · 93 ms", 4); profile->addItem("节能 · 186 ms", 8); profile->setCurrentIndex(1);
-        profile->setToolTip("这里显示每批音频长度，实际响应还包含计算与输入开销。节奏可视化优先选择能持续跟上输入的最小挡位；算力不足时先降低模型质量。");
-        controls->addWidget(new QLabel("资源挡位")); controls->addWidget(profile);
-        latency = new QComboBox; latency->setObjectName("stemLatency");
-        latency->addItem("0 ms", 23); latency->addItem("70 ms", 93); latency->addItem("163 ms", 186);
-        latency->setToolTip("额外保留模型右侧上下文，可能减轻边缘失真；总延迟还包含音频块、推理和排队。");
-        controls->addWidget(new QLabel("附加上下文")); controls->addWidget(latency);
+        performance = new QComboBox; performance->setObjectName("stemPerformance");
+        performance->addItem("低延迟 · 0.5 s", int(spectrum::StemPerformance::LowLatency));
+        performance->addItem("平衡 · 1 s", int(spectrum::StemPerformance::Balanced));
+        performance->addItem("质量 · 2 s", int(spectrum::StemPerformance::Quality));
+        performance->setToolTip("统一设置模型历史、处理周期和排队上限。历史是已收到的音频，不是固定等待时间；短历史优先响应，长历史优先分离效果。");
+        controls->addWidget(new QLabel("性能挡位")); controls->addWidget(performance);
         provider = new QComboBox; provider->setObjectName("stemProvider");
         provider->addItem("GPU · DirectML", "directml"); provider->addItem("GPU · CUDA", "cuda");
         provider->addItem("CPU", "cpu"); controls->addWidget(provider);
-        cpuThreadsLabel = new QLabel("CPU 线程"); controls->addWidget(cpuThreadsLabel);
-        cpuThreads = new QComboBox; cpuThreads->setObjectName("stemCpuThreads");
-        cpuThreads->addItem("自动", 0); cpuThreads->addItem("1", 1); cpuThreads->addItem("2", 2); cpuThreads->addItem("4", 4);
-        cpuThreads->setToolTip("自动使用最多四个可用逻辑处理器。较少线程可以限制并行工作，但也可能增加处理时间。");
-        controls->addWidget(cpuThreads);
-        lowLatencyVisual = new QCheckBox("优先跟手"); lowLatencyVisual->setObjectName("stemLowLatencyVisual");
-        lowLatencyVisual->setChecked(true);
-        lowLatencyVisual->setToolTip("直接显示最新分轨结果，减少旧帧排队；独轨试听仍按音频时序对齐。");
-        controls->addWidget(lowLatencyVisual);
         controls->addStretch(); layout->addLayout(controls);
         auto* secondary = new QHBoxLayout;
         listen = new QComboBox; listen->setObjectName("stemMonitor");
@@ -252,10 +248,7 @@ struct StemPanel::Impl {
         listen->setToolTip("音乐文件可独听实时分轨，并关闭原声。系统输出与麦克风请使用录制，避免试听声重新进入采集。");
         secondary->addWidget(listen);
         record = new QPushButton("录制四轨…"); record->setObjectName("recordStems"); secondary->addWidget(record);
-        runtime = new QPushButton("选择 ONNX 模型…"); runtime->setObjectName("stemModel"); secondary->addWidget(runtime);
-        context = new QComboBox; context->setObjectName("stemContext");
-        context->setToolTip("短历史减少计算，但可能降低分离效果。CPU可从超轻量或短历史实验档配合节能挡位开始；能否实时需看处理时间和丢弃。FP16优先减少显存和模型体积，不保证提速，可结合独轨试听选择。");
-        secondary->addWidget(new QLabel("方案 / 质量")); secondary->addWidget(context);
+        runtime = new QPushButton("模型目录…"); runtime->setObjectName("stemModel"); secondary->addWidget(runtime);
         secondary->addStretch(); layout->addLayout(secondary);
         auto* subscriptions = new QHBoxLayout;
         trackFilter = new QComboBox; trackFilter->setObjectName("stemTrackFilter");
@@ -268,7 +261,7 @@ struct StemPanel::Impl {
         featurePreset->addItem("电平 + 节拍", int(Feature::Level | Feature::Beat));
         subscriptions->addWidget(new QLabel("订阅声部")); subscriptions->addWidget(trackFilter);
         subscriptions->addWidget(new QLabel("分析内容")); subscriptions->addWidget(featurePreset);
-        auto* demandHint = new QLabel("按需执行后处理；当前模型仍联合推理四轨"); demandHint->setStyleSheet("color:#8ea7b8;");
+        auto* demandHint = new QLabel("按需分析 · 完整四轨分离"); demandHint->setStyleSheet("color:#8ea7b8;");
         subscriptions->addWidget(demandHint); subscriptions->addStretch(); layout->addLayout(subscriptions);
         status = new QLabel("未启用分轨"); status->setObjectName("stemStatus"); status->setWordWrap(true);
         status->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed); layout->addWidget(status);
@@ -277,45 +270,40 @@ struct StemPanel::Impl {
         view = new StemView(owner); layout->addWidget(view, 1); view->hide();
         QSettings settings("SpectrumEngine", "QtDemo");
         const auto assets = QCoreApplication::applicationDirPath() + "/stems/";
-        QString defaultModel = "htdemucs-3.9.onnx";
-        for (const auto* candidate : {"scnet-0.975-fp16.onnx", "scnet-1.95-fp16.onnx", "scnet-1.95.onnx", "scnet-3.9.onnx"})
-            if (QFileInfo::exists(assets + candidate)) { defaultModel = QString::fromUtf8(candidate); break; }
-        const auto configured = settings.value("stems/nativeModel", defaultModel).toString();
-        modelPath = QFileInfo(configured).isAbsolute() ? configured : QDir(assets).filePath(configured);
-        if (!QFileInfo(modelPath).isFile()) modelPath = assets + defaultModel;
-        runtimeDirectory = assets + "runtime";
-        refreshModels(); refreshProviders(true);
+        modelBundle = settings.value("stems/modelBundle", assets).toString();
+        if (!QDir(modelBundle).exists()) modelBundle = assets;
+        int selected = int(spectrum::StemPerformance::Balanced);
+        if (settings.contains("stems/performance")) selected = settings.value("stems/performance").toInt();
+        else {
+            const auto legacy = settings.value("stems/nativeModel").toString();
+            if (legacy.contains("0.4875")) selected = int(spectrum::StemPerformance::LowLatency);
+            else if (legacy.contains("1.95") || legacy.contains("3.9")) selected = int(spectrum::StemPerformance::Quality);
+        }
+        const auto selectedIndex = performance->findData(selected);
+        performance->setCurrentIndex(selectedIndex >= 0 ? selectedIndex : 1);
+        settings.setValue("stems/performance", performance->currentData()); settings.remove("stems/nativeModel");
+        runtimeDirectory = assets + "runtime"; refreshProviders();
         QObject::connect(enabled, &QCheckBox::toggled, owner, [this](bool on) { if (on) start(); else stop(); });
-        const auto configure = [this] { acceptAfter = inputClock.timeSeconds; resetVisual(); monitor.stop(); configureWorker(); };
-        QObject::connect(latency, &QComboBox::currentIndexChanged, owner, configure);
-        QObject::connect(profile, &QComboBox::currentIndexChanged, owner, configure);
+        QObject::connect(performance, &QComboBox::currentIndexChanged, owner, [this] {
+            QSettings("SpectrumEngine", "QtDemo").setValue("stems/performance", performance->currentData());
+            if (!enabled->isChecked()) return;
+            if (state == "error") { start(); return; }
+            loadMonitor.reset(); acceptAfter = inputClock.timeSeconds; resetVisual(); monitor.stop(); configureWorker();
+        });
         QObject::connect(provider, &QComboBox::currentIndexChanged, owner, [this] {
-            refreshCpuControls(); if (enabled->isChecked()) { stop(); start(); }
-        });
-        QObject::connect(cpuThreads, &QComboBox::currentIndexChanged, owner, [this] {
-            if (enabled->isChecked() && provider->currentData().toString() == "cpu") { stop(); start(); }
-        });
-        QObject::connect(lowLatencyVisual, &QCheckBox::toggled, owner, [this] {
-            visualQueue.clear(); visualOriginSource = -1;
+            if (enabled->isChecked()) { stop(); start(); }
         });
         QObject::connect(listen, &QComboBox::currentIndexChanged, owner, [this] {
             visualQueue.clear(); visualOriginSource = -1;
-            lowLatencyVisual->setEnabled(listen->currentData().toInt() < 0);
             monitor.stop(); monitorChanged(listen->currentData().toInt() >= 0 && kind == spectrum::InputKind::File);
             monitorOriginSource = -1; refreshAudioReaders();
         });
         QObject::connect(trackFilter, &QComboBox::currentIndexChanged, owner, [this] { refreshAnalysisReaders(); });
         QObject::connect(featurePreset, &QComboBox::currentIndexChanged, owner, [this] { refreshAnalysisReaders(); });
         QObject::connect(runtime, &QPushButton::clicked, owner, [this] {
-            const auto path = QFileDialog::getOpenFileName(owner, "选择四轨 ONNX 模型", modelPath, "ONNX (*.onnx)");
+            const auto path = QFileDialog::getExistingDirectory(owner, "选择四轨模型目录", modelBundle);
             if (path.isEmpty()) return;
-            setModelPath(path); persistModelPath();
-        });
-        QObject::connect(context, &QComboBox::currentIndexChanged, owner, [this](int index) {
-            if (index < 0) return;
-            const auto candidate = QDir(QFileInfo(modelPath).absolutePath()).filePath(context->currentData().toString());
-            if (candidate == modelPath || !QFileInfo::exists(candidate)) return;
-            setModelPath(candidate); persistModelPath();
+            setModelBundle(path); QSettings("SpectrumEngine", "QtDemo").setValue("stems/modelBundle", modelBundle);
         });
         QObject::connect(record, &QPushButton::clicked, owner, [this] {
             if (recording.active()) { recording.stop(); refreshAudioReaders(); record->setText("录制四轨…"); return; }
@@ -323,63 +311,37 @@ struct StemPanel::Impl {
             if (!path.isEmpty()) startRecording(path);
         });
     }
-    ~Impl() { stop(); }
-    void refreshModels() {
-        const QSignalBlocker blocker(context);
-        const auto directory = QFileInfo(modelPath).absolutePath();
-        context->clear();
-        for (const auto& choice : ModelChoices)
-            if (QFileInfo::exists(QDir(directory).filePath(QString::fromUtf8(choice.file))))
-                context->addItem(QString::fromUtf8(choice.label), QString::fromUtf8(choice.file));
-        if (context->findData(QFileInfo(modelPath).fileName()) < 0 && QFileInfo::exists(modelPath))
-            context->addItem(QFileInfo(modelPath).completeBaseName(), QFileInfo(modelPath).fileName());
-        context->setCurrentIndex(context->findData(QFileInfo(modelPath).fileName()));
-        context->setEnabled(context->count() > 1);
+    ~Impl() {
+        bridge.close(); worker.interruptUpdateWait();
+        if (updateWatcher.joinable()) updateWatcher.join();
+        stop();
     }
-    void persistModelPath() {
-        const auto assets = QDir(QCoreApplication::applicationDirPath() + "/stems").canonicalPath();
-        const bool bundled = QFileInfo(modelPath).absoluteDir().canonicalPath().compare(assets, Qt::CaseInsensitive) == 0;
-        QSettings("SpectrumEngine", "QtDemo").setValue("stems/nativeModel", bundled ? QFileInfo(modelPath).fileName() : modelPath);
-    }
-    void refreshCpuControls() {
-        const bool cpu = provider->currentData().toString() == "cpu";
-        cpuThreads->setVisible(cpu); cpuThreadsLabel->setVisible(cpu);
-    }
-    void refreshProviders(bool applyPreset = false) {
-        auto* items = qobject_cast<QStandardItemModel*>(provider->model()); if (!items) return;
-        const auto file = QFileInfo(modelPath).fileName();
-        const auto choice = std::find_if(std::begin(ModelChoices), std::end(ModelChoices), [&](const auto& value) {
-            return value.cpuOnly && file.compare(QString::fromUtf8(value.file), Qt::CaseInsensitive) == 0;
+    void startUpdateWatcher() {
+        updateWatcher = std::thread([this] {
+            auto sequence = worker.status().updateSequence;
+            while (bridge.active()) {
+                if (!worker.waitForUpdate(sequence, std::chrono::milliseconds(1000))) continue;
+                bridge.post(sequence);
+            }
         });
-        const bool cpuOnly = choice != std::end(ModelChoices);
-        const QSignalBlocker blockProvider(provider), blockProfile(profile);
-        if (cpuOnly && !cpuPresetActive) {
-            providerBeforeCpuPreset = provider->currentData().toString(); hopsBeforeCpuPreset = profile->currentData().toInt();
-        }
-        if (cpuOnly) {
-            provider->setCurrentIndex(provider->findData("cpu"));
-            if (applyPreset || !cpuPresetActive) profile->setCurrentIndex(profile->findData(choice->recommendedHops));
-        } else if (!cpuOnly && cpuPresetActive) {
-            provider->setCurrentIndex(provider->findData(providerBeforeCpuPreset));
-            profile->setCurrentIndex(profile->findData(hopsBeforeCpuPreset));
-        }
-        cpuPresetActive = cpuOnly;
-        items->item(provider->findData("cuda"))->setEnabled(!cpuOnly && QFileInfo::exists(QDir(runtimeDirectory).filePath("onnxruntime_providers_cuda.dll")));
-        items->item(provider->findData("directml"))->setEnabled(!cpuOnly && QFileInfo::exists(QDir(runtimeDirectory).filePath("DirectML.dll")));
-        provider->setToolTip(cpuOnly ? "此 INT8 实验模型使用 CPU；切回其他模型会恢复原后端和挡位。" : "选择模型计算后端。");
-        refreshCpuControls();
+    }
+    void refreshProviders() {
+        auto* items = qobject_cast<QStandardItemModel*>(provider->model()); if (!items) return;
+        items->item(provider->findData("cuda"))->setEnabled(QFileInfo::exists(QDir(runtimeDirectory).filePath("onnxruntime_providers_cuda.dll")));
+        items->item(provider->findData("directml"))->setEnabled(QFileInfo::exists(QDir(runtimeDirectory).filePath("DirectML.dll")));
+        provider->setToolTip("选择计算后端；CPU 线程按可用硬件自动配置。");
     }
     void setProvider(const QString& name) {
-        const auto index = provider->findData(name); if (index < 0) return;
-        if (cpuPresetActive) { providerBeforeCpuPreset = name; if (name != "cpu") return; }
-        provider->setCurrentIndex(index);
+        const auto index = provider->findData(name); if (index >= 0) provider->setCurrentIndex(index);
     }
-    void setModelPath(const QString& path) {
+    void setModelBundle(const QString& path) {
         const bool wasEnabled = enabled->isChecked(); if (wasEnabled) enabled->setChecked(false);
-        modelPath = QFileInfo(path).absoluteFilePath(); refreshModels(); refreshProviders(true);
+        modelBundle = QDir(path).absolutePath();
         if (wasEnabled) enabled->setChecked(true);
     }
     void resetVisual() {
+        view->nativeReadyAt = view->analysisPublishedAt = {}; view->outputCount = view->paintOutputCount = 0;
+        view->timedSourceEnd = -1;
         view->ready = false; view->available.fill(spectrum::Feature::None); view->update(); epoch = 0; lastEnd = -1;
         visualQueue.clear(); visualOriginSource = -1; visualEnd = -1; monitorOriginSource = -1;
         for (auto& pending : pendingRecord) pending.reset();
@@ -429,13 +391,12 @@ struct StemPanel::Impl {
         state = "loading"; message.clear(); ready = false; outputCount = workerDropped = staleCount = outputDropped = inferenceCount = 0;
         previousPollMs = -1; maxPollGapMs = maxAnalyzerInitMs = 0;
         resetVisual(); view->show(); status->setText("正在加载原生四轨模型…");
-        if (!QFileInfo(modelPath).isFile()) { fail("未找到四轨 ONNX 模型，请先部署模型或选择文件"); return; }
         spectrum::StemOptions options;
-        options.modelPath = modelPath.toStdWString(); options.runtimeDirectory = runtimeDirectory.toStdWString();
+        options.modelBundle = modelBundle.toStdWString(); options.runtimeDirectory = runtimeDirectory.toStdWString();
         const auto name = provider->currentData().toString();
         options.backend = name == "cuda" ? spectrum::StemBackend::Cuda : name == "directml" ? spectrum::StemBackend::DirectML : spectrum::StemBackend::Cpu;
-        options.cpuThreads = cpuThreads->currentData().toInt(); options.gpuDevice = gpuDevice;
-        options.profile = spectrum::StemProfile(profile->currentData().toInt()); options.extraContextHops = marginHops();
+        options.gpuDevice = gpuDevice;
+        options.performance = spectrum::StemPerformance(performance->currentData().toInt());
         refreshAnalysisReaders(); refreshAudioReaders();
         const auto accepted = worker.start(session.pcmReader(), options);
         if (!accepted) fail(QString::fromStdString(accepted.error().message));
@@ -448,9 +409,8 @@ struct StemPanel::Impl {
         monitorReader.reset(); monitoredTrack = -1;
         worker.stop(); resetVisual(); view->hide(); status->setText("未启用分轨"); metrics->clear();
     }
-    int marginHops() const { return latency->currentData().toInt() == 23 ? 0 : latency->currentData().toInt() == 93 ? 3 : 7; }
     void configureWorker() {
-        spectrum::StemPatch patch; patch.profile = spectrum::StemProfile(profile->currentData().toInt()); patch.extraContextHops = marginHops();
+        spectrum::StemPatch patch; patch.performance = spectrum::StemPerformance(performance->currentData().toInt());
         const auto accepted = worker.configureSeparation(patch);
         if (!accepted) fail(QString::fromStdString(accepted.error().message));
     }
@@ -458,11 +418,18 @@ struct StemPanel::Impl {
         if (!recording.start(path)) { status->setText("录制失败 · " + recording.error); return; }
         refreshAudioReaders(); record->setText("停止录制");
     }
-    bool immediateVisual() const { return lowLatencyVisual->isChecked() && listen->currentData().toInt() < 0; }
+    bool immediateVisual() const { return listen->currentData().toInt() < 0; }
     void publishVisual(VisualFrame value) {
+        view->nativeReadyAt = value.nativeReadyAt; view->analysisPublishedAt = value.analysisPublishedAt;
+        view->outputCount = value.outputCount; view->outputWaitMs = value.outputWaitMs; view->timedSourceEnd = value.sourceEndTime;
+        if (value.nativeReadyAt != std::chrono::steady_clock::time_point{} && value.analysisPublishedAt != std::chrono::steady_clock::time_point{}) {
+            const auto now = std::chrono::steady_clock::now();
+            view->sdkToGuiMs = std::chrono::duration<double, std::milli>(now - value.analysisPublishedAt).count();
+            view->nativeToGuiMs = std::chrono::duration<double, std::milli>(now - value.nativeReadyAt).count();
+        }
         view->spectrum = std::move(value.spectrum); view->rhythm = std::move(value.rhythm);
         view->requested = value.requested; view->available = value.available;
-        visualEnd = value.sourceTime + Frames / double(Rate); view->ready = true; view->update();
+        visualEnd = value.sourceEndTime; view->ready = true; view->update();
     }
     QJsonObject audioMetadata(const spectrum::StemAudioBlock& block) const {
         return {{"kind", "audio"}, {"streamId", QString::number(block.clock.streamId)}, {"epoch", double(block.epoch)},
@@ -470,7 +437,7 @@ struct StemPanel::Impl {
             {"inferenceMs", block.inferenceMs}, {"queueMs", block.queueMs}, {"droppedFrames", double(block.droppedFrames)},
             {"stftMs", block.stftMs}, {"coreMs", block.coreMs}, {"istftMs", block.istftMs}, {"silent", block.silent},
             {"batchOffsetFrames", block.batchOffsetFrames}, {"latencyMs", block.latencyMs}, {"resamplerDelayMs", block.resamplerDelayMs},
-            {"hops", profile->currentData().toInt()}, {"gpuDevice", gpuDevice}, {"publishMilliseconds", double(lifetime.elapsed())},
+            {"hops", worker.status().hops}, {"gpuDevice", gpuDevice}, {"publishMilliseconds", double(lifetime.elapsed())},
             {"inputTime", inputClock.timeSeconds}, {"lagMs", std::max(0., (inputClock.timeSeconds - block.clock.timeSeconds - Frames / double(Rate)) * 1000)}};
     }
     bool acceptAudio(const spectrum::StemAudioBlock& block) const {
@@ -522,7 +489,7 @@ struct StemPanel::Impl {
         previousPollMs = now;
         kind = frame.input.kind; listen->setEnabled(enabled->isChecked() && kind == spectrum::InputKind::File);
         if (kind != spectrum::InputKind::File && listen->currentIndex() != 0) listen->setCurrentIndex(0);
-        if (!enabled->isChecked()) return;
+        if (!enabled->isChecked()) { consumedUpdateSequence = bridge.sequence(); return; }
         const bool running = frame.input.state == spectrum::InputState::Running && frame.input.formatReady;
         if (inputClock.streamId != frame.clock.streamId || inputRunning != running) {
             acceptAfter = inputClock.streamId != frame.clock.streamId ? 0 : frame.clock.timeSeconds;
@@ -530,6 +497,8 @@ struct StemPanel::Impl {
         }
         inputClock = frame.clock; inputRunning = running; refreshAudioReaders();
         const auto workerState = worker.status(); ready = workerState.ready;
+        consumedUpdateSequence = workerState.updateSequence;
+        if (workerGeneration != workerState.generation) { workerGeneration = workerState.generation; resetVisual(); monitor.stop(); }
         const auto name = [](spectrum::StemState value) -> QString {
             switch (value) {
             case spectrum::StemState::Stopped: return "disabled";
@@ -576,7 +545,12 @@ struct StemPanel::Impl {
         if (newest > lastEnd) {
             lastEnd = newest; lastResult.restart(); lag = std::max(0., (inputClock.timeSeconds - newest) * 1000);
             if (anyReady) {
-                visual.sourceTime = newest - Frames / double(Rate);
+                visual.sourceTime = newest - workerState.outputFrames / double(Rate);
+                visual.sourceEndTime = newest;
+                if (std::abs(newest - workerState.lastSourceEndTime) < 1. / Rate) {
+                    visual.nativeReadyAt = workerState.nativeReadyAt; visual.analysisPublishedAt = workerState.analysisPublishedAt;
+                    visual.outputCount = workerState.outputCount; visual.outputWaitMs = workerState.outputWaitMs;
+                }
                 if (visualOriginSource < 0) { visualOriginSource = visual.sourceTime; visualOriginWall = double(lifetime.elapsed()); }
                 visual.dueMilliseconds = monitorOriginSource >= 0 ? monitorOriginWall + (visual.sourceTime - monitorOriginSource) * 1000 :
                     visualOriginWall + (visual.sourceTime - visualOriginSource) * 1000;
@@ -595,11 +569,10 @@ struct StemPanel::Impl {
         if (view->ready && (!running || !lastResult.isValid() || lastResult.elapsed() > 700)) { resetVisual(); monitor.stop(); }
         if (ready) status->setText(!running ? "原生分轨已准备 · 等待输入或恢复播放" : state == "silent" ? "静音 · 已暂停模型计算" :
             view->ready ? QString::fromStdString(workerState.modelFamily) + " · 按订阅生成频谱与节奏" : "原生分轨已准备 · 正在积累音频");
-        if (loadMonitor.update({double(now), inference, profile->currentData().toInt() * Frames * 1000. / Rate,
+        if (loadMonitor.update({double(now), inference, workerState.hops * Frames * 1000. / Rate,
                 queue, workerState.generation, inferenceCount, workerDropped + outputDropped + workerState.transportDroppedFrames,
                 ready && running && workerState.state == spectrum::StemState::Running}))
-            status->setText(profile->currentData().toInt() == 1 ? "极速档持续负载偏高 · 可切换低延迟 46 ms，或选择更轻模型" :
-                "分轨持续负载偏高 · 可选择更轻模型或增大资源挡位");
+            status->setText("当前性能挡位持续负载偏高 · 可调整性能挡位或计算后端");
         else if (state == "warming") status->setText("正在预热原生推理，无需 Python 与编译器…");
         else if (state == "loading") status->setText("正在加载原生四轨模型…");
         else if (inputFailure) status->setText("音频输入暂不可用 · 等待恢复");
@@ -624,19 +597,28 @@ struct StemPanel::Impl {
                 {"tempoTicks", double(workerState.tracks[i].work.tempoTicks)}});
         }
         return {{"enabled", enabled->isChecked()}, {"ready", ready}, {"outputReady", view->ready}, {"state", state}, {"error", message.isEmpty() ? QString::fromStdString(workerState.error) : message},
-            {"backend", "native-onnx"}, {"provider", QString::fromStdString(workerState.provider)}, {"model", modelPath},
+            {"paintOutputCount", double(view->paintOutputCount)}, {"timedSourceEndTime", view->timedSourceEnd},
+            {"guiNotificationsPosted", double(bridge.posted())}, {"guiNotificationsDelivered", double(bridge.delivered())},
+            {"guiNotificationsCoalesced", double(bridge.coalesced())}, {"guiNotificationsMaxPending", double(bridge.maximumPending())},
+            {"visualOutputCount", double(view->outputCount)},
+            {"nativeToSdkMs", view->outputWaitMs}, {"sdkToGuiMs", view->sdkToGuiMs}, {"nativeToGuiMs", view->nativeToGuiMs},
+            {"sdkToPaintMs", view->sdkToPaintMs}, {"nativeToPaintMs", view->nativeToPaintMs},
+            {"backend", "native-onnx"}, {"provider", QString::fromStdString(workerState.provider)}, {"model", QString::fromStdWString(workerState.modelPath.wstring())}, {"modelBundle", modelBundle},
             {"modelFamily", QString::fromStdString(workerState.modelFamily)},
             {"gpuDevice", gpuDevice},
-            {"cpuThreads", workerState.cpuThreads}, {"cpuThreadSetting", cpuThreads->currentData().toInt()},
+            {"cpuThreads", workerState.cpuThreads},
             {"selectedStem", trackFilter->currentData().toInt()}, {"selectedFeatures", featurePreset->currentData().toInt()},
+            {"performance", performanceName(spectrum::StemPerformance(performance->currentData().toInt()))},
+            {"appliedPerformance", performanceName(workerState.performance)}, {"performanceIndex", performance->currentData().toInt()},
+            {"targetRevision", double(workerState.targetRevision)}, {"appliedRevision", double(workerState.appliedRevision)},
+            {"inputQueueLimitMs", workerState.inputQueueLimitMs}, {"outputBlockFrames", workerState.outputFrames},
             {"contextFrames", double(workerState.contextFrames)}, {"contextSeconds", workerState.contextFrames / double(Rate)},
             {"streamId", QString::number(inputClock.streamId)}, {"epoch", double(epoch)}, {"outputCount", double(outputCount)},
             {"sourceEndTime", lastEnd}, {"inputTime", inputClock.timeSeconds}, {"lagMs", lag}, {"inferenceMs", inference}, {"queueMs", queue},
             {"loadWarning", loadMonitor.overloaded()}, {"averageProcessingMs", loadMonitor.averageMs()}, {"statusText", status->text()},
-            {"visualSourceEndTime", visualEnd}, {"visualLagMs", visualLag}, {"visualQueueFrames", double(visualQueue.size() * Frames)},
+            {"visualSourceEndTime", visualEnd}, {"visualLagMs", visualLag}, {"visualQueueFrames", double(visualQueue.size() * workerState.outputFrames)},
             {"lowLatencyVisual", immediateVisual()},
-            {"batchDurationMs", profile->currentData().toInt() * Frames * 1000. / Rate},
-            {"additionalContextMs", marginHops() * Frames * 1000. / Rate},
+            {"batchDurationMs", workerState.hops * Frames * 1000. / Rate}, {"additionalContextMs", 0},
             {"stftMs", workerState.stftMs}, {"coreMs", workerState.coreMs}, {"istftMs", workerState.istftMs},
             {"maxInferenceMs", workerState.maxInferenceMs}, {"maxInputQueueMs", workerState.maxInputQueueMs},
             {"maxPollGapMs", maxPollGapMs}, {"maxPcmDrainFrames", double(workerState.maxPcmDrainFrames)}, {"maxAnalyzerInitMs", maxAnalyzerInitMs},
@@ -644,21 +626,23 @@ struct StemPanel::Impl {
             {"outputDroppedFrames", double(outputDropped)}, {"staleResults", double(staleCount)}, {"inferenceCount", double(inferenceCount)},
             {"skippedInferenceCount", double(workerState.skippedInferenceCount)},
             {"resetInputFrames", double(workerState.resetInputFrames)}, {"resetOutputFrames", double(workerState.resetOutputFrames)},
-            {"latency", latency->currentData().toInt()}, {"hops", profile->currentData().toInt()},
-            {"algorithmicLatencyMs", (profile->currentData().toInt() + marginHops()) * Frames * 1000. / Rate},
+            {"hops", workerState.hops}, {"algorithmicLatencyMs", workerState.hops * Frames * 1000. / Rate},
             {"monitor", listen->currentData().toInt()}, {"recording", recording.active()},
             {"recordingDirectory", recording.directory}, {"recordedFrames", double(recording.totalFrames)}, {"tracks", tracks}};
     }
 };
 
-StemPanel::StemPanel(spectrum::AudioSession& session, std::function<void(bool)> changed, QWidget* parent)
-    : QWidget(parent), impl(std::make_unique<Impl>(this, session, std::move(changed))) { setObjectName("stemPanel"); }
+StemPanel::StemPanel(spectrum::AudioSession& session, std::function<void(bool)> changed, std::function<void()> refresh, QWidget* parent)
+    : QWidget(parent), impl(std::make_unique<Impl>(this, session, std::move(changed), std::move(refresh))) {
+    setObjectName("stemPanel"); if (impl->updateRequested) impl->startUpdateWatcher();
+}
 StemPanel::~StemPanel() = default;
 void StemPanel::enableSeparation(bool enabled) { impl->enabled->setChecked(enabled); }
-void StemPanel::setLatency(int milliseconds) { const auto index = impl->latency->findData(milliseconds); if (index >= 0) impl->latency->setCurrentIndex(index); }
-void StemPanel::setProfile(int hops) { const auto index = impl->profile->findData(hops); if (index >= 0) impl->profile->setCurrentIndex(index); }
+void StemPanel::setPerformance(spectrum::StemPerformance value) {
+    const auto index = impl->performance->findData(int(value)); if (index >= 0) impl->performance->setCurrentIndex(index);
+}
 void StemPanel::setProvider(const QString& name) { impl->setProvider(name); }
-void StemPanel::setModelPath(const QString& path) { impl->setModelPath(path); }
+void StemPanel::setModelBundle(const QString& path) { impl->setModelBundle(path); }
 void StemPanel::setRuntimeDirectory(const QString& path) { impl->runtimeDirectory = QFileInfo(path).absoluteFilePath(); impl->refreshProviders(); }
 void StemPanel::setGpuDevice(int index) {
     if (index < 0 || impl->gpuDevice == index) return;

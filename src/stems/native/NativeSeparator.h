@@ -26,6 +26,7 @@ public:
     void separate(const float* waveform, std::size_t frames, std::vector<float>& result);
     void separateRange(const float* waveform, std::size_t frames,
                        std::size_t first, std::size_t count, std::vector<float>& result, std::uint32_t sources = 15);
+    void estimateMasks(const float* waveform, std::size_t frames, std::size_t shiftFrames, std::vector<float>& masks);
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

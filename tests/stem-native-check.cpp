@@ -96,6 +96,7 @@ int main(int argc, char** argv)
     parser.addOption({"gpu-device", "DirectML adapter or CUDA device index", "index", "0"});
     parser.addOption({"list-gpus", "List Windows DXGI adapters and exit"});
     parser.addOption({"hops", "Contiguous output hops", "count", "4"});
+    parser.addOption({"visual-update-hops", "Experimental fast visualization semantic interval; 0 disables", "hops", "0"});
     parser.addOption({"margin", "Extra right margin in hops", "count", "0"});
     parser.addOption({"rate", "Raw input sample rate", "rate", "44100"});
     parser.addOption({"mono", "Downmix input to mono before submission"});
@@ -146,6 +147,8 @@ int main(int argc, char** argv)
         options.provider = provider == "cuda" ? spectrum::stems::NativeSeparator::Provider::Cuda : provider == "directml" ?
             spectrum::stems::NativeSeparator::Provider::DirectML : spectrum::stems::NativeSeparator::Provider::Cpu;
         Controller controller; Controller::Scheduling scheduling{parser.value("hops").toInt(), parser.value("margin").toInt()};
+        scheduling.fastVisualization = parser.value("visual-update-hops").toInt() != 0;
+        if (scheduling.fastVisualization) scheduling.semanticHops = parser.value("visual-update-hops").toInt();
         controller.configure(scheduling); const auto loadBegin = Clock::now(); controller.start(options);
         while (!controller.status().ready) {
             const auto state = controller.status();
@@ -188,7 +191,7 @@ int main(int argc, char** argv)
                 lastOutputWall = now;
                 if (lastEpoch != value.epoch) { ++epochChanges; lastEpoch = value.epoch; lastEnd = -1; }
                 if (lastEnd >= 0 && std::abs(lastEnd - value.sourceTime) > 1. / Controller::Rate) ++unexpectedGaps;
-                lastEnd = value.sourceTime + Controller::Frames / double(Controller::Rate);
+                lastEnd = value.sourceTime + value.frames / double(Controller::Rate);
                 const double inputTime = double(position) / rate;
                 lag.push_back(std::max(0., (inputTime - lastEnd) * 1000)); queue.push_back(value.queueMs); inference.push_back(value.inferenceMs);
                 stft.push_back(value.stftMs); core.push_back(value.coreMs); istft.push_back(value.istftMs);
@@ -196,15 +199,15 @@ int main(int argc, char** argv)
                 require(maxAbs < 16, "Native model output amplitude is invalid");
                 if (rate == Controller::Rate) {
                     const auto first = std::uint64_t(std::llround(value.sourceTime * rate));
-                    for (int frame = 0; frame < Controller::Frames; ++frame) for (int ch = 0; ch < 2; ++ch) {
+                    for (int frame = 0; frame < value.frames; ++frame) for (int ch = 0; ch < 2; ++ch) {
                         const auto index = std::size_t((first + frame) % inputFrames) * 2;
                         const double expected = channels == 1 ? .5 * (input[index] + input[index + 1]) : input[index + ch];
                         maxMixtureError = std::max(maxMixtureError, std::abs(expected - value.audio[4 * 2 * Controller::Frames + frame * 2 + ch]));
                     }
                 }
-                outputFrames += Controller::Frames; ++outputCount;
+                outputFrames += value.frames; ++outputCount;
                 if (recordedFrames < recordLimit) {
-                    const auto frames = std::min(std::uint64_t(Controller::Frames), recordLimit - recordedFrames);
+                    const auto frames = std::min(std::uint64_t(value.frames), recordLimit - recordedFrames);
                     for (int index = 0; index < 5; ++index)
                         require(audioFiles[index]->write(reinterpret_cast<const char*>(value.audio.data() + index * 2 * Controller::Frames), frames * 8) == qint64(frames * 8), "Cannot write audio evidence");
                     recordedFrames += frames;
@@ -243,6 +246,7 @@ int main(int argc, char** argv)
                 row["elapsedSeconds"] = elapsed; row["state"] = QString::fromStdString(state.state); row["provider"] = QString::fromStdString(state.provider);
                 row["outputFrames"] = double(outputFrames); row["inputFrames"] = double(inputCount * spectrum::PcmBlock::CapacityFrames);
                 row["sourceStream"] = double(stream); row["hops"] = scheduling.hops; row["inferenceCount"] = double(state.inferenceCount);
+                row["fastVisualization"] = state.fastVisualization; row["maskAgeMs"] = state.maskAgeMs; row["routingMs"] = state.routingMs;
                 row["skippedInferenceCount"] = double(state.skippedInferenceCount);
                 row["resetInputFrames"] = double(state.resetInputFrames); row["resetOutputFrames"] = double(state.resetOutputFrames);
                 row["inferenceMs"] = state.inferenceMs; row["queueMs"] = state.queueMs;
@@ -264,6 +268,8 @@ int main(int argc, char** argv)
         report["inputFrames"] = double(inputCount * spectrum::PcmBlock::CapacityFrames); report["outputFrames"] = double(outputFrames);
         report["sampleRate"] = rate; report["channels"] = channels; report["hops"] = scheduling.hops; report["marginHops"] = scheduling.marginHops;
         report["inferenceCount"] = double(state.inferenceCount); report["outputPackets"] = double(outputCount);
+        report["fastVisualization"] = state.fastVisualization; report["semanticHops"] = state.semanticHops;
+        report["maskAgeMs"] = state.maskAgeMs; report["routingMs"] = state.routingMs;
         report["skippedInferenceCount"] = double(state.skippedInferenceCount); report["processId"] = double(GetCurrentProcessId());
         report["resetInputFrames"] = double(state.resetInputFrames); report["resetOutputFrames"] = double(state.resetOutputFrames);
         report["droppedInputFrames"] = double(state.droppedFrames); report["droppedOutputFrames"] = double(state.droppedOutputFrames);
@@ -286,7 +292,7 @@ int main(int argc, char** argv)
         if (parser.isSet("require-idle-skip")) require(state.inferenceCount == 0 && maxAbs == 0, "Digital silence still invokes the neural network");
         if (parser.isSet("require-idle-wake")) require(state.inferenceCount > 0 && state.skippedInferenceCount > 0 && maxAbs > 0,
             "Silence bypass did not wake for music");
-        if (!resetEvery && !profileEvery && !pauseEvery) require(firstSourceTime == 0, "Startup skipped valid source audio");
+        if (!scheduling.fastVisualization && !resetEvery && !profileEvery && !pauseEvery) require(firstSourceTime == 0, "Startup skipped valid source audio");
         if (parser.isSet("require-continuous")) require(!state.droppedFrames && !state.droppedOutputFrames && !unexpectedGaps && epochChanges <= 1 + resets + profileChanges + pauses,
             "Native controller lost continuous audio");
         std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).constData() << '\n'; return 0;

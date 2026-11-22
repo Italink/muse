@@ -20,9 +20,9 @@ constexpr std::size_t fftSize = 4096, bins = 2049, hop = 1024;
 
 std::size_t reflected(std::int64_t index, std::size_t length)
 {
+    // Centered STFT indices require at most one reflection at either edge.
     const auto period = static_cast<std::int64_t>(2 * (length - 1));
-    index %= period;
-    if (index < 0) index += period;
+    if (index < 0) index = -index;
     if (index >= static_cast<std::int64_t>(length)) index = period - index;
     return static_cast<std::size_t>(index);
 }
@@ -127,7 +127,7 @@ public:
     ~Impl() { releasePlans(); }
 
     void separate(const float* waveform, std::size_t length, std::size_t first,
-                  std::size_t count, std::vector<float>& result, std::uint32_t sources)
+                  std::size_t count, std::vector<float>& result, std::uint32_t sources, bool masksOnly = false)
     {
         if (!waveform || length != samples || first >= samples || !count || count > samples - first)
             throw std::invalid_argument("Invalid SCNet input context or output range");
@@ -145,18 +145,21 @@ public:
             reuse = std::memcmp(waveform + channel * samples, previousWaveform.data() + channel * samples + count,
                                 (samples - count) * sizeof(float)) == 0;
         timings.stftFramesComputed = timings.stftFramesReused = 0;
+        const auto firstReusable = fftSize / (2 * hop);
+        const auto shift = count / hop;
+        const auto priorLast = std::min(frames - 1, (samples - fftSize / 2) / hop);
+        const auto reusableEnd = reuse && priorLast >= shift ? priorLast - shift + 1 : 0;
+        if (reusableEnd > firstReusable) {
+            for (std::size_t row = 0; row < 4 * bins; ++row) {
+                auto* values = rawSpectrum.data() + row * frames;
+                std::memmove(values + firstReusable, values + firstReusable + shift,
+                             (reusableEnd - firstReusable) * sizeof(float));
+            }
+            timings.stftFramesReused = 2 * (reusableEnd - firstReusable);
+        }
         for (std::size_t channel = 0; channel < 2; ++channel) {
             for (std::size_t frame = 0; frame < frames; ++frame) {
-                const auto priorFrame = frame + count / hop;
-                if (reuse && frame * hop >= fftSize / 2 && priorFrame < frames
-                    && priorFrame * hop + fftSize / 2 <= samples) {
-                    for (std::size_t plane = 2 * channel; plane < 2 * channel + 2; ++plane)
-                        for (std::size_t bin = 0; bin < bins; ++bin)
-                            rawSpectrum[(plane * bins + bin) * frames + frame]
-                                = rawSpectrum[(plane * bins + bin) * frames + priorFrame];
-                    ++timings.stftFramesReused;
-                    continue;
-                }
+                if (frame >= firstReusable && frame < reusableEnd) continue;
                 const auto start = static_cast<std::int64_t>(frame * hop)
                     - static_cast<std::int64_t>(fftSize / 2);
                 for (std::size_t i = 0; i < fftSize; ++i) {
@@ -193,6 +196,34 @@ public:
         const char* outputNames[] = {"stems_spec"};
         session->Run(Ort::RunOptions{nullptr}, inputNames, &input, 1, outputNames, &output, 1);
         const auto afterInference = std::chrono::steady_clock::now();
+        if (masksOnly) {
+            result.resize(8 * bins);
+            const auto last = std::min(frames - 1, samples / hop);
+            const auto begin = last >= 3 ? last - 3 : 0;
+            if (begin < outputFirstFrame || last >= outputFirstFrame + outputFrames)
+                throw std::runtime_error("SCNet output does not cover the mask observation window");
+            for (std::size_t channel = 0; channel < 2; ++channel) for (std::size_t bin = 0; bin < bins; ++bin) {
+                std::array<double, 4> powers{}; double total = 0;
+                for (std::size_t source = 0; source < 4; ++source) {
+                    for (auto frame = begin; frame <= last; ++frame) {
+                        const auto local = frame - outputFirstFrame;
+                        const auto realIndex = ((4 * source + 2 * channel) * bins + bin) * outputFrames + local;
+                        const auto imagIndex = ((4 * source + 2 * channel + 1) * bins + bin) * outputFrames + local;
+                        const double real = frequency[realIndex] * stddev + mean;
+                        const double imag = frequency[imagIndex] * stddev + mean;
+                        powers[source] += real * real + imag * imag;
+                    }
+                    if (!std::isfinite(powers[source])) throw std::runtime_error("SCNet mask contains non-finite power");
+                    total += powers[source];
+                }
+                for (std::size_t source = 0; source < 4; ++source)
+                    result[(source * 2 + channel) * bins + bin] = total > 1e-24 ? float(powers[source] / total) : .25f;
+            }
+            timings.stftMs = std::chrono::duration<double, std::milli>(beforeInference - started).count();
+            timings.inferenceMs = std::chrono::duration<double, std::milli>(afterInference - beforeInference).count();
+            timings.istftMs = 0;
+            return;
+        }
         result.resize(8 * count);
         if (sources != 15) std::fill(result.begin(), result.end(), 0.f);
         overlap.resize(count);
@@ -279,6 +310,12 @@ void NativeScnet::separateRange(const float* waveform, std::size_t frames,
 {
     if (!impl_) throw std::runtime_error("NativeScnet has not loaded a model");
     impl_->separate(waveform, frames, first, count, result, sources);
+}
+void NativeScnet::estimateMasks(const float* waveform, std::size_t length, std::size_t shiftFrames, std::vector<float>& masks)
+{
+    if (!impl_) throw std::runtime_error("NativeScnet has not loaded a model");
+    const auto count = std::min(length, std::max<std::size_t>(hop, shiftFrames));
+    impl_->separate(waveform, length, length - count, count, masks, 0, true);
 }
 
 }

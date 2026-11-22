@@ -107,6 +107,7 @@ struct AnalysisFrame {
     FeatureAvailability features;
     std::uint64_t processingEpoch = 0;
     bool discontinuity = false;
+    bool approximate = false;
     AudioClock clock;
     FrameConfiguration config;
     InputFrame input;

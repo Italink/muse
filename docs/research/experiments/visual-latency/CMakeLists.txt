@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.21)
+project(VisualLatencyProbe LANGUAGES CXX)
+find_package(SpectrumEngine CONFIG REQUIRED)
+add_executable(VisualLatencyProbe ../spectrum-step-response.cpp)
+target_link_libraries(VisualLatencyProbe PRIVATE SpectrumEngine::SpectrumEngine)
+target_compile_features(VisualLatencyProbe PRIVATE cxx_std_17)

@@ -2,6 +2,8 @@
 #include <spectrum/detail/FrameExchange.h>
 #include <spectrum/detail/ConfigurationControl.h>
 #include "StemTrackAnalysis.h"
+#include "StemAudioExchange.h"
+#include "StemPerformance.h"
 #include "NativeStemController.h"
 #include "StreamingResampler.h"
 #include <windows.h>
@@ -10,7 +12,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
-#include <deque>
 #include <functional>
 #include <mutex>
 #include <stdexcept>
@@ -23,7 +24,8 @@ using Controller = stems::NativeStemController;
 using Snapshot = detail::AnalysisSnapshot;
 using TrackAnalysis = stems::detail::StemTrackAnalysis;
 constexpr int Rate = StemAudioBlock::Rate, Frames = StemAudioBlock::Frames;
-constexpr std::size_t TrackCount = 6, AudioCapacity = 16;
+constexpr std::size_t TrackCount = 6;
+using AudioExchange = stems::detail::StemAudioExchange;
 constexpr Feature FeatureBits[] = {Feature::Level, Feature::Spectrum, Feature::Energy, Feature::Onset, Feature::Accent, Feature::Beat};
 std::size_t indexOf(Stem stem) {
     const auto index = static_cast<std::size_t>(stem);
@@ -34,20 +36,10 @@ StemWork addWork(StemWork a, const StemWork& b) {
     a.frames += b.frames; a.spectrumTicks += b.spectrumTicks; a.levelTicks += b.levelTicks;
     a.rhythmFftTicks += b.rhythmFftTicks; a.tempoTicks += b.tempoTicks; return a;
 }
-struct AudioQueue {
-    std::mutex mutex;
-    std::deque<std::shared_ptr<const StemAudioBlock>> blocks;
-    std::uint64_t dropped = 0;
-    std::atomic<bool> closed{false};
-    void clear() { std::lock_guard lock(mutex); blocks.clear(); }
-    void push(std::shared_ptr<const StemAudioBlock> block) {
-        std::lock_guard lock(mutex);
-        if (blocks.size() == AudioCapacity) { blocks.pop_front(); dropped += Frames; }
-        blocks.push_back(std::move(block));
-    }
-};
 struct Shared {
     std::mutex mutex;
+    std::condition_variable updates;
+    std::uint64_t updateSequence = 0;
     std::function<void()> wakeInput;
     void notify() { if (wakeInput) wakeInput(); }
     bool stopping = false;
@@ -59,11 +51,14 @@ struct Shared {
     std::array<std::array<std::size_t, 6>, TrackCount> references{};
     std::array<std::size_t, TrackCount> analysisReaders{}, audioReaders{};
     std::array<std::shared_ptr<detail::FrameExchange>, TrackCount> exchanges;
-    std::array<std::vector<std::weak_ptr<AudioQueue>>, TrackCount> audioQueues;
+    std::array<std::weak_ptr<AudioExchange>, TrackCount> audioExchanges;
     StemStatus status;
     std::array<std::uint64_t, TrackCount> eventWatermarks{}, analysisEpochs{};
     std::array<std::array<std::uint64_t, 3>, TrackCount> eventTotals{};
     std::uint64_t pipelineSerial = 0;
+    void publishUpdate() {
+        status.updateSequence = ++updateSequence; updates.notify_all();
+    }
     Shared() {
         analysisRevision.fill(1);
     }
@@ -126,29 +121,25 @@ int availableThreads() {
     return std::min(4, count);
 }
 void validateOptions(const StemOptions& options) {
-    const auto hops = int(options.profile), backend = int(options.backend), quality = int(options.quality);
-    if ((hops != 1 && hops != 2 && hops != 4 && hops != 8) || options.extraContextHops < 0 || options.extraContextHops > 7 ||
-        options.cpuThreads < 0 || options.cpuThreads > 256 || options.gpuDevice < 0 || backend < 0 || backend > 2 || quality < 0 || quality > 5)
+    stems::detail::performancePreset(options.performance);
+    const auto backend = int(options.backend);
+    if (options.gpuDevice < 0 || backend < 0 || backend > 2)
         throw std::invalid_argument("Invalid stem options");
-    if ((options.quality == StemQuality::CpuRealtime || options.quality == StemQuality::CpuBalanced) && options.backend != StemBackend::Cpu)
-        throw std::invalid_argument("CPU model quality requires the CPU backend");
 }
 stems::NativeSeparator::Options resolve(const StemOptions& options) {
-    static const wchar_t* names[] = {L"scnet-0.975-fp16.onnx", L"scnet-1.95-fp16.onnx", L"scnet-3.9-fp16.onnx",
-        L"scnet-0.4875-fp16.onnx", L"scnet-0.4875-int8-lstm-linear.onnx", L"scnet-0.975-int8-lstm-linear.onnx"};
     stems::NativeSeparator::Options result;
-    if (options.modelPath.empty() && options.modelBundle.empty()) throw std::runtime_error("No stem model bundle or model path configured");
-    result.modelPath = std::filesystem::absolute(options.modelPath.empty() ? options.modelBundle / names[int(options.quality)] : options.modelPath);
+    if (options.modelBundle.empty()) throw std::runtime_error("No stem model bundle configured");
+    result.modelPath = std::filesystem::absolute(options.modelBundle / stems::detail::performancePreset(options.performance).modelFile);
     result.runtimeDirectory = std::filesystem::absolute(options.runtimeDirectory.empty() ? result.modelPath.parent_path() / "runtime" : options.runtimeDirectory);
     if (!std::filesystem::is_regular_file(result.modelPath)) throw std::runtime_error("Stem ONNX model file was not found");
     result.provider = static_cast<stems::NativeProvider>(options.backend);
-    result.cpuThreads = options.cpuThreads ? options.cpuThreads : availableThreads(); result.gpuDevice = options.gpuDevice;
-    result.reuseInputTransforms = options.reuseInputTransforms;
+    result.cpuThreads = availableThreads(); result.gpuDevice = options.gpuDevice;
+    result.reuseInputTransforms = true;
     return result;
 }
 bool sameModel(const StemOptions& a, const StemOptions& b) {
-    return std::tie(a.modelBundle, a.modelPath, a.runtimeDirectory, a.quality, a.backend, a.cpuThreads, a.gpuDevice, a.reuseInputTransforms)
-        == std::tie(b.modelBundle, b.modelPath, b.runtimeDirectory, b.quality, b.backend, b.cpuThreads, b.gpuDevice, b.reuseInputTransforms);
+    return std::tie(a.modelBundle, a.runtimeDirectory, a.performance, a.backend, a.gpuDevice)
+        == std::tie(b.modelBundle, b.runtimeDirectory, b.performance, b.backend, b.gpuDevice);
 }
 AudioClock clockAt(std::uint64_t stream, double time) {
     const auto samples = static_cast<std::uint64_t>(std::llround(std::max(0., time) * Rate));
@@ -157,8 +148,10 @@ AudioClock clockAt(std::uint64_t stream, double time) {
 }
 
 struct StemAudioReader::Impl {
-    std::shared_ptr<AudioQueue> queue;
+    std::shared_ptr<AudioExchange> exchange;
     std::shared_ptr<Lease> lease;
+    std::size_t cursor = 0;
+    ~Impl() { if (exchange) exchange->detach(cursor); }
 };
 StemAudioReader::StemAudioReader(std::unique_ptr<Impl> value) : impl_(std::move(value)) {}
 StemAudioReader::~StemAudioReader() = default;
@@ -166,12 +159,9 @@ StemAudioReader::StemAudioReader(StemAudioReader&&) noexcept = default;
 StemAudioReader& StemAudioReader::operator=(StemAudioReader&&) noexcept = default;
 bool StemAudioReader::read(StemAudioBlock& result) {
     if (!impl_) return false;
-    std::lock_guard lock(impl_->queue->mutex);
-    if (impl_->queue->blocks.empty()) return false;
-    result = *impl_->queue->blocks.front(); impl_->queue->blocks.pop_front();
-    result.droppedFrames = impl_->queue->dropped; impl_->queue->dropped = 0; return true;
+    return impl_->exchange->read(impl_->cursor, result);
 }
-bool StemAudioReader::closed() const noexcept { return !impl_ || impl_->queue->closed.load(std::memory_order_acquire); }
+bool StemAudioReader::closed() const noexcept { return !impl_ || impl_->exchange->closed(); }
 
 struct StemAnalyzer::Impl {
     std::shared_ptr<Shared> shared = std::make_shared<Shared>();
@@ -181,7 +171,7 @@ struct StemAnalyzer::Impl {
         stop();
         for (auto& exchange : shared->exchanges) if (exchange) exchange->close();
         std::lock_guard lock(shared->mutex);
-        for (auto& queues : shared->audioQueues) for (auto& weak : queues) if (auto queue = weak.lock()) queue->closed.store(true);
+        for (auto& weak : shared->audioExchanges) if (auto exchange = weak.lock()) exchange->close();
     }
     void stop() {
         std::lock_guard operation(lifecycle);
@@ -190,6 +180,7 @@ struct StemAnalyzer::Impl {
     void stopUnlocked() {
         { std::lock_guard lock(shared->mutex); shared->stopping = true; shared->notify(); }
         if (thread.joinable()) thread.join();
+        { std::lock_guard lock(shared->mutex); shared->publishUpdate(); }
     }
     void run(PcmReader source) {
         { std::lock_guard lock(shared->mutex); shared->wakeInput = [&source] { source.interruptWait(); }; }
@@ -198,6 +189,7 @@ struct StemAnalyzer::Impl {
             ~WakeGuard() { std::lock_guard lock(state->mutex); state->wakeInput = {}; }
         } wakeGuard{shared};
         Controller controller;
+        controller.setOutputNotifier([&source] { source.interruptWait(); });
         std::array<Track, TrackCount> tracks;
         std::array<Feature, TrackCount> demands{};
         std::array<std::size_t, TrackCount> audioDemand{};
@@ -216,19 +208,21 @@ struct StemAnalyzer::Impl {
         bool active = false;
         InputState previousInput = InputState::WaitingForInput;
         double lastEnd = -1;
+        std::uint64_t announcedOutput = 0, announcedGeneration = 0;
+        ConfigRevision announcedRevision = 0;
+        StemState announcedState = StemState::Stopped;
+        bool announcedReady = false;
         stems::StreamingResampler mixtureResampler;
-        std::vector<float> converted, mixturePending;
+        std::vector<float> converted, mixtureResampled;
+        stems::detail::StereoRingBuffer mixturePending;
+        Controller::Output mixtureOutput, nativeOutput;
         int mixtureRate = 0, mixtureChannels = 0;
         std::uint64_t mixtureExpected = 0, mixtureEmitted = 0;
         double mixtureOrigin = 0;
         std::optional<std::uint64_t> transportBaseline;
-        const auto queueList = [&](std::size_t track) {
-            std::vector<std::shared_ptr<AudioQueue>> result;
+        const auto audioExchange = [&](std::size_t track) {
             std::lock_guard lock(shared->mutex);
-            auto& queues = shared->audioQueues[track];
-            queues.erase(std::remove_if(queues.begin(), queues.end(), [](const auto& weak) { return weak.expired(); }), queues.end());
-            for (auto& weak : queues) if (auto queue = weak.lock()) result.push_back(std::move(queue));
-            return result;
+            return shared->audioExchanges[track].lock();
         };
         const auto flush = [&](InputState input, const std::optional<Error>& failure = std::nullopt) {
             ++pipeline; nativeEpoch = 0; lastEnd = -1; mixtureRate = 0; mixturePending.clear();
@@ -238,7 +232,7 @@ struct StemAnalyzer::Impl {
                 track.snapshot.config.revision = configRevisions[index];
                 detail::InputDescriptor descriptor; descriptor.error = failure;
                 if (exchanges[index]) { exchanges[index]->setDescriptor(descriptor); exchanges[index]->publish(track.snapshot); }
-                for (auto& queue : queueList(index)) queue->clear();
+                if (auto exchange = audioExchange(index)) exchange->clear();
             }
         };
         const auto stopController = [&] {
@@ -248,11 +242,12 @@ struct StemAnalyzer::Impl {
             totalInputDrop += status.droppedFrames; totalOutputDrop += status.droppedOutputFrames; active = false;
         };
         const auto publish = [&](const Controller::Output& output) {
+            const auto consumedAt = std::chrono::steady_clock::now();
             if (output.streamId != source.streamId() || source.state() != InputState::Running) return;
             if ((nativeEpoch && nativeEpoch != output.epoch) || (lastEnd >= 0 && std::abs(output.sourceTime - lastEnd) > 1. / Rate))
                 flush(InputState::Running);
             nativeEpoch = output.epoch;
-            const auto end = output.sourceTime + Frames / double(Rate);
+            const auto end = output.sourceTime + output.frames / double(Rate);
             for (std::size_t index = 0; index < TrackCount; ++index) {
                 if (!any(demands[index]) && !audioDemand[index]) continue;
                 const auto required = index == std::size_t(Stem::Accompaniment) ? 7u : 1u << index;
@@ -261,7 +256,7 @@ struct StemAnalyzer::Impl {
                 const float* samples = nullptr;
                 if (index < 5) samples = output.audio.data() + index * Frames * 2;
                 else {
-                    for (std::size_t i = 0; i < derived.size(); ++i) derived[i] = output.audio[i] + output.audio[Frames * 2 + i] + output.audio[Frames * 4 + i];
+                    for (int i = 0; i < output.frames * 2; ++i) derived[i] = output.audio[i] + output.audio[Frames * 2 + i] + output.audio[Frames * 4 + i];
                     samples = derived.data();
                 }
                 auto& track = tracks[index];
@@ -272,10 +267,11 @@ struct StemAnalyzer::Impl {
                     } else if (track.configRevision != configRevisions[index]) {
                         track.analysis->setConfig(configs[index]); track.configRevision = configRevisions[index];
                     }
-                    track.analysis->push(samples, Frames); track.analysis->snapshot(track.snapshot);
+                    track.analysis->push(samples, output.frames); track.analysis->snapshot(track.snapshot);
                     auto& snapshot = track.snapshot;
                     snapshot.clock = clockAt(stream, end); snapshot.input = {InputState::Running, InputKind::Pcm, {Rate, 2}, true};
                     snapshot.processingEpoch = track.epoch; snapshot.config.revision = track.configRevision;
+                    snapshot.approximate = output.approximate;
                     snapshot.rhythm.featureTime += track.origin;
                     for (const auto& observation : track.analysis->events()) {
                         const auto clock = clockAt(stream, track.origin + observation.time);
@@ -295,19 +291,21 @@ struct StemAnalyzer::Impl {
                         snapshot.events[i] = track.history[(track.eventSequence - snapshot.eventCount + i) % AudioAnalyzer::EventHistoryCapacity];
                     exchanges[index]->publish(snapshot);
                 }
-                if (audioDemand[index]) {
-                    auto block = std::make_shared<StemAudioBlock>();
-                    block->clock = clockAt(stream, output.sourceTime); block->epoch = pipeline; block->generation = pipeline;
-                    block->inputSampleRate = output.inputSampleRate; block->batchOffsetFrames = output.batchOffsetFrames; block->silent = output.silent;
-                    block->inferenceMs = output.inferenceMs; block->queueMs = output.queueMs; block->latencyMs = output.latencyMs;
-                    block->resamplerDelayMs = output.resamplerDelayMs; block->stftMs = output.stftMs; block->coreMs = output.coreMs; block->istftMs = output.istftMs;
-                    std::copy_n(samples, block->samples.size(), block->samples.begin());
-                    for (auto& queue : queueList(index)) queue->push(block);
-                }
+                if (audioDemand[index]) if (auto exchange = audioExchange(index)) exchange->publish([&](StemAudioBlock& block) {
+                    block.clock = clockAt(stream, output.sourceTime); block.epoch = pipeline; block.generation = pipeline;
+                    block.inputSampleRate = output.inputSampleRate; block.batchOffsetFrames = output.batchOffsetFrames; block.silent = output.silent;
+                    block.inferenceMs = output.inferenceMs; block.queueMs = output.queueMs; block.latencyMs = output.latencyMs;
+                    block.resamplerDelayMs = output.resamplerDelayMs; block.stftMs = output.stftMs; block.coreMs = output.coreMs; block.istftMs = output.istftMs;
+                    std::copy_n(samples, block.samples.size(), block.samples.begin());
+                });
                 track.lastEnd = end;
             }
             lastEnd = end;
             std::lock_guard lock(shared->mutex); ++shared->status.outputCount; shared->status.lastSourceEndTime = end;
+            shared->status.nativeReadyAt = output.readyAt;
+            shared->status.outputWaitMs = output.readyAt == std::chrono::steady_clock::time_point{} ? 0 :
+                std::chrono::duration<double, std::milli>(consumedAt - output.readyAt).count();
+            shared->status.analysisPublishedAt = std::chrono::steady_clock::now();
         };
         try {
             while (true) {
@@ -322,11 +320,17 @@ struct StemAnalyzer::Impl {
                 bool needed = false;
                 for (std::size_t i = 0; i < TrackCount; ++i) if (i != std::size_t(Stem::Mixture) && (any(demands[i]) || audioDemand[i])) needed = true;
                 const bool mixtureNeeded = any(demands[4]) || audioDemand[4];
+                const auto scheduling = [&](const StemOptions& value) {
+                    const auto preset = stems::detail::performancePreset(value.performance);
+                    Controller::Scheduling result;
+                    result.hops = preset.hops; result.inputQueueLimitMs = preset.inputQueueLimitMs;
+                    return result;
+                };
                 if (revision != applied) {
                     const bool reload = !sameModel(options, next);
                     if (active && reload) stopController();
                     options = next; applied = revision; failedRevision = 0;
-                    if (active) controller.configure({int(options.profile), options.extraContextHops});
+                    if (active) controller.configure(scheduling(options));
                     flush(InputState::WaitingForInput);
                 }
                 if (!needed && active) { stopController(); flush(InputState::WaitingForInput); }
@@ -341,7 +345,7 @@ struct StemAnalyzer::Impl {
                 if (needed && !active && failedRevision != revision) {
                     try {
                         const auto native = resolve(options);
-                        controller.configure({int(options.profile), options.extraContextHops}); controller.start(native); active = true;
+                        controller.configure(scheduling(options)); controller.start(native); active = true;
                         flush(InputState::WaitingForInput);
                         std::lock_guard lock(shared->mutex); shared->status.modelPath = native.modelPath; shared->status.error.clear(); shared->status.failure.reset(); shared->status.state = StemState::Loading;
                     } catch (const std::exception& error) {
@@ -383,22 +387,21 @@ struct StemAnalyzer::Impl {
                         mixtureExpected = incoming.clock.positionSamples + incoming.frames; converted.resize(incoming.frames * 2);
                         for (std::size_t i = 0; i < incoming.frames; ++i) for (int ch = 0; ch < 2; ++ch)
                             converted[i * 2 + ch] = incoming.samples[i * channels + std::min(ch, channels - 1)];
-                        mixtureResampler.push(converted.data(), incoming.frames, mixturePending);
-                        std::size_t consumed = 0;
-                        while (mixturePending.size() - consumed >= Frames * 2) {
-                            Controller::Output output; output.tracksMask = 16; output.streamId = stream; output.epoch = 1;
+                        mixtureResampled.clear(); mixtureResampler.push(converted.data(), incoming.frames, mixtureResampled);
+                        mixturePending.append(mixtureResampled.data(), mixtureResampled.size() / 2);
+                        while (mixturePending.size() >= Frames) {
+                            auto& output = mixtureOutput; output.tracksMask = 16; output.streamId = stream; output.epoch = 1;
                             output.sourceTime = mixtureOrigin + mixtureEmitted / double(Rate); output.inputSampleRate = rate;
                             output.latencyMs = Frames * 1000. / Rate; output.resamplerDelayMs = mixtureResampler.delaySeconds() * 1000;
-                            std::copy_n(mixturePending.data() + consumed, Frames * 2, output.audio.data() + Frames * 8);
-                            publish(output); consumed += Frames * 2; mixtureEmitted += Frames;
+                            std::copy_n(mixturePending.data(), Frames * 2, output.audio.data() + Frames * 8);
+                            output.readyAt = std::chrono::steady_clock::now();
+                            publish(output); mixturePending.discard(Frames); mixtureEmitted += Frames;
                         }
-                        if (consumed) mixturePending.erase(mixturePending.begin(), mixturePending.begin() + static_cast<std::ptrdiff_t>(consumed));
                     }
                 }
                 { std::lock_guard lock(shared->mutex); shared->status.maxPcmDrainFrames = std::max(shared->status.maxPcmDrainFrames, drained); }
                 if (active) {
-                    Controller::Output output;
-                    while (controller.take(output)) if (output.generation == controller.status().generation) publish(output);
+                    while (controller.take(nativeOutput)) if (nativeOutput.generation == controller.status().generation) publish(nativeOutput);
                     const auto native = controller.status();
                     if (native.state == "error") {
                         const auto message = native.error; stopController(); failedRevision = revision;
@@ -414,7 +417,10 @@ struct StemAnalyzer::Impl {
                 {
                     std::lock_guard lock(shared->mutex); auto& status = shared->status;
                     status.targetRevision = shared->revision; status.appliedRevision = applied; status.generation = pipeline;
-                    status.streamId = stream; status.hops = int(options.profile);
+                    const auto preset = stems::detail::performancePreset(options.performance);
+                    status.streamId = stream; status.hops = preset.hops;
+                    status.performance = options.performance; status.inputQueueLimitMs = preset.inputQueueLimitMs;
+                    status.outputFrames = Frames;
                     status.ready = active ? native.ready : !needed && mixtureNeeded;
                     status.contextFrames = active ? native.contextFrames : 0; status.cpuThreads = active ? native.cpuThreads : 0;
                     status.provider = active ? native.provider : "none"; status.modelFamily = active ? native.modelFamily : "";
@@ -426,7 +432,7 @@ struct StemAnalyzer::Impl {
                     status.stftMs = active ? native.stftMs : 0; status.coreMs = active ? native.coreMs : 0; status.istftMs = active ? native.istftMs : 0;
                     status.maxInferenceMs = std::max(status.maxInferenceMs, native.maxInferenceMs); status.maxInputQueueMs = std::max(status.maxInputQueueMs, native.maxInputQueueMs);
                     status.resetOutputFrames = native.resetOutputFrames;
-                    if (failedRevision != revision) status.state = !needed ? !mixtureNeeded ? StemState::Idle : running ? StemState::Running : StemState::WaitingForInput : !native.ready ? native.state == "warming" ? StemState::Warming : StemState::Loading :
+                    if (failedRevision != revision) status.state = !needed ? !mixtureNeeded ? StemState::Idle : running ? StemState::Running : StemState::WaitingForInput : native.state == "warming" ? StemState::Warming : !native.ready ? StemState::Loading :
                         !running ? StemState::WaitingForInput : native.state == "silent" ? StemState::Silent : StemState::Running;
                     if (failedRevision != revision && input == InputState::Failed) {
                         status.state = StemState::Failed; status.ready = false;
@@ -438,6 +444,11 @@ struct StemAnalyzer::Impl {
                         auto& track = status.tracks[i]; track.requested = demands[i]; track.analysisReaders = shared->analysisReaders[i]; track.audioReaders = audioDemand[i];
                         track.work = tracks[i].completedWork;
                         if (tracks[i].analysis) track.work = addWork(track.work, tracks[i].analysis->work());
+                    }
+                    if (status.outputCount != announcedOutput || status.generation != announcedGeneration || status.state != announcedState ||
+                        status.appliedRevision != announcedRevision || status.ready != announcedReady) {
+                        announcedOutput = status.outputCount; announcedGeneration = status.generation; announcedState = status.state;
+                        announcedRevision = status.appliedRevision; announcedReady = status.ready; shared->publishUpdate();
                     }
                 }
                 source.waitForData(std::chrono::milliseconds(20));
@@ -458,6 +469,7 @@ struct StemAnalyzer::Impl {
             for (std::size_t i = 0; i < TrackCount; ++i) {
                 shared->eventWatermarks[i] = tracks[i].eventSequence; shared->eventTotals[i] = tracks[i].eventTotals; shared->analysisEpochs[i] = tracks[i].epoch;
             }
+            shared->publishUpdate();
         }
     }
 };
@@ -469,7 +481,8 @@ Result<void> StemAnalyzer::start(PcmReader input, const StemOptions& options) {
     catch (const std::exception& error) { return Error{ErrorCode::InvalidConfiguration, error.what()}; }
     std::lock_guard operation(impl_->lifecycle);
     impl_->stopUnlocked();
-    { std::lock_guard lock(impl_->shared->mutex); impl_->shared->stopping = false; impl_->shared->options = options; ++impl_->shared->revision; impl_->shared->status = {}; impl_->shared->status.state = StemState::Idle; }
+    { std::lock_guard lock(impl_->shared->mutex); impl_->shared->stopping = false; impl_->shared->options = options; ++impl_->shared->revision;
+        impl_->shared->status = {}; impl_->shared->status.state = StemState::Idle; impl_->shared->publishUpdate(); }
     impl_->thread = std::thread([owner = impl_.get(), source = std::move(input)]() mutable { owner->run(std::move(source)); }); return {};
 }
 void StemAnalyzer::stop() { impl_->stop(); }
@@ -477,40 +490,31 @@ AnalysisReader StemAnalyzer::reader(Stem stem, Feature features) {
     if (!validFeatures(features) || !any(features)) throw std::invalid_argument("Select at least one supported analysis feature");
     const auto index = indexOf(stem);
     std::shared_ptr<detail::FrameExchange> exchange;
-    { std::lock_guard lock(impl_->shared->mutex); auto& slot = impl_->shared->exchanges[index]; if (!slot) slot = std::make_shared<detail::FrameExchange>(); exchange = slot; }
+    { std::lock_guard lock(impl_->shared->mutex); auto& slot = impl_->shared->exchanges[index]; if (!slot) slot = std::make_shared<detail::FrameExchange>(false, true); exchange = slot; }
     auto lease = std::make_shared<Lease>(impl_->shared, index, features, false);
     return exchange->reader(features, std::move(lease));
 }
 StemAudioReader StemAnalyzer::audioReader(Stem stem) {
     const auto index = indexOf(stem); auto state = impl_->shared;
-    auto queue = std::make_shared<AudioQueue>();
+    std::shared_ptr<AudioExchange> exchange;
     {
-        std::lock_guard lock(state->mutex); auto& queues = state->audioQueues[index];
-        queues.erase(std::remove_if(queues.begin(), queues.end(), [](const auto& weak) { return weak.expired(); }), queues.end());
-        if (queues.size() >= AudioAnalyzer::ReaderCapacity) throw std::length_error("Stem audio reader capacity exceeded");
-        queues.push_back(queue);
+        std::lock_guard lock(state->mutex); exchange = state->audioExchanges[index].lock();
+        if (!exchange) { exchange = std::make_shared<AudioExchange>(); state->audioExchanges[index] = exchange; }
     }
-    auto result = std::make_unique<StemAudioReader::Impl>(); result->queue = std::move(queue);
+    auto result = std::make_unique<StemAudioReader::Impl>();
+    result->cursor = exchange->attach(); result->exchange = std::move(exchange);
     result->lease = std::make_shared<Lease>(state, index, Feature::None, true);
     return StemAudioReader(std::move(result));
 }
 Result<ConfigRevision> StemAnalyzer::configureSeparation(const StemPatch& patch) {
     auto state = impl_->shared; std::lock_guard lock(state->mutex); auto next = state->options;
     if (patch.modelBundle) next.modelBundle = *patch.modelBundle;
-    if (patch.modelPath) next.modelPath = *patch.modelPath;
     if (patch.runtimeDirectory) next.runtimeDirectory = *patch.runtimeDirectory;
-    if (patch.quality) {
-        next.quality = *patch.quality;
-        if (!patch.modelPath) { if (next.modelBundle.empty() && !next.modelPath.empty()) next.modelBundle = next.modelPath.parent_path(); next.modelPath.clear(); }
-    }
+    if (patch.performance) next.performance = *patch.performance;
     if (patch.backend) next.backend = *patch.backend;
-    if (patch.profile) next.profile = *patch.profile;
-    if (patch.cpuThreads) next.cpuThreads = *patch.cpuThreads;
     if (patch.gpuDevice) next.gpuDevice = *patch.gpuDevice;
-    if (patch.extraContextHops) next.extraContextHops = *patch.extraContextHops;
-    if (patch.reuseInputTransforms) next.reuseInputTransforms = *patch.reuseInputTransforms;
     try { validateOptions(next); } catch (const std::exception& error) { return Error{ErrorCode::InvalidConfiguration, error.what()}; }
-    if (!sameModel(state->options, next) || state->options.profile != next.profile || state->options.extraContextHops != next.extraContextHops) {
+    if (!sameModel(state->options, next)) {
         state->options = std::move(next); ++state->revision; state->notify();
     }
     return state->revision;
@@ -533,4 +537,13 @@ Result<ConfigRevision> StemAnalyzer::configureAnalysis(const ConfigPatch& patch,
     state->notify(); return stem ? state->analysisRevision[indexOf(*stem)] : state->analysisSerial;
 }
 StemStatus StemAnalyzer::status() const { std::lock_guard lock(impl_->shared->mutex); return impl_->shared->status; }
+bool StemAnalyzer::waitForUpdate(std::uint64_t& sequence, std::chrono::milliseconds timeout) const {
+    if (timeout.count() < 0) throw std::invalid_argument("Stem update timeout must be nonnegative");
+    auto state = impl_->shared; std::unique_lock lock(state->mutex);
+    if (!state->updates.wait_for(lock, timeout, [&] { return state->updateSequence != sequence; })) return false;
+    sequence = state->updateSequence; return true;
+}
+void StemAnalyzer::interruptUpdateWait() const {
+    std::lock_guard lock(impl_->shared->mutex); impl_->shared->publishUpdate();
+}
 }

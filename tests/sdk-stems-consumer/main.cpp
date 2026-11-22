@@ -11,10 +11,11 @@ namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
 template<class Predicate> void waitFor(spectrum::StemAnalyzer& stems, Predicate predicate) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    auto sequence = stems.status().updateSequence;
     while (!predicate()) {
         require(stems.status().error.empty(), stems.status().error.c_str());
         require(std::chrono::steady_clock::now() < deadline, "Native SDK state timed out");
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        stems.waitForUpdate(sequence, std::chrono::milliseconds(20));
     }
 }
 }
@@ -31,10 +32,9 @@ int wmain(int argc, wchar_t** argv)
         }
         AudioSession session;
         StemAnalyzer stems;
-        StemOptions options; options.modelPath = argv[1]; options.runtimeDirectory = argv[2];
+        StemOptions options; options.modelBundle = argv[1]; options.runtimeDirectory = argv[2];
         const bool cpu = argc > 4 && std::wstring(argv[4]) == L"cpu";
         options.backend = cpu ? StemBackend::Cpu : StemBackend::DirectML;
-        options.profile = cpu ? StemProfile::Efficient : StemProfile::LowLatency;
         std::optional<AnalysisReader> level;
         level.emplace(stems.reader(Stem::Vocals, Feature::Level));
         const auto accepted = stems.start(session.pcmReader(), options);
@@ -44,6 +44,8 @@ int wmain(int argc, wchar_t** argv)
         require(bool(started), started ? "" : started.error().message.c_str());
         waitFor(stems, [&] { return level->read().level.ready && stems.status().tracks[3].work.levelTicks > 0; });
         auto status = stems.status(); const auto context = status.contextFrames;
+        require(status.performance == StemPerformance::Balanced && !level->read().approximate && status.outputFrames == 1024,
+            "SDK did not select the balanced full-separation preset");
         require(status.inferenceCount > 0 && status.tracks[3].work.spectrumTicks == 0 && status.tracks[3].work.tempoTicks == 0,
             "Vocal level subscription generated spectrum or tempo work");
         for (int i = 0; i < 3; ++i) require(status.tracks[i].work.frames == 0, "Unsubscribed stem performed analysis");
@@ -68,6 +70,15 @@ int wmain(int argc, wchar_t** argv)
             "Derived accompaniment caused unsolicited bass or other analysis");
         spectrum.reset(); beat.reset(); audio.reset(); accompaniment.reset();
         waitFor(stems, [&] { return stems.status().tracks[3].requested == Feature::Level && stems.status().tracks[0].requested == Feature::None; });
+        for (const auto performance : {StemPerformance::LowLatency, StemPerformance::Quality, StemPerformance::Balanced}) {
+            const auto before = stems.status().targetRevision;
+            StemPatch patch; patch.performance = performance;
+            const auto updated = stems.configureSeparation(patch); require(bool(updated), "SDK preset switch failed");
+            const auto expectedFrames = performance == StemPerformance::LowLatency ? 21499u : performance == StemPerformance::Quality ? 85995u : 42998u;
+            waitFor(stems, [&] { const auto value = stems.status(); return value.ready && value.performance == performance &&
+                value.contextFrames == expectedFrames && value.appliedRevision == value.targetRevision && level->read().level.ready; });
+            require(stems.status().targetRevision == before + 1 && !level->read().approximate, "Preset was not one atomic full-separation update");
+        }
         session.setPaused(true);
         waitFor(stems, [&] { return level->read().input.state == InputState::Paused; });
         require(!level->read().level.ready, "Pause kept stale separated level data ready");

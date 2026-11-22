@@ -1,13 +1,14 @@
 add_subdirectory(native)
 set(SPECTRUM_ORT_RUNTIME_DIR "${SPECTRUM_ORT_RUNTIME_DIR}" PARENT_SCOPE)
 add_library(SpectrumStemRuntime STATIC NativeStemController.h NativeStemController.cpp
-    StreamingResampler.h StreamingResampler.cpp)
+    StreamingResampler.h StreamingResampler.cpp StereoRingBuffer.h ReusableQueue.h
+    StreamingMaskRouter.h StreamingMaskRouter.cpp MaskUpdateWorker.h MaskUpdateWorker.cpp)
 target_include_directories(SpectrumStemRuntime PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>)
 target_link_libraries(SpectrumStemRuntime PUBLIC SpectrumEngine PRIVATE spectrum_native_demucs)
 target_compile_options(SpectrumStemRuntime PRIVATE /utf-8 /W4)
 target_compile_definitions(SpectrumStemRuntime PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 set_target_properties(SpectrumStemRuntime PROPERTIES FOLDER "engine" EXPORT_NAME StemsRuntime)
-add_library(SpectrumEngineStems STATIC StemAnalyzer.cpp StemTrackAnalysis.h StemTrackAnalysis.cpp ../spectrum/Stems.h)
+add_library(SpectrumEngineStems STATIC StemAnalyzer.cpp StemPerformance.h StemTrackAnalysis.h StemTrackAnalysis.cpp StemAudioExchange.h ../spectrum/Stems.h)
 add_library(SpectrumEngine::Stems ALIAS SpectrumEngineStems)
 target_link_libraries(SpectrumEngineStems PUBLIC SpectrumEngine PRIVATE SpectrumStemRuntime spectrum_native_demucs)
 target_compile_options(SpectrumEngineStems PRIVATE /utf-8 /W4 /wd4324)
