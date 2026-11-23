@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-import {createServer,repoRoot} from '../webbenchmark/server.mjs';
+import {createServer,repoRoot} from './server.mjs';
 import {stemFixture} from './verify-stems.mjs';
 const require=createRequire(import.meta.url),{chromium}=require(path.join(repoRoot,'build/web-tools/node_modules/playwright'));
 const server=await createServer(0),browser=await chromium.launch({headless:true,executablePath:process.env.SPECTRUM_BROWSER??'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
 try{
-  const page=await browser.newPage({viewport:{width:480,height:320}});await page.goto(`http://127.0.0.1:${server.address().port}/visualizer/`);
+  const page=await browser.newPage({viewport:{width:480,height:320}});await page.goto(`http://127.0.0.1:${server.address().port}/wallpaper/`);
   const result=await page.evaluate(async raw=>{
     const [{VisualResponse,decodeNativeFrame},{ShaderRenderer},shader]=await Promise.all([import('./audio-frame.mjs'),import('./renderer.mjs'),fetch('./zippy-zaps.frag').then(r=>r.text())]);
     const canvas=document.createElement('canvas'),renderer=new ShaderRenderer(canvas,shader,()=>{}),gl=canvas.getContext('webgl2');

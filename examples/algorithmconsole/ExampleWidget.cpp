@@ -171,7 +171,7 @@ struct ExampleWidget::Impl {
     explicit Impl(ExampleWidget *owner)
         : window(owner)
     {
-        window->setWindowTitle("muse · 实时音乐频谱");
+        window->setWindowTitle("muse · 算法控制台");
         window->resize(1200, 1040);
         window->setMinimumSize(900, 800);
         auto *layout = new QVBoxLayout(window);

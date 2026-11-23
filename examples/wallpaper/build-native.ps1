@@ -19,7 +19,7 @@ if (-not $QtRoot) {
 if (-not $QtRoot -or -not (Test-Path -LiteralPath (Join-Path $QtRoot 'lib/cmake/Qt6/Qt6Config.cmake'))) {
     throw 'Set QTDIR or pass -QtRoot with a Qt 6 installation.'
 }
-$bridgeBuild = Join-Path $repositoryRoot 'build/web-native'
+$bridgeBuild = Join-Path $repositoryRoot 'build/wallpaper'
 $bridgeObjects = Join-Path $bridgeBuild 'obj'
 $engineCache = Join-Path $repositoryRoot 'build/windows-msvc-release/CMakeCache.txt'
 $cacheEntries = @{}
@@ -31,7 +31,12 @@ if (Test-Path -LiteralPath $engineCache) {
     }
 }
 if (-not $ModelBundle) { $ModelBundle = $cacheEntries['SPECTRUM_STEM_MODEL_DIR'] }
-if (-not $ModelBundle) { $ModelBundle = Join-Path $repositoryRoot 'build/windows-msvc-release/examples/qtdemo/stems' }
+if (-not $ModelBundle) {
+    $ModelBundle = Join-Path $repositoryRoot 'build/windows-msvc-release/examples/algorithmconsole/stems'
+    if (-not (Test-Path -LiteralPath $ModelBundle -PathType Container)) {
+        $ModelBundle = Join-Path $repositoryRoot 'build/web-native/stems'
+    }
+}
 if (-not $RuntimeDirectory) { $RuntimeDirectory = $cacheEntries['SPECTRUM_STEM_RUNTIME_DIR'] }
 if (-not $RuntimeDirectory) { $RuntimeDirectory = Join-Path $ModelBundle 'runtime' }
 foreach ($required in @('scnet-0.4875-fp16.onnx', 'scnet-fp16.weights.bin', 'SCNet-LICENSE.txt', 'SCNet-WEIGHTS-LICENSE-EVIDENCE.md', 'SCNet-WEIGHTS-LICENSE-SNAPSHOT.jsonl')) {
@@ -46,8 +51,8 @@ if ($cacheEntries['SPECTRUM_ORT_INCLUDE_DIR']) { $configureArgs += "-DSPECTRUM_O
 if ($LASTEXITCODE) { throw 'Native bridge configuration failed.' }
 & cmake --build $bridgeObjects --target SpectrumWebBridge --parallel $Jobs
 if ($LASTEXITCODE) { throw 'Native bridge build failed.' }
-& (Join-Path $QtRoot 'bin/windeployqt.exe') --no-translations --no-system-d3d-compiler --no-opengl-sw (Join-Path $bridgeBuild 'SpectrumWebBridge.exe')
-if ($LASTEXITCODE) { throw 'Qt runtime deployment failed.' }
+$bridgeExecutable = Join-Path $bridgeBuild 'SpectrumWebBridge.exe'
+& (Join-Path $repositoryRoot 'tools/deploy-qt.ps1') -Executable $bridgeExecutable -QtRoot $QtRoot | Out-Host
 $stemDestination = Join-Path $bridgeBuild 'stems'
 New-Item -ItemType Directory -Path $stemDestination -Force | Out-Null
 foreach ($bundleFile in Get-ChildItem -LiteralPath $ModelBundle -File) {
@@ -58,3 +63,12 @@ foreach ($bundleFile in Get-ChildItem -LiteralPath $ModelBundle -File) {
 $runtimeDestination = Join-Path $stemDestination 'runtime'
 New-Item -ItemType Directory -Path $runtimeDestination -Force | Out-Null
 Get-ChildItem -LiteralPath $RuntimeDirectory | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $runtimeDestination -Recurse -Force }
+
+$originalPath = $env:Path
+try {
+    $env:Path = "${env:WINDIR}\System32;${env:WINDIR}"
+    & $bridgeExecutable --devices | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw ('Native bridge startup failed after deployment (0x{0:X8}).' -f $LASTEXITCODE) }
+} finally {
+    $env:Path = $originalPath
+}

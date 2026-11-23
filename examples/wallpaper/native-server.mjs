@@ -11,7 +11,7 @@ process.once('exit', () => {for (const child of children) child.kill();});
 
 export class NativeBridge {
   constructor({nativeBridgePath, nativeAutoStart = false} = {}) {
-    this.executable = nativeBridgePath ?? process.env.SPECTRUM_NATIVE_BRIDGE ?? path.join(root, 'build/web-native/SpectrumWebBridge.exe');
+    this.executable = nativeBridgePath ?? process.env.SPECTRUM_NATIVE_BRIDGE ?? path.join(root, 'build/wallpaper/SpectrumWebBridge.exe');
     this.autoStart = nativeAutoStart;
     this.connections = new Set();
     this.processes = new Set();
@@ -50,7 +50,7 @@ export class NativeBridge {
       this.json(response,200,{available:this.available(),autoStart:this.autoStart,backend:'muse C++',media:true,stems:true});
       return true;
     }
-    if (!this.available()) {this.json(response,503,{error:'Run examples/webvisualizer/build-native.ps1 first'}); return true;}
+    if (!this.available()) {this.json(response,503,{error:'Run examples/wallpaper/build-native.ps1 first'}); return true;}
     if (url.pathname === '/native/devices') {
       try {
         const {stdout} = await execute(this.executable,['--devices'],{windowsHide:true,timeout:5000,maxBuffer:1024*1024,encoding:'utf8'});

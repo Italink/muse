@@ -1,4 +1,4 @@
-#include "../examples/qtdemo/stems/StemLoadMonitor.h"
+#include "../examples/algorithmconsole/stems/StemLoadMonitor.h"
 #include <iostream>
 #include <stdexcept>
 

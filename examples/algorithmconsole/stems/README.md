@@ -36,7 +36,7 @@ PCM由原生worker消费，Qt只取结果。输入有界，输出最多16个1024
 原生SDK不依赖Qt，入口为 [StemAnalyzer](../../../docs/design/stems-api.md)。目录包含三个性能图、external weights、许可与runtime；旧研究图可能仍在历史bundle中，但不再提供旧质量入口。
 
 ```text
-bin/QtDemo.exe
+bin/AlgorithmConsole.exe
 bin/stems/scnet-0.4875-fp16.onnx
 bin/stems/scnet-0.975-fp16.onnx
 bin/stems/scnet-1.95-fp16.onnx
@@ -50,9 +50,9 @@ cmake --preset windows-msvc-release `
   -DSPECTRUM_STEM_MODEL_DIR=./build/overnight-stems/scnet-export/bundle-one-second-native `
   -DSPECTRUM_STEM_RUNTIME_DIR=./build/overnight-stems/native-export/runtime
 cmake --build --preset windows-msvc-release --parallel 4
-& .\QtDemo.exe --stems --stem-performance latency --bands 160
-& .\QtDemo.exe --stems --stem-performance balanced
-& .\QtDemo.exe --stems --stem-performance quality
+& .\AlgorithmConsole.exe --stems --stem-performance latency --bands 160
+& .\AlgorithmConsole.exe --stems --stem-performance balanced
+& .\AlgorithmConsole.exe --stems --stem-performance quality
 ```
 
 包内三个启动入口为 Start-LowLatency.cmd / Start-Balanced.cmd / Start-Quality.cmd。其他调试参数包括 --stem-models、--stem-runtime、--stem-provider directml|cuda|cpu、--stem-device、--stem-log、--record-stems。旧 --stem-model/--stem-hops/--stem-latency/--stem-visual-hops 已移除。

@@ -9,6 +9,6 @@
 - **HT-Demucs 研究参照**：Demucs 代码为 MIT，权重许可不能由代码许可推导；作者对 HT v4 的[研究用途声明](https://github.com/facebookresearch/demucs/issues/508#issuecomment-1663033356)和维护仓库说明随本机研究包保留。SCNet 用户端候选包不包含 HT 权重或其派生模型。
 - **Zstandard**：本机 Qt6Core 使用 Miniforge 的 Zstandard 1.5.7 runtime。发布包递归收集该非系统 DLL，并附 [原始 BSD 授权](../3rdparty/zstd-runtime/LICENSE)，包内为 `zstd-LICENSE`。正式频谱静态库不依赖它。
 - **测试素材**：自行合成的 Vorbis fixture 为 CC0，见 [fixture 说明](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Tests/fixtures/README.md)。用户的音乐和研究缓存不进入发布包。
-- **Zippy Zaps Shader**：`examples/webvisualizer/zippy-zaps.frag` 基于 SnoopethDuckDuck 的 [Shadertoy 原作](https://www.shadertoy.com/view/XXyGzh)及明确署名的 [MisterRooster OpenGL 移植](https://github.com/MisterRooster/ogl-gui-starter/blob/ec0160506ce5330dc2a9f106f6a55648dd696ed3/src/shaders/lightningStorm.frag)。原移植声明“All rights belong to SnoopethDuckDuck”，本地 Demo 保留作者及来源，增加 WebGL2 与音频响应适配，不对原 Shader 另行授予许可。范围与改动见 [Demo 说明](../examples/webvisualizer/README.md)。
+- **Zippy Zaps Shader**：`examples/wallpaper/zippy-zaps.frag` 基于 SnoopethDuckDuck 的 [Shadertoy 原作](https://www.shadertoy.com/view/XXyGzh)及明确署名的 [MisterRooster OpenGL 移植](https://github.com/MisterRooster/ogl-gui-starter/blob/ec0160506ce5330dc2a9f106f6a55648dd696ed3/src/shaders/lightningStorm.frag)。原移植声明“All rights belong to SnoopethDuckDuck”，本地 Demo 保留作者及来源，增加 WebGL2 与音频响应适配，不对原 Shader 另行授予许可。范围与改动见 [Demo 说明](../examples/wallpaper/README.md)。
 
 本文件记录使用来源和包内授权位置，不改变原仓库或第三方代码的授权。发布包只在本机生成，本轮不创建外部 Release。

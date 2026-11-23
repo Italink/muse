@@ -1,6 +1,6 @@
 # muse：Native C++ 与 Web 同机对照
 
-日期：2026-11-12。原型：[examples/webbenchmark](../../examples/webbenchmark/README.md)；[原始结果](experiments/web-audio-benchmark-results.json)；[平台能力与一手来源](web-audio-platform-sources.md)。
+日期：2026-11-12。原型：[examples/webbenchmark](https://github.com/Italink/muse/blob/a94a26d53d02546fb78044db12d77f8182cd1215/examples/webbenchmark/README.md)；[原始结果](experiments/web-audio-benchmark-results.json)；[平台能力与一手来源](web-audio-platform-sources.md)。
 
 本文数字对应原始 JSON 中记录的固定源码快照，早于 2026-11-13 的 2048 柱与 Native AVX2 交错 batch 优化。最新代码重新构建后的性能倍数需要复测，不能直接沿用本报告；快速验证可通过 `--output` 另存结果，保留本次历史测量。
 

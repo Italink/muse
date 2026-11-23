@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-import {createServer, repoRoot} from '../webbenchmark/server.mjs';
+import {createServer, repoRoot} from './server.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require(path.join(repoRoot, 'build/web-tools/node_modules/playwright'));
@@ -12,7 +12,7 @@ const browser = await chromium.launch({headless: true,
   executablePath: process.env.SPECTRUM_BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
 try {
   const page = await browser.newPage({viewport: {width: 480, height: 320}});
-  await page.goto(`http://127.0.0.1:${server.address().port}/visualizer/`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/wallpaper/`);
   const result = await page.evaluate(async () => {
     const [{VisualResponse}, {ShaderRenderer}, shader] = await Promise.all([
       import('./audio-frame.mjs'), import('./renderer.mjs'), fetch('./zippy-zaps.frag').then(r => r.text()),

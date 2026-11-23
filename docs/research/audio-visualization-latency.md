@@ -131,6 +131,6 @@ cmake --build build/visual-latency/reproduce --parallel 4
 | 4 | 实验更短的电平观察与较长的谱形观察分工 | 可能加快声部整体起落，但新频率峰仍受长窗限制；需检查低频周期抖动、稳态谱形、双音与尾部，尚未实现或证明等质量 |
 | 5 | 真正有状态、因果的小型分离模型 | 可能降低每块重复计算；属于模型级研究，需要可用权重、许可、原生导出和分离质量验证 |
 
-当前代码依据：[NN发布与等待](../../src/musestems/NativeStemController.cpp)、[SDK消费与waitForData](../../src/musestems/StemAnalyzer.cpp)、[PCM事件](../../src/muse/Pcm.cpp)、[WASAPI读取](../../src/muse/Session.cpp)、[Qt轮询](../../examples/qtdemo/ExampleWidget.cpp)。20 ms、10 ms和显示周期均是不同阶段的调度/设备参数，不能按配置值机械求和。采集feed已先发布PCM再推进混音分析，因此没有证据支持把整套混音DSP串行时间都算在每个分离块之前。
+当前代码依据：[NN发布与等待](../../src/musestems/NativeStemController.cpp)、[SDK消费与waitForData](../../src/musestems/StemAnalyzer.cpp)、[PCM事件](../../src/muse/Pcm.cpp)、[WASAPI读取](../../src/muse/Session.cpp)、[Qt轮询](../../examples/algorithmconsole/ExampleWidget.cpp)。20 ms、10 ms和显示周期均是不同阶段的调度/设备参数，不能按配置值机械求和。采集feed已先发布PCM再推进混音分析，因此没有证据支持把整套混音DSP串行时间都算在每个分离块之前。
 
 本轮交付只改变Qt默认柱数：构造、CLI默认和恢复默认统一256；保留当前三个性能挡位与谱形参数。这是第一轮研究时的状态；后续NN完成通知与Qt合并更新已实施，见本文开头链接。观察窗与模型没有改变，没有据此声称端到端延迟降幅。

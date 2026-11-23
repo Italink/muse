@@ -40,7 +40,7 @@ try {
     [void](New-Item -ItemType Directory -Path $packagePath)
     Invoke-PackageNative -Executable cmake -Arguments @('--install', $BuildDirectory, '--prefix', $packagePath)
     $packageBin = Join-Path $packagePath 'bin'
-    $packageExe = Join-Path $packageBin 'QtDemo.exe'
+    $packageExe = Join-Path $packageBin 'AlgorithmConsole.exe'
     if (Test-Path -LiteralPath (Join-Path $packageBin 'stems/scnet-0.975-fp16.onnx')) {
         foreach ($packagePresetModel in @('scnet-0.4875-fp16.onnx', 'scnet-0.975-fp16.onnx', 'scnet-1.95-fp16.onnx')) {
             if (-not (Test-Path -LiteralPath (Join-Path $packageBin ('stems/' + $packagePresetModel)))) {
@@ -49,7 +49,7 @@ try {
         }
         foreach ($packagePreset in @(@{Name='LowLatency'; Value='latency'}, @{Name='Balanced'; Value='balanced'}, @{Name='Quality'; Value='quality'})) {
             $packagePresetCommand = '@echo off' + "`r`n" +
-                'start "" "%~dp0bin\QtDemo.exe" --stems --stem-models "%~dp0bin\stems" --stem-performance ' + $packagePreset.Value
+                'start "" "%~dp0bin\AlgorithmConsole.exe" --stems --stem-models "%~dp0bin\stems" --stem-performance ' + $packagePreset.Value
             $packagePresetCommand | Set-Content -Encoding ASCII -LiteralPath (Join-Path $packagePath ('Start-' + $packagePreset.Name + '.cmd'))
         }
     }

@@ -17,14 +17,6 @@ export function emptyFrame(streamId = 0) {
     stems: Object.fromEntries([...BGM_STEMS, 'vocals'].map(id => [id, blankTrack(id === 'vocals' ? VOCAL_BAND_COUNT : BAND_COUNT)]))};
 }
 
-// Legacy browser analysis remains explicitly marked as an unseparated mixture.
-export function decodeFrame(values, sampleRate, streamId) {
-  if (values.length !== BAND_COUNT + 17 || !values.every(Number.isFinite)) throw new Error('Invalid analyzer frame');
-  const frame = emptyFrame(streamId), n = BAND_COUNT;
-  frame.backend = 'wasm-mixture'; frame.audioTime = values[n + 1]; frame.sampleRate = sampleRate;
-  frame.mixture = {...blankTrack(), heights: Float32Array.from(values.slice(0, BAND_COUNT)), rmsDbfs: values[n + 2]};
-  return frame;
-}
 function decodeTrack(value, bandCount) {
   const arrays = [value?.heights, value?.frequenciesHz];
   const numbers = [value?.streamId, value?.epoch, value?.audioTime, value?.sampleRate, value?.rmsDbfs,

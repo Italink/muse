@@ -41,12 +41,14 @@ async function initializeNative() {
   if (disposed || audio.session) return;
   try {
     const result = await fetch('/native/status');
+    if (disposed) return;
     if (!result.ok) throw new Error('实时音频服务未连接');
     const status = await result.json();
+    if (disposed) return;
     if (!status.available) throw new Error('实时音频服务未启动');
     if (status.autoStart === false) return;
     audioError = ''; showNotice();
-    await audio.start('native', '');
+    audio.start();
   } catch (error) {audioError = error.message; showNotice(); retryConnection();}
 }
 

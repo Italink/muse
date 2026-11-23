@@ -1,14 +1,15 @@
 param(
-    [string]$Executable
+    [string]$Executable,
+    [string]$QtRoot = $env:QTDIR
 )
 
 $ErrorActionPreference = 'Stop'
 
-function Copy-NativeDependencies([string]$BinDirectory) {
+function Copy-NativeDependencies([string]$Executable, [string]$BinDirectory, [string]$QtBinDirectory) {
     $nativeQueue = New-Object 'System.Collections.Generic.Queue[string]'
     $nativeCopied = New-Object 'System.Collections.Generic.List[string]'
     Get-ChildItem -LiteralPath $BinDirectory -Recurse -Filter '*.dll' -File | ForEach-Object { $nativeQueue.Enqueue($_.FullName) }
-    $nativeQueue.Enqueue((Join-Path $BinDirectory 'QtDemo.exe'))
+    $nativeQueue.Enqueue($Executable)
     while ($nativeQueue.Count) {
         $nativeModule = $nativeQueue.Dequeue()
         $nativeImports = @(dumpbin /DEPENDENTS $nativeModule)
@@ -21,7 +22,7 @@ function Copy-NativeDependencies([string]$BinDirectory) {
                 (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $nativeModule) $nativeName)) -or
                 (Test-Path -LiteralPath (Join-Path $env:WINDIR ('System32/' + $nativeName)))) { continue }
             $nativeSource = $null
-            foreach ($nativeDirectory in @((Join-Path $env:QTDIR 'bin')) + $env:Path.Split(';')) {
+            foreach ($nativeDirectory in @($QtBinDirectory) + $env:Path.Split(';')) {
                 if (-not $nativeDirectory) { continue }
                 $nativeCandidate = Join-Path $nativeDirectory.Trim('"') $nativeName
                 if (Test-Path -LiteralPath $nativeCandidate -PathType Leaf) { $nativeSource = $nativeCandidate; break }
@@ -37,11 +38,12 @@ function Copy-NativeDependencies([string]$BinDirectory) {
 }
 
 $deploymentRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-if (-not $Executable) { $Executable = Join-Path $deploymentRoot 'build/windows-msvc-release/examples/qtdemo/QtDemo.exe' }
+if (-not $Executable) { $Executable = Join-Path $deploymentRoot 'build/windows-msvc-release/examples/algorithmconsole/AlgorithmConsole.exe' }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $deploymentBin = Split-Path -Parent $Executable
-if (-not $env:QTDIR) { throw 'Set QTDIR and load the MSVC developer environment first.' }
-$deploymentTool = Join-Path $env:QTDIR 'bin/windeployqt.exe'
+if (-not $QtRoot) { throw 'Set QTDIR or pass -QtRoot, and load the MSVC developer environment first.' }
+$deploymentQtBin = Join-Path $QtRoot 'bin'
+$deploymentTool = Join-Path $deploymentQtBin 'windeployqt.exe'
 $nativeErrorPreference = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'
@@ -55,7 +57,7 @@ if (-not $env:VCToolsRedistDir) { throw 'VCToolsRedistDir is missing; load the M
 $deploymentCrt = Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT'
 if (-not (Test-Path -LiteralPath $deploymentCrt)) { throw 'The MSVC app-local CRT directory was not found.' }
 Get-ChildItem -LiteralPath $deploymentCrt -Filter '*.dll' -File | Copy-Item -Destination $deploymentBin
-$deploymentDependencies = @(Copy-NativeDependencies $deploymentBin)
+$deploymentDependencies = @(Copy-NativeDependencies $Executable $deploymentBin $deploymentQtBin)
 if (Test-Path -LiteralPath (Join-Path $deploymentBin 'zstd.dll')) {
     Copy-Item -LiteralPath (Join-Path $deploymentRoot '3rdparty/zstd-runtime/LICENSE') -Destination (Join-Path $deploymentBin 'zstd-LICENSE')
 }

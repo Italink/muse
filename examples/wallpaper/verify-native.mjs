@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-import {createServer, repoRoot} from '../webbenchmark/server.mjs';
+import {createServer, repoRoot} from './server.mjs';
 import {NativeBridge} from './native-server.mjs';
 const require = createRequire(import.meta.url), {chromium} = require(path.join(repoRoot, 'build/web-tools/node_modules/playwright'));
 const backend = new NativeBridge({nativeAutoStart: true}), server = await createServer(0, {nativeBridge: backend});
@@ -17,7 +17,7 @@ try {
   assert.equal((await fetch(base + '/native/status', {headers: {Origin: 'https://example.com'}})).status, 403);
   const page = await browser.newPage({viewport: {width: 1440, height: 1000}});
   page.on('pageerror', error => errors.push(error.message)); page.on('request', request => requests.push(request.url()));
-  await page.goto(base + '/visualizer/');
+  await page.goto(base + '/wallpaper/');
   await page.evaluate(async () => {const context = new AudioContext(), osc = context.createOscillator(), gain = context.createGain(); gain.gain.value = 0; osc.connect(gain).connect(context.destination); osc.start(); await context.resume(); window.nativeTestAudio = context;});
   await page.waitForFunction(() => window.spectrumVisualizer?.state === 'playing' && window.spectrumVisualizer.frame.ready, {}, {timeout: 45000});
   const initial = await page.evaluate(() => window.spectrumVisualizer.frame);
@@ -70,7 +70,7 @@ try {
     return {plain, title: document.querySelector('#media-title').textContent, hidden: document.querySelector('#lyric-plain').hidden, coverHidden: document.querySelector('#media-cover').hidden};
   });
   assert.deepEqual(mediaFallback, {plain: 'Plain lyrics', title: '', hidden: true, coverHidden: true});
-  const mobile = await browser.newPage({viewport: {width: 390, height: 844}}); await mobile.goto(base + '/visualizer/');
+  const mobile = await browser.newPage({viewport: {width: 390, height: 844}}); await mobile.goto(base + '/wallpaper/');
   await mobile.waitForFunction(() => window.spectrumVisualizer?.state === 'playing');
   assert.equal(await mobile.locator('#effects-panel').isVisible(), false);
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

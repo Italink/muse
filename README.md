@@ -9,7 +9,7 @@ Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认�
 | `include/spectrum/` | 安装到 SDK 的公共 C++ 头文件 |
 | `src/muse/` | Muse 主库，负责采集、播放、PCM、频谱与节奏分析 |
 | `src/musestems/` | 可选的 Muse Stems 模块，负责分轨及声部分析 |
-| `examples/` | Qt 示例、Web 可视化和 Web 性能基准 |
+| `examples/` | Qt 算法控制台与 Wallpaper |
 | `tests/` | 自动化测试、诊断程序与独立 SDK 消费样例 |
 | `3rdparty/`、`cmake/`、`tools/`、`docs/` | 第三方依赖、CMake 模块、维护脚本和文档 |
 
@@ -25,10 +25,10 @@ cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
 & .\tools\deploy-qt.ps1
-& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe
+& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe
 ```
 
-部署脚本在 `windeployqt` 后递归补齐源码 Qt 的非系统 DLL（包括 Zstandard 和 ICU），并复制 MSVC runtime；部署完成后可直接双击启动，无需开发环境的 PATH。其他构建目录可通过 `-Executable <QtDemo.exe 路径>` 指定。
+部署脚本在 `windeployqt` 后递归补齐源码 Qt 的非系统 DLL（包括 Zstandard 和 ICU），并复制 MSVC runtime；部署完成后可直接双击启动，无需开发环境的 PATH。其他构建目录可通过 `-Executable <AlgorithmConsole.exe 路径>` 指定。
 
 默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
 
@@ -36,17 +36,17 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 
 音源切到“麦克风”可实时分析默认或指定输入设备，复用同一频谱、节奏与效果配置。SDK 使用 `Source::microphone()` 或 `Source::microphone(endpointId)`，设备列表通过 `audioInputDevices()` 获取；完整说明见[麦克风采集](docs/design/microphone-capture.md)。
 
-Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML，无 Python 分析服务。性能选择统一为低延迟 / 平衡 / 质量，对应约 0.5 / 1 / 2 s 历史；默认平衡，由 SDK 同时配置处理周期和队列上限。旧模型质量与资源挡位入口已移除，仍支持按需四轨频谱、节奏和对齐录音。详见[分轨部署](examples/qtdemo/stems/README.md)与[三个性能挡位](docs/design/stem-performance-presets.md)。
+Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML，无 Python 分析服务。性能选择统一为低延迟 / 平衡 / 质量，对应约 0.5 / 1 / 2 s 历史；默认平衡，由 SDK 同时配置处理周期和队列上限。旧模型质量与资源挡位入口已移除，仍支持按需四轨频谱、节奏和对齐录音。详见[分轨部署](examples/algorithmconsole/stems/README.md)与[三个性能挡位](docs/design/stem-performance-presets.md)。
 
 效果面板默认256柱，可调柱数（16–2048，支持任意整数）、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。修改参数自动响应，同一次界面刷新中的修改合并提交，由库内 Analysis Tick 统一应用。调参保留音乐播放位置；改变布局或观察窗重新积累频谱，独立节奏继续跟踪。面板显示准备、等待输入及实际应用状态；暂停时可修改目标，恢复输入后生效。
 
 “打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
 
 ```powershell
-& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --file 'C:\Music\music.ogg'
-& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
-& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --microphone
-& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --file 'C:\Music\music.ogg'
+& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --microphone
+& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
 ```
 
 ## 公共 C++ 接口
@@ -112,12 +112,10 @@ cmake --build --preset windows-msvc-release --target museCheck
 .\tools\package.ps1 -QtSource E:\Qt\qtbase-dev\src
 ```
 
-打包脚本完成构建、测试、安装、Qt 插件与运行库部署，并收集依赖授权和对应项目源码。产物位于 `build/dist/`，解压后运行 `bin/QtDemo.exe`；manifest 记录源版本和文件 SHA256。用户音乐与 ignored 研究缓存不进入包。测试结果与限制见[交付验证](docs/design/production-engine-validation.md)，第三方来源见[授权记录](docs/THIRD_PARTY_NOTICES.md)。
+打包脚本完成构建、测试、安装、Qt 插件与运行库部署，并收集依赖授权和对应项目源码。产物位于 `build/dist/`，解压后运行 `bin/AlgorithmConsole.exe`；manifest 记录源版本和文件 SHA256。用户音乐与 ignored 研究缓存不进入包。测试结果与限制见[交付验证](docs/design/production-engine-validation.md)，第三方来源见[授权记录](docs/THIRD_PARTY_NOTICES.md)。
 
 ## 研究记录
 
-[Zippy Zaps 可视化网页](examples/webvisualizer/README.md)使用 C++ 系统输出与 StemAnalyzer：Drums / Bass / Other 分别驱动背景电弧，Vocals 驱动底部频谱；支持设备选择记忆、当前曲目、专辑封面和同步歌词。运行 `./examples/webvisualizer/build-native.ps1` 和 `node examples/webbenchmark/server.mjs` 后打开 <http://127.0.0.1:8765/visualizer/>。
-
-[Web 对照实验](examples/webbenchmark/README.md)复用正式分析核心，提供 AudioWorklet 实时处理、Worker 离线分析及 Native / WebAssembly / JavaScript 同机基准。测量口径与结论见[性能报告](docs/research/web-audio-performance.md)。
+[Wallpaper 声部可视化](examples/wallpaper/README.md)使用 C++ 系统输出与 StemAnalyzer：Drums / Bass / Other 分别驱动背景电弧，Vocals 驱动底部频谱；支持当前曲目、专辑封面和同步歌词。运行 `./examples/wallpaper/build-native.ps1` 和 `node examples/wallpaper/server.mjs` 后打开 <http://127.0.0.1:8765/wallpaper/>。
 
 历史原型保留在[清理前 commit](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype)。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。清理前原型的 338 帧独立输出已固化为 [oracle](tests/fixtures/README.md)，正式库逐帧对照该 fixture。

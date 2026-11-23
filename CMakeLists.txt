@@ -32,7 +32,7 @@ if(SPECTRUM_ENABLE_IPO)
 endif()
 add_link_options("$<$<CONFIG:Release>:/OPT:REF;/OPT:ICF>")
 
-option(SPECTRUM_BUILD_DEMOS "Build the Qt example" ON)
+option(SPECTRUM_BUILD_DEMOS "Build the Qt Algorithm Console" ON)
 option(SPECTRUM_BUILD_STEMS "Build the optional native stem analysis module" ${SPECTRUM_BUILD_DEMOS})
 add_subdirectory(src)
 if(SPECTRUM_BUILD_DEMOS)

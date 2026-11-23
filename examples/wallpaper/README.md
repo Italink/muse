@@ -1,19 +1,21 @@
-# Zippy Zaps 声部可视化网页
+# muse Wallpaper
 
-单页 WebGL2 Demo，保留 Zippy Zaps 的18轮 domain warp、细流光、镜头摇摆与真实前帧拖尾。系统输出由 C++ `AudioSession` 采集，经 `StemAnalyzer` 实时分离后驱动网页；音频只在本机处理。
+单页 WebGL2 壁纸，保留 Zippy Zaps 的18轮 domain warp、细流光、镜头摇摆与真实前帧拖尾。系统输出由 C++ `AudioSession` 采集，经 `StemAnalyzer` 实时分离后驱动网页；音频只在本机处理。
 
 ## 运行
+
+已有本地桥、模型和 runtime 时，双击 [StartWallpaper.cmd](StartWallpaper.cmd) 即可启动服务并打开浏览器。保持启动窗口打开，按 `Ctrl+C` 停止服务。
 
 需要 Windows、MSVC、CMake、Ninja、Qt 6 Core / Gui / Network，以及现有 SCNet FP16 model bundle 和 ONNX Runtime / DirectML。脚本从 `QTDIR` 或已有 MSVC 构建缓存读取 Qt、模型和 runtime 路径：
 
 ```powershell
-./examples/webvisualizer/build-native.ps1
-node examples/webbenchmark/server.mjs
+./examples/wallpaper/build-native.ps1
+node examples/wallpaper/server.mjs
 ```
 
-打开 <http://127.0.0.1:8765/visualizer/>，在外部播放器中播放音乐。页面自动采集系统默认输出，无需选择音源或浏览器共享屏幕；连接断开后自动重连。界面仅保留顶部居中的专辑封面、曲名/歌手、下方歌词、右侧效果设置和底部人声频谱。
+打开 <http://127.0.0.1:8765/wallpaper/>，在外部播放器中播放音乐。页面自动采集系统默认输出，无需选择音源或浏览器共享屏幕；连接断开后自动重连。界面仅保留顶部居中的专辑封面、曲名/歌手、下方歌词、右侧效果设置和底部人声频谱。
 
-构建也可显式传入 `-QtRoot`、`-ModelBundle` 和 `-RuntimeDirectory`。本地桥产物为 `build/web-native/SpectrumWebBridge.exe`；脚本将 LowLatency 对应的 `scnet-0.4875-fp16.onnx`、external weights、模型许可/来源记录与 runtime 一起部署到旁边的 `stems/`。服务可通过 `SPECTRUM_NATIVE_BRIDGE` 指定其他 bridge 路径。
+构建也可显式传入 `-QtRoot`、`-ModelBundle` 和 `-RuntimeDirectory`。本地桥产物为 `build/wallpaper/SpectrumWebBridge.exe`；脚本将 LowLatency 对应的 `scnet-0.4875-fp16.onnx`、external weights、模型许可/来源记录与 runtime 一起部署到旁边的 `stems/`。服务可通过 `SPECTRUM_NATIVE_BRIDGE` 指定其他 bridge 路径。
 
 本模式使用 `StemPerformance::LowLatency` 和 DirectML，不复制 SDK 内部性能参数。模型历史长度不等于固定等待延迟。页面显示加载、预热、等待输入、运行与失败状态；模型或分析未 ready 时，频谱与声部发光保持空白，不使用混音冒充分离结果。
 
@@ -38,7 +40,7 @@ node examples/webbenchmark/server.mjs
 
 ## 当前播放
 
-复用 QtDemo 的 `MediaSessionSource` 和 `LyricsClient`，显示 GSMTC 提供的当前曲目、歌手、专辑封面、播放位置和同步歌词。同步歌词不可用时展示已有的普通歌词；等待、缺失和查询过程不占用歌词区域。歌词匹配与来源说明见 [当前播放与歌词](../../docs/design/now-playing.md)。页面不控制外部播放器，关闭页面会释放原生采集进程。
+复用 算法控制台 的 `MediaSessionSource` 和 `LyricsClient`，显示 GSMTC 提供的当前曲目、歌手、专辑封面、播放位置和同步歌词。同步歌词不可用时展示已有的普通歌词；等待、缺失和查询过程不占用歌词区域。歌词匹配与来源说明见 [当前播放与歌词](../../docs/design/now-playing.md)。页面不控制外部播放器，关闭页面会释放原生采集进程。
 
 ## 数据链路
 
@@ -53,7 +55,7 @@ Vocals 订阅 `Spectrum | Level`；三路 BGM 订阅 `Spectrum | Level | Onset |
 ## 验证
 
 ```powershell
-node examples/webvisualizer/verify.mjs
+node examples/wallpaper/verify.mjs
 ```
 
 `verify-stems` 检查四声部路由、人声与背景隔离、BGM 强弱、预热/失败、源变化、epoch 与过期输入。`verify-bindings` 使用真实 WebGL2 像素检查三组独立纹理、运动隔离及 UI 改绑；fixture 用于验证路由，不用于宣称分离音质。`verify-motion` 检查原场运动、镜头、前帧拖尾和节奏明暗。

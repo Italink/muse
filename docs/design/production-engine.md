@@ -81,6 +81,6 @@ cmake --build --preset windows-msvc-release --target museCheck
 
 只构建库时，配置 `-DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF`，不需要 Qt。安装后可通过 `find_package(muse CONFIG REQUIRED)` 和 `muse::muse` 链接；静态依赖由 CMake target 传递。
 
-打包入口为 [package.ps1](../../tools/package.ps1)：在 MSVC/Qt 环境中运行，默认完成构建、CTest、安装、Qt 插件与 CRT 部署、授权及对应项目源码收集，输出目录和 ZIP。`-QtSource` 可指定对应 Qt 源码树。`-SkipBuild` 仅供同一已验证构建的重新打包。发布包的 `bin/QtDemo.exe` 可直接运行。
+打包入口为 [package.ps1](../../tools/package.ps1)：在 MSVC/Qt 环境中运行，默认完成构建、CTest、安装、Qt 插件与 CRT 部署、授权及对应项目源码收集，输出目录和 ZIP。`-QtSource` 可指定对应 Qt 源码树。`-SkipBuild` 仅供同一已验证构建的重新打包。发布包的 `bin/AlgorithmConsole.exe` 可直接运行。
 
 真实拔插及 Windows 默认输出设置变更没有在无人值守阶段操作；本机验证设备枚举、显式选择、默认解析、错误恢复、负载下取消和持续采集。端到端音画延迟还取决于播放/设备缓冲与绘制，未用窗跨度代替测量结果。
