@@ -1,5 +1,5 @@
 #pragma once
-#include "frameexchange_p.h"
+#include "FrameExchangePrivate.h"
 
 namespace spectrum::detail {
 struct AnalyzerContext {

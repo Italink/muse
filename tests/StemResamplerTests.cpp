@@ -1,4 +1,4 @@
-#include "streamingresampler_p.h"
+#include "StreamingResamplerPrivate.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>

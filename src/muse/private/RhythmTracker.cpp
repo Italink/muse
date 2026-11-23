@@ -1,4 +1,4 @@
-#include "rhythmtracker_p.h"
+#include "RhythmTrackerPrivate.h"
 #include <algorithm>
 #include <cmath>
 #include <cassert>

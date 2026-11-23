@@ -1,17 +1,17 @@
 add_library(muse STATIC
     ../../include/spectrum/Features.h
-    private/tonekernel_p.h
+    private/ToneKernelPrivate.h
     ../../include/spectrum/Analysis.h Analysis.cpp
     ../../include/spectrum/Realtime.h Realtime.cpp
-    private/frameexchange_p.h private/FrameExchange.cpp
-    private/analysisaccess_p.h
-    private/fftplanning_p.h
-    private/configurationcontrol_p.h private/ConfigurationControl.cpp
-    private/sessionaccess_p.h
+    private/FrameExchangePrivate.h private/FrameExchange.cpp
+    private/AnalysisAccessPrivate.h
+    private/FftPlanningPrivate.h
+    private/ConfigurationControlPrivate.h private/ConfigurationControl.cpp
+    private/SessionAccessPrivate.h
     private/SessionRuntime.inl
     ../../include/spectrum/Session.h Session.cpp
-    ../../include/spectrum/Pcm.h Pcm.cpp private/pcmexchange_p.h
-    ../../include/spectrum/Rhythm.h private/rhythmtracker_p.h private/RhythmTracker.cpp
+    ../../include/spectrum/Pcm.h Pcm.cpp private/PcmExchangePrivate.h
+    ../../include/spectrum/Rhythm.h private/RhythmTrackerPrivate.h private/RhythmTracker.cpp
 )
 add_library(muse::muse ALIAS muse)
 set_target_properties(muse PROPERTIES FOLDER "src")

@@ -1,6 +1,6 @@
-#include <muse/private/frameexchange_p.h>
-#include "../src/musestems/streamingresampler_p.h"
-#include "../src/musestems/stemaudioexchange_p.h"
+#include <muse/private/FrameExchangePrivate.h>
+#include "../src/musestems/StreamingResamplerPrivate.h"
+#include "../src/musestems/StemAudioExchangePrivate.h"
 #include <windows.h>
 #include <algorithm>
 #include <array>

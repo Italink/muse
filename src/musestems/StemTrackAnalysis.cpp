@@ -1,5 +1,5 @@
-#include "stemtrackanalysis_p.h"
-#include <muse/private/fftplanning_p.h>
+#include "StemTrackAnalysisPrivate.h"
+#include <muse/private/FftPlanningPrivate.h>
 #include <algorithm>
 #include <cmath>
 #include <mutex>

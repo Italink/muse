@@ -1,6 +1,6 @@
-#include "nativestemcontroller_p.h"
-#include "streamingresampler_p.h"
-#include "reusablequeue_p.h"
+#include "NativeStemControllerPrivate.h"
+#include "StreamingResamplerPrivate.h"
+#include "ReusableQueuePrivate.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>

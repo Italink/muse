@@ -1,4 +1,4 @@
-#include "nativestemcontroller_p.h"
+#include "NativeStemControllerPrivate.h"
 #include <QCoreApplication>
 #include <QCommandLineParser>
 #include <QDateTime>

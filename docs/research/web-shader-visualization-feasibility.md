@@ -28,9 +28,9 @@ flowchart LR
 | --- | --- |
 | 相同算法能否在 Web 运行 | 已有 Emscripten 独立构建，输出 WASM SIMD、WASM scalar 与 wasm2js JavaScript；编译正式 `Analysis.cpp`、`RhythmTracker.cpp` 和 FFTW，保留原分析方法。[构建](../../examples/webbenchmark/CMakeLists.txt)、[README](../../examples/webbenchmark/README.md) |
 | 输入与运行方式 | 已有音乐文件播放、AudioWorklet 实时分析、Worker 离线 PCM 分析、用户选择共享声音，以及本地 HTTP server；Web 原型使用 Canvas 2D 画频谱。[页面](../../examples/webbenchmark/index.html)、[Worker](../../examples/webbenchmark/offline-worker.mjs)、[server](../../examples/webbenchmark/server.mjs) |
-| 可用分析数据 | 实验 bridge 输出 `bandCount` 个 heights 加17个数值，包括音频时间、RMS、gain、窗口时长、Tempo、Beat Phase、Confidence、Onset/Accent strength、事件累计计数和三频段 power。[bridge.cpp](../../examples/webbenchmark/bridge.cpp) |
-| Web 接口是否完整 | 尚非正式 Web SDK：接口名为 `bench_*`，输入最多256 frames；flat array 不包含正式接口的 stream/config 信息、typed event list，也没有 raw waveform 或线性 FFT texture。[bridge](../../examples/webbenchmark/bridge.cpp)、[正式 AnalysisFrame](../../include/spectrum/Realtime.h) |
-| 更新频率 | Worklet 约每12个 render quantum 发快照；48 kHz、128-frame quantum时约32 ms/31.25 Hz。分析随 PCM 推进，画面刷新应单独驱动；累计事件计数不能恢复多个事件各自的时间。[worklet](../../examples/webbenchmark/worklet.mjs)、[bridge](../../examples/webbenchmark/bridge.cpp) |
+| 可用分析数据 | 实验 bridge 输出 `bandCount` 个 heights 加17个数值，包括音频时间、RMS、gain、窗口时长、Tempo、Beat Phase、Confidence、Onset/Accent strength、事件累计计数和三频段 power。[Bridge.cpp](../../examples/webbenchmark/Bridge.cpp) |
+| Web 接口是否完整 | 尚非正式 Web SDK：接口名为 `bench_*`，输入最多256 frames；flat array 不包含正式接口的 stream/config 信息、typed event list，也没有 raw waveform 或线性 FFT texture。[bridge](../../examples/webbenchmark/Bridge.cpp)、[正式 AnalysisFrame](../../include/spectrum/Realtime.h) |
+| 更新频率 | Worklet 约每12个 render quantum 发快照；48 kHz、128-frame quantum时约32 ms/31.25 Hz。分析随 PCM 推进，画面刷新应单独驱动；累计事件计数不能恢复多个事件各自的时间。[worklet](../../examples/webbenchmark/worklet.mjs)、[bridge](../../examples/webbenchmark/Bridge.cpp) |
 | 图形层 | 当前页面尚无 WebGL shader renderer、Shadertoy adapter 或多 pass graph；需要新增 shader 编译、uniform/texture 绑定、尺寸更新和绘制循环。[页面](../../examples/webbenchmark/index.html)、[Khronos WebGL API](https://registry.khronos.org/webgl/specs/latest/1.0/#5.14) |
 | 正式 Native 服务 | `AudioSession`/`AudioAnalyzer` 已有更完整的 clock、输入状态、config revision 和 typed Rhythm Events，Web 原型只移植分析核心；不能把已有 Windows Native library 直接当作浏览器模块使用。[Session.h](../../include/spectrum/Session.h)、[Realtime.h](../../include/spectrum/Realtime.h)、[主构建](../../CMakeLists.txt) |
 
@@ -38,7 +38,7 @@ flowchart LR
 
 既有同机报告中，48 kHz、64 bands 的 WASM SIMD author callback P99 为0.194 ms，160 bands 为0.450 ms；这些是2026-11-12固定源码快照的结果，包含实验 Worklet 的部分通信工作，不包含主线程绘图。实验覆盖17/64/160 bands，不能外推为当前2048 bands、4K shader 或所有设备的实时保证。[性能报告](web-audio-performance.md)
 
-本次额外执行现有 WASM SIMD 产物：在 Node 中创建48 kHz、stereo、64 bands实例，以256-frame分块输入1秒、440 Hz、振幅0.2的双声道 PCM；81项输出全部 finite，最大height约0.61306，audioTime约0.99733秒，RMS约−16.9897 dB，实例销毁成功。两个 WASM 产物通过 `WebAssembly.validate`；临时本地 server 的页面、Worklet、SIMD module 与 WASM 请求均为200，WASM MIME 为 `application/wasm`。这是本次执行记录，只证明产物可执行和资源可达，**不是本次浏览器 AudioWorklet、共享声音或 shader 渲染测试**。[执行入口](../../examples/webbenchmark/engine.mjs)、[bridge](../../examples/webbenchmark/bridge.cpp)、[HTTP 路由](../../examples/webbenchmark/server.mjs)
+本次额外执行现有 WASM SIMD 产物：在 Node 中创建48 kHz、stereo、64 bands实例，以256-frame分块输入1秒、440 Hz、振幅0.2的双声道 PCM；81项输出全部 finite，最大height约0.61306，audioTime约0.99733秒，RMS约−16.9897 dB，实例销毁成功。两个 WASM 产物通过 `WebAssembly.validate`；临时本地 server 的页面、Worklet、SIMD module 与 WASM 请求均为200，WASM MIME 为 `application/wasm`。这是本次执行记录，只证明产物可执行和资源可达，**不是本次浏览器 AudioWorklet、共享声音或 shader 渲染测试**。[执行入口](../../examples/webbenchmark/engine.mjs)、[bridge](../../examples/webbenchmark/Bridge.cpp)、[HTTP 路由](../../examples/webbenchmark/server.mjs)
 
 ## 共享系统声音的限制
 
@@ -52,11 +52,11 @@ flowchart LR
 
 通用适配方式可以核实：Three.js 官方示例把 Shadertoy 风格 `mainImage(out vec4, in vec2)` 包进 fragment shader 的 `main()`，由应用提供 `iTime`、`iResolution`，需要纹理时显式绑定 `iChannel0`。这些名字属于 wrapper 约定，GPU 使用的程序、uniform 和 texture 由网页应用创建、绑定。采用 WebGL2 时还需匹配其 GLSL 版本与 fragment output，不能机械照搬 WebGL1 示例。[Three.js 官方适配示例](https://threejs.org/manual/pages/shadertoy.html)、[Khronos WebGL2 规范](https://registry.khronos.org/webgl/specs/latest/2.0/)
 
-拿到原 shader 后，应确认是否只有 Image pass，是否依赖 Common、Buffer A–D、feedback、外部纹理或音频 texture，以及各输入的采样设置。若它只依赖时间，还要新增音频参数映射。不能默认 `iChannel0` 就是声音；也不能把本引擎已做显示处理的 heights 冒充线性 FFT 或 waveform。本次未从 Shadertoy 一手来源核验“512×2 audio texture”的实现，不把这一常见约定视为该作品已确认的输入要求。[适配所需绑定见 Three.js 示例](https://threejs.org/manual/pages/shadertoy.html)、[当前 bridge 数据](../../examples/webbenchmark/bridge.cpp)
+拿到原 shader 后，应确认是否只有 Image pass，是否依赖 Common、Buffer A–D、feedback、外部纹理或音频 texture，以及各输入的采样设置。若它只依赖时间，还要新增音频参数映射。不能默认 `iChannel0` 就是声音；也不能把本引擎已做显示处理的 heights 冒充线性 FFT 或 waveform。本次未从 Shadertoy 一手来源核验“512×2 audio texture”的实现，不把这一常见约定视为该作品已确认的输入要求。[适配所需绑定见 Three.js 示例](https://threejs.org/manual/pages/shadertoy.html)、[当前 bridge 数据](../../examples/webbenchmark/Bridge.cpp)
 
 ## 让 AI 编写效果需要什么
 
-建议新增稳定的 JS `AudioFrame` adapter 与 effect uniform schema/manifest，并给出一份最小可运行效果。AI 据此生成 GLSL、映射曲线和参数，运行时只执行已生成代码与本地音频分析。现有 flat array 的字段顺序应封装在 adapter 内，效果本身读取具名字段。这是待实现建议，当前只有实验性 JS adapter。[engine.mjs](../../examples/webbenchmark/engine.mjs)、[bridge.cpp](../../examples/webbenchmark/bridge.cpp)
+建议新增稳定的 JS `AudioFrame` adapter 与 effect uniform schema/manifest，并给出一份最小可运行效果。AI 据此生成 GLSL、映射曲线和参数，运行时只执行已生成代码与本地音频分析。现有 flat array 的字段顺序应封装在 adapter 内，效果本身读取具名字段。这是待实现建议，当前只有实验性 JS adapter。[engine.mjs](../../examples/webbenchmark/engine.mjs)、[Bridge.cpp](../../examples/webbenchmark/Bridge.cpp)
 
 | 分析结果 | 可尝试的视觉映射 | 必须明确的语义 |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 #pragma once
 #include <spectrum/Analysis.h>
-#include "rhythmtracker_p.h"
+#include "RhythmTrackerPrivate.h"
 
 namespace spectrum::detail {
 struct AnalysisAccess {

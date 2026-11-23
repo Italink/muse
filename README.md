@@ -13,7 +13,7 @@ Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认�
 | `tests/` | 自动化测试、诊断程序与独立 SDK 消费样例 |
 | `3rdparty/`、`cmake/`、`tools/`、`docs/` | 第三方依赖、CMake 模块、维护脚本和文档 |
 
-自有 C++ 代码使用仓库的 `.clang-format`，采用 Qt 风格的 4 空格缩进、函数定义换行大括号、指针与引用符号靠近变量名。内部头文件采用小写 `_p.h` 命名，公共 include 继续使用 `<spectrum/...>`，SDK 继续提供 `muse::muse` 和 `muse::Stems`。
+自有 C++ 代码使用仓库的 `.clang-format`，采用 Qt 风格的 4 空格缩进、函数定义换行大括号、指针与引用符号靠近变量名。自有 C++ 文件采用 PascalCase，私有头文件以 `Private.h` 结尾，公共 include 继续使用 `<spectrum/...>`，SDK 继续提供 `muse::muse` 和 `muse::Stems`。
 
 ## 构建与运行
 

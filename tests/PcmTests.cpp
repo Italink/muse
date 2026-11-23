@@ -1,5 +1,5 @@
 #include <spectrum/Session.h>
-#include <muse/private/pcmexchange_p.h>
+#include <muse/private/PcmExchangePrivate.h>
 #include <atomic>
 #include <chrono>
 #include <cmath>

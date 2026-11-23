@@ -58,10 +58,10 @@ install(FILES docs/design/realtime-core.md docs/design/realtime-core-performance
     docs/design/now-playing.md
     docs/design/repository-cleanup.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse)
-install(FILES tests/sdk-consumer/CMakeLists.txt tests/sdk-consumer/main.cpp DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse/examples/sdk-consumer)
+install(FILES tests/sdk-consumer/CMakeLists.txt tests/sdk-consumer/Main.cpp DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse/examples/sdk-consumer)
 if(SPECTRUM_BUILD_STEMS)
     install(FILES docs/design/stems-api.md docs/design/stem-performance-presets.md docs/design/stems-notification-latency.md docs/design/stems-buffer-performance.md docs/design/fast-stem-visualization.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse)
-    install(FILES tests/sdk-stems-consumer/CMakeLists.txt tests/sdk-stems-consumer/main.cpp
+    install(FILES tests/sdk-stems-consumer/CMakeLists.txt tests/sdk-stems-consumer/Main.cpp
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/muse/examples/stems-consumer)
 endif()
 install(FILES 3rdparty/fftw3/COPYING DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/muse RENAME FFTW-COPYING)

@@ -1,4 +1,4 @@
-#include "ortruntime_p.h"
+#include "OrtRuntimePrivate.h"
 
 #ifndef NOMINMAX
 #    define NOMINMAX

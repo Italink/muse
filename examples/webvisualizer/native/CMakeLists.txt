@@ -8,7 +8,7 @@ set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory("${SPECTRUM_ENGINE_ROOT}" engine)
 find_package(Qt6 COMPONENTS Core Gui Network REQUIRED)
 set(NOW_PLAYING "${SPECTRUM_ENGINE_ROOT}/examples/qtdemo/nowplaying")
-add_executable(SpectrumWebBridge main.cpp
+add_executable(SpectrumWebBridge Main.cpp
     "${NOW_PLAYING}/MediaModel.cpp" "${NOW_PLAYING}/MediaSessionSource.cpp"
     "${NOW_PLAYING}/LyricsClient.cpp" "${NOW_PLAYING}/LyricsProviders.cpp")
 target_include_directories(SpectrumWebBridge PRIVATE "${NOW_PLAYING}")

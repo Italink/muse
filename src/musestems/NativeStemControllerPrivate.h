@@ -1,5 +1,5 @@
 #pragma once
-#include "native/nativeseparator_p.h"
+#include "native/NativeSeparatorPrivate.h"
 #include <spectrum/Pcm.h>
 #include <array>
 #include <chrono>

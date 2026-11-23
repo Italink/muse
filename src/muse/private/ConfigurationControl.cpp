@@ -1,5 +1,5 @@
-#include "configurationcontrol_p.h"
-#include "analysisaccess_p.h"
+#include "ConfigurationControlPrivate.h"
+#include "AnalysisAccessPrivate.h"
 #include <cassert>
 #include <tuple>
 #include <stdexcept>

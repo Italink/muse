@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
 project(SpectrumSdkConsumer LANGUAGES CXX)
 find_package(muse CONFIG REQUIRED)
-add_executable(SpectrumSdkConsumer main.cpp)
+add_executable(SpectrumSdkConsumer Main.cpp)
 target_link_libraries(SpectrumSdkConsumer PRIVATE muse::muse)

@@ -1,6 +1,6 @@
-#include "nativescnet_p.h"
-#include "ortruntime_p.h"
-#include "muse/private/fftplanning_p.h"
+#include "NativeScnetPrivate.h"
+#include "OrtRuntimePrivate.h"
+#include "muse/private/FftPlanningPrivate.h"
 #include <fftw3.h>
 
 #include <algorithm>

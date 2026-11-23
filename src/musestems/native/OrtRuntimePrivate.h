@@ -1,6 +1,6 @@
 #pragma once
 
-#include "nativeinference_p.h"
+#include "NativeInferencePrivate.h"
 #ifndef ORT_API_MANUAL_INIT
 #    define ORT_API_MANUAL_INIT
 #endif

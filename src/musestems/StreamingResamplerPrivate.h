@@ -1,5 +1,5 @@
 #pragma once
-#include "stereoringbuffer_p.h"
+#include "StereoRingBufferPrivate.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>

@@ -1,8 +1,8 @@
 #include <spectrum/Session.h>
-#include "private/pcmexchange_p.h"
-#include "private/frameexchange_p.h"
-#include "private/configurationcontrol_p.h"
-#include "private/sessionaccess_p.h"
+#include "private/PcmExchangePrivate.h"
+#include "private/FrameExchangePrivate.h"
+#include "private/ConfigurationControlPrivate.h"
+#include "private/SessionAccessPrivate.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>

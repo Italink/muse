@@ -1,4 +1,4 @@
-#include "tonekernel_p.h"
+#include "ToneKernelPrivate.h"
 #include <immintrin.h>
 
 namespace spectrum::detail {

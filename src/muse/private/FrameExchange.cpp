@@ -1,5 +1,5 @@
-#include "frameexchange_p.h"
-#include "sessionaccess_p.h"
+#include "FrameExchangePrivate.h"
+#include "SessionAccessPrivate.h"
 #include <algorithm>
 #include <cassert>
 #include <stdexcept>

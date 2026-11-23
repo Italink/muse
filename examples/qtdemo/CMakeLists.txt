@@ -19,7 +19,7 @@ target_link_libraries(SpectrumStems PUBLIC muse museStems Qt6::Widgets PRIVATE w
 target_compile_options(SpectrumStems PRIVATE /utf-8 /W4)
 target_compile_definitions(SpectrumStems PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 set_target_properties(SpectrumStems PROPERTIES FOLDER "examples")
-add_executable(QtDemo WIN32 ExampleWidget.h ExampleWidget.cpp ApplicationStyle.h DemoDefaults.h main.cpp)
+add_executable(QtDemo WIN32 ExampleWidget.h ExampleWidget.cpp ApplicationStyle.h DemoDefaults.h Main.cpp)
 target_link_libraries(QtDemo PRIVATE Qt6::Widgets muse SpectrumNowPlaying SpectrumStems)
 target_compile_options(QtDemo PRIVATE /utf-8 /W4)
 set_target_properties(QtDemo PROPERTIES FOLDER "examples")

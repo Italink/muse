@@ -1,5 +1,5 @@
 #include <spectrum/Analysis.h>
-#include "support/synthetic-audio.h"
+#include "support/SyntheticAudio.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>

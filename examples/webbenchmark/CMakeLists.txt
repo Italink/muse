@@ -10,7 +10,7 @@ include("${ENGINE_ROOT}/cmake/DetectMsvcIncludes.cmake")
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(DISABLE_FORTRAN ON CACHE BOOL "" FORCE)
 add_subdirectory("${ENGINE_ROOT}/3rdparty/fftw3" fftw)
-add_executable(spectrum-bench bridge.cpp "${SPECTRUM_BENCH_SOURCE_ROOT}/src/muse/Analysis.cpp"
+add_executable(spectrum-bench Bridge.cpp "${SPECTRUM_BENCH_SOURCE_ROOT}/src/muse/Analysis.cpp"
     "${SPECTRUM_BENCH_SOURCE_ROOT}/src/muse/private/RhythmTracker.cpp")
 target_include_directories(spectrum-bench PRIVATE
     "${SPECTRUM_BENCH_SOURCE_ROOT}/include"

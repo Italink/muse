@@ -1,4 +1,4 @@
-#include "nativeseparator_p.h"
+#include "NativeSeparatorPrivate.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

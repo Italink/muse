@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(SpectrumStemsConsumer LANGUAGES CXX)
 find_package(muse CONFIG REQUIRED COMPONENTS Stems)
-add_executable(SpectrumStemsConsumer main.cpp)
+add_executable(SpectrumStemsConsumer Main.cpp)
 target_link_libraries(SpectrumStemsConsumer PRIVATE muse::Stems)
 target_compile_features(SpectrumStemsConsumer PRIVATE cxx_std_17)
 if(MSVC)

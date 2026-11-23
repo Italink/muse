@@ -1,7 +1,7 @@
 #pragma once
 #include <spectrum/Stems.h>
-#include <muse/private/analysisaccess_p.h>
-#include <muse/private/frameexchange_p.h>
+#include <muse/private/AnalysisAccessPrivate.h>
+#include <muse/private/FrameExchangePrivate.h>
 #include <fftw3.h>
 #include <vector>
 

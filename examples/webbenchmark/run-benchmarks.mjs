@@ -68,8 +68,8 @@ try {
     crossOriginIsolated, hardwareConcurrency:navigator.hardwareConcurrency, timerResolutionProbeMs:(()=>{let a=performance.now(),b=a;while(b===a)b=performance.now();return b-a;})()})));
   const snapshotRoot = path.join(buildRoot, 'muse-source');
   const sourceLocation = file => path.join(file.startsWith('examples/') ? repoRoot : snapshotRoot, file);
-  const sources = ['src/muse/Analysis.cpp','src/muse/private/RhythmTracker.cpp','src/muse/private/rhythmtracker_p.h',
-    'include/spectrum/Analysis.h','examples/webbenchmark/bridge.cpp','examples/webbenchmark/ToneKernelWasm.cpp'];
+  const sources = ['src/muse/Analysis.cpp','src/muse/private/RhythmTracker.cpp','src/muse/private/RhythmTrackerPrivate.h',
+    'include/spectrum/Analysis.h','examples/webbenchmark/Bridge.cpp','examples/webbenchmark/ToneKernelWasm.cpp'];
   results.environment.sourceSha256 = Object.fromEntries(sources.map(file => [file,crypto.createHash('sha256').update(
     fs.readFileSync(sourceLocation(file))).digest('hex')]));
   results.environment.sourceSnapshot = JSON.parse(fs.readFileSync(path.join(snapshotRoot,'manifest.json'),'utf8').replace(/^\uFEFF/,''));

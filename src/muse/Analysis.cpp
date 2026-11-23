@@ -1,8 +1,8 @@
 #include <spectrum/Analysis.h>
-#include "private/tonekernel_p.h"
-#include "private/rhythmtracker_p.h"
-#include "private/analysisaccess_p.h"
-#include "private/fftplanning_p.h"
+#include "private/ToneKernelPrivate.h"
+#include "private/RhythmTrackerPrivate.h"
+#include "private/AnalysisAccessPrivate.h"
+#include "private/FftPlanningPrivate.h"
 #include <fftw3.h>
 #include <algorithm>
 #include <array>

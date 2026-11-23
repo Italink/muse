@@ -1,4 +1,4 @@
-#include "muse/private/tonekernel_p.h"
+#include "muse/private/ToneKernelPrivate.h"
 #include <wasm_simd128.h>
 
 namespace spectrum::detail {

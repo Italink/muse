@@ -1,7 +1,7 @@
-#include "../src/musestems/stereoringbuffer_p.h"
-#include "../src/musestems/reusablequeue_p.h"
-#include "../src/musestems/stemaudioexchange_p.h"
-#include <muse/private/frameexchange_p.h>
+#include "../src/musestems/StereoRingBufferPrivate.h"
+#include "../src/musestems/ReusableQueuePrivate.h"
+#include "../src/musestems/StemAudioExchangePrivate.h"
+#include <muse/private/FrameExchangePrivate.h>
 #include <atomic>
 #include <deque>
 #include <iostream>

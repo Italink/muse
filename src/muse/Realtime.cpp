@@ -1,8 +1,8 @@
 #include <spectrum/Realtime.h>
-#include "private/analysisaccess_p.h"
-#include "private/frameexchange_p.h"
-#include "private/configurationcontrol_p.h"
-#include "private/sessionaccess_p.h"
+#include "private/AnalysisAccessPrivate.h"
+#include "private/FrameExchangePrivate.h"
+#include "private/ConfigurationControlPrivate.h"
+#include "private/SessionAccessPrivate.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>

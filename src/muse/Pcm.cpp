@@ -1,5 +1,5 @@
 #include <spectrum/Pcm.h>
-#include "private/pcmexchange_p.h"
+#include "private/PcmExchangePrivate.h"
 #ifndef WIN32_LEAN_AND_MEAN
 #    define WIN32_LEAN_AND_MEAN
 #endif

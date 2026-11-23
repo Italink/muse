@@ -56,7 +56,7 @@ cmake --build build/windows-msvc-release --target SpectrumStemBufferBenchmark --
 ctest --test-dir build/windows-msvc-release -R 'spectrum.stems.(buffers|resampler|demand)' --output-on-failure
 ```
 
-基准源码为 `tests/stem-buffer-benchmark.cpp`；原始本机证据位于 ignored 的 `build/buffer-optimization/`，包括 before/after/comparison JSON、旧/新样本对照与 Qt 状态。没有恢复长时间 soak，也未操作可见桌面客户端。
+基准源码为 `tests/StemBufferBenchmark.cpp`；原始本机证据位于 ignored 的 `build/buffer-optimization/`，包括 before/after/comparison JSON、旧/新样本对照与 Qt 状态。没有恢复长时间 soak，也未操作可见桌面客户端。
 
 ## 后续：STFT 输入路径
 

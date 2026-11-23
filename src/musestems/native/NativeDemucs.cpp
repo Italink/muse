@@ -1,7 +1,7 @@
-#include "nativedemucs_p.h"
-#include "muse/private/fftplanning_p.h"
+#include "NativeDemucsPrivate.h"
+#include "muse/private/FftPlanningPrivate.h"
 
-#include "ortruntime_p.h"
+#include "OrtRuntimePrivate.h"
 #include <fftw3.h>
 
 #include <algorithm>

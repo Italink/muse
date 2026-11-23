@@ -1,7 +1,7 @@
 add_subdirectory(native)
 set(SPECTRUM_ORT_RUNTIME_DIR "${SPECTRUM_ORT_RUNTIME_DIR}" PARENT_SCOPE)
-add_library(SpectrumStemRuntime STATIC nativestemcontroller_p.h NativeStemController.cpp
-    streamingresampler_p.h StreamingResampler.cpp stereoringbuffer_p.h reusablequeue_p.h
+add_library(SpectrumStemRuntime STATIC NativeStemControllerPrivate.h NativeStemController.cpp
+    StreamingResamplerPrivate.h StreamingResampler.cpp StereoRingBufferPrivate.h ReusableQueuePrivate.h
 )
 target_include_directories(SpectrumStemRuntime
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
@@ -11,7 +11,7 @@ target_link_libraries(SpectrumStemRuntime PUBLIC muse PRIVATE spectrum_native_de
 target_compile_options(SpectrumStemRuntime PRIVATE /utf-8 /W4)
 target_compile_definitions(SpectrumStemRuntime PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 set_target_properties(SpectrumStemRuntime PROPERTIES FOLDER "src" EXPORT_NAME StemsRuntime)
-add_library(museStems STATIC StemAnalyzer.cpp stemperformance_p.h stemtrackanalysis_p.h StemTrackAnalysis.cpp stemaudioexchange_p.h ../../include/spectrum/Stems.h)
+add_library(museStems STATIC StemAnalyzer.cpp StemPerformancePrivate.h StemTrackAnalysisPrivate.h StemTrackAnalysis.cpp StemAudioExchangePrivate.h ../../include/spectrum/Stems.h)
 add_library(muse::Stems ALIAS museStems)
 target_include_directories(museStems PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(museStems PUBLIC muse PRIVATE SpectrumStemRuntime spectrum_native_demucs)

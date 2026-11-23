@@ -1,7 +1,7 @@
-#include "nativeseparator_p.h"
-#include "nativedemucs_p.h"
-#include "nativescnet_p.h"
-#include "ortruntime_p.h"
+#include "NativeSeparatorPrivate.h"
+#include "NativeDemucsPrivate.h"
+#include "NativeScnetPrivate.h"
+#include "OrtRuntimePrivate.h"
 #include <stdexcept>
 #include <string>
 

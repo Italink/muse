@@ -1,6 +1,6 @@
 #include <spectrum/Stems.h>
-#include <muse/private/pcmexchange_p.h>
-#include "stemtrackanalysis_p.h"
+#include <muse/private/PcmExchangePrivate.h>
+#include "StemTrackAnalysisPrivate.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

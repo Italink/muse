@@ -1,6 +1,6 @@
 #pragma once
 
-#include "nativeinference_p.h"
+#include "NativeInferencePrivate.h"
 #include <cstddef>
 #include <cstdint>
 #include <memory>

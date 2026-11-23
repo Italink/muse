@@ -11,8 +11,8 @@ if(NOT SPECTRUM_ORT_INCLUDE_DIR)
 endif()
 set(SPECTRUM_ORT_RUNTIME_DIR "${SPECTRUM_ORT_RUNTIME_DIR}" PARENT_SCOPE)
 
-add_library(spectrum_native_demucs STATIC nativeinference_p.h ortruntime_p.h OrtRuntime.cpp
-    nativedemucs_p.h NativeDemucs.cpp nativescnet_p.h NativeScnet.cpp nativeseparator_p.h NativeSeparator.cpp)
+add_library(spectrum_native_demucs STATIC NativeInferencePrivate.h OrtRuntimePrivate.h OrtRuntime.cpp
+    NativeDemucsPrivate.h NativeDemucs.cpp NativeScnetPrivate.h NativeScnet.cpp NativeSeparatorPrivate.h NativeSeparator.cpp)
 add_library(spectrum_native_separator ALIAS spectrum_native_demucs)
 target_compile_features(spectrum_native_demucs PUBLIC cxx_std_17)
 target_compile_definitions(spectrum_native_demucs PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -26,7 +26,7 @@ endif()
 
 option(SPECTRUM_BUILD_STEM_PROBE "Build the native stem diagnostic executable" OFF)
 if(SPECTRUM_BUILD_STEM_PROBE)
-    add_executable(spectrum_native_demucs_probe tools/native_demucs_probe.cpp)
+    add_executable(spectrum_native_demucs_probe tools/NativeDemucsProbe.cpp)
     target_link_libraries(spectrum_native_demucs_probe PRIVATE spectrum_native_demucs)
     target_compile_definitions(spectrum_native_demucs_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     if(MSVC)
