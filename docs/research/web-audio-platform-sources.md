@@ -4,7 +4,7 @@
 
 ## 本项目需要比较的工作
 
-当前 `SpectrumAnalyzer` 使用 256-sample hop、2048-point Hann FFT，以及按频带带宽确定长度的因果 Hann tone bank。各声道分别计算再平均功率；频谱本体另有频率方向平滑、电平适应与时间响应。AVX2 backend 将四个 double 频带并行计算。来源：[公共参数](../../src/spectrum/Analysis.h)、[分析实现](../../src/spectrum/Analysis.cpp)、[AVX2 kernel](../../src/spectrum/detail/ToneKernelAvx2.cpp)。
+当前 `SpectrumAnalyzer` 使用 256-sample hop、2048-point Hann FFT，以及按频带带宽确定长度的因果 Hann tone bank。各声道分别计算再平均功率；频谱本体另有频率方向平滑、电平适应与时间响应。AVX2 backend 将四个 double 频带并行计算。来源：[公共参数](../../include/spectrum/Analysis.h)、[分析实现](../../src/muse/Analysis.cpp)、[AVX2 kernel](../../src/muse/private/ToneKernelAvx2.cpp)。
 
 因此，公平比较应复用相同 PCM、频带布局、窗口长度、hop、声道功率聚合及显示处理；同时报告 `RhythmFrame` 是否实现。仅用浏览器 `AnalyserNode` 画柱子不能直接代表移植后的同等引擎：其规范算法先 down-mix 到 mono，再用 Blackman window、FFT、时间平滑及 dB 转换，和本项目的行为不同。[W3C Web Audio 1.0，§1.8.5–1.8.6](https://www.w3.org/TR/2021/REC-webaudio-20210617/#fft-windowing-and-smoothing-over-time)
 
@@ -20,7 +20,7 @@
 
 `latencyHint` 由浏览器解释。`baseLatency`、`outputLatency` 描述的是输出路径的不同阶段，不等于完整输入/分析/消息/显示链路。[W3C AudioContext 属性与选项](https://www.w3.org/TR/2026/WD-webaudio-1.1-20260922/#AudioContext)
 
-分析观察窗也必须单列。本项目窗口长度在512–8192 samples内按频带计算，hop仅决定更新间隔；因果长窗仍然需要历史信息，不能把“计算一次只花0.x ms”解释为低频已拥有同样短的时间分辨率。[窗口计算源码](../../src/spectrum/Analysis.cpp)
+分析观察窗也必须单列。本项目窗口长度在512–8192 samples内按频带计算，hop仅决定更新间隔；因果长窗仍然需要历史信息，不能把“计算一次只花0.x ms”解释为低频已拥有同样短的时间分辨率。[窗口计算源码](../../src/muse/Analysis.cpp)
 
 实验应分开记录：纯DSP耗时与预算比、实际AudioWorklet播放/捕获能否持续推进、输出设备延迟信息，以及经过硬件或外部同步测得的端到端延迟。前三项本身不能证明最后一项。此为上述平台定义所导出的测量设计。
 

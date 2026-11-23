@@ -1,6 +1,6 @@
 # muse：Native C++ 与 Web 同机对照
 
-日期：2026-11-12。原型：[demo/webbenchmark](../../demo/webbenchmark/README.md)；[原始结果](experiments/web-audio-benchmark-results.json)；[平台能力与一手来源](web-audio-platform-sources.md)。
+日期：2026-11-12。原型：[examples/webbenchmark](../../examples/webbenchmark/README.md)；[原始结果](experiments/web-audio-benchmark-results.json)；[平台能力与一手来源](web-audio-platform-sources.md)。
 
 本文数字对应原始 JSON 中记录的固定源码快照，早于 2026-11-13 的 2048 柱与 Native AVX2 交错 batch 优化。最新代码重新构建后的性能倍数需要复测，不能直接沿用本报告；快速验证可通过 `--output` 另存结果，保留本次历史测量。
 
@@ -14,7 +14,7 @@
 
 ## 比较了什么
 
-使用同一套正式 `SpectrumAnalyzer` 和 `RhythmTracker`：2048-point Hann FFT、256-sample hop、变窗因果 tone bank、各声道功率聚合、显示处理和 RhythmFrame 全部保留。没有改成浏览器 `AnalyserNode`，也没有减少频带、观察窗或节奏功能。[分析源码](../../src/spectrum/Analysis.cpp)、[公共配置](../../src/spectrum/Analysis.h)。
+使用同一套正式 `SpectrumAnalyzer` 和 `RhythmTracker`：2048-point Hann FFT、256-sample hop、变窗因果 tone bank、各声道功率聚合、显示处理和 RhythmFrame 全部保留。没有改成浏览器 `AnalyserNode`，也没有减少频带、观察窗或节奏功能。[分析源码](../../src/muse/Analysis.cpp)、[公共配置](../../include/spectrum/Analysis.h)。
 
 | 路径 | 实现 |
 | --- | --- |

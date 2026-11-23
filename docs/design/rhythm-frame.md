@@ -20,7 +20,7 @@
 
 ## 接口与算法
 
-公共类型为 [Rhythm.h](../../src/spectrum/Rhythm.h)。原始输入电平与展示电平分离，既有频谱默认值保持不变。
+公共类型为 [Rhythm.h](../../include/spectrum/Rhythm.h)。原始输入电平与展示电平分离，既有频谱默认值保持不变。
 
 ```cpp
 spectrum::SpectrumAnalyzer analyzer(48000, 2);

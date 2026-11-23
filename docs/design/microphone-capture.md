@@ -44,8 +44,8 @@ if (frame.spectrum.ready) {
 音源菜单选择“麦克风”，下方可选“跟随系统默认输入”或指定设备。输入与输出分别保存所选 endpoint，自动刷新保留暂时不可用的选择。界面显示输入设备、电平、频谱、节奏和效果应用状态，保持原窗口与谱区高度。
 
 ```powershell
-& ./build/windows-msvc-release/demo/qtdemo/QtDemo.exe --microphone
-& ./build/windows-msvc-release/demo/qtdemo/QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
+& ./build/windows-msvc-release/examples/qtdemo/QtDemo.exe --microphone
+& ./build/windows-msvc-release/examples/qtdemo/QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
 ```
 
 如果 Windows 拒绝访问，需要在系统“隐私和安全性 → 麦克风”设置中允许桌面应用访问。硬件静音时仍可能正常收到静音 packets，电平显示 -120 dBFS、节拍显示静音；这与设备初始化失败不同。

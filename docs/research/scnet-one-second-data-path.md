@@ -4,7 +4,7 @@
 
 ## 已有证据
 
-当前 0.975s SCNet 的 metadata 为 `N=42998`、right zero padding=1034、padded samples=44032、STFT frames=44。输入 `[1,4,2049,44]`，完整输出 `[1,4,4,2049,44]`，对外均 float32；NN core 可以是 FP16。采用 rectangular window、FFT4096、hop1024、centered reflect STFT 与 ortho scaling。具体契约见[现有 native 文档](../../src/stems/native/README.md)和 [NativeScnet](../../src/stems/native/NativeScnet.cpp)。
+当前 0.975s SCNet 的 metadata 为 `N=42998`、right zero padding=1034、padded samples=44032、STFT frames=44。输入 `[1,4,2049,44]`，完整输出 `[1,4,4,2049,44]`，对外均 float32；NN core 可以是 FP16。采用 rectangular window、FFT4096、hop1024、centered reflect STFT 与 ortho scaling。具体契约见[现有 native 文档](../../src/musestems/native/README.md)和 [NativeScnet](../../src/musestems/native/NativeScnet.cpp)。
 
 ### tail20 的覆盖证明
 
@@ -74,7 +74,7 @@ DirectML 的 Slice1 支持所需5维 float32 tensor；官方 ORT 文档也建议
 
 ## 后续只读复核：raw STFT 缓存
 
-已对[当前 NativeScnet](../../src/stems/native/NativeScnet.cpp)新增缓存逐项核对，未发现确定的覆盖、边界或变更 `count` 失配问题。设本次 `count=dH`，`0<count<N`，且两声道均以 `memcmp` 确认 `new[0,N-count)==old[count,N)`；只有这些条件满足时才复用。
+已对[当前 NativeScnet](../../src/musestems/native/NativeScnet.cpp)新增缓存逐项核对，未发现确定的覆盖、边界或变更 `count` 失配问题。设本次 `count=dH`，`0<count<N`，且两声道均以 `memcmp` 确认 `new[0,N-count)==old[count,N)`；只有这些条件满足时才复用。
 
 新 frame `j` 的 FFT 支持是 `[jH−2048,jH+2048)`；旧 frame `j+d` 的支持恰好整体右移 `count`。代码同时要求 `jH≥2048` 和 `(j+d)H+2048≤N`，所以新支持完全位于已比较的 `[0,N-count)` 内，旧支持完全位于原 PCM 的 `[count,N)` 内。每个 FFT 输入 sample 因而逐位相同，不接触新左侧 reflect、旧右侧 zero padding 或 reflect。上界允许等号是正确的：FFT 最后读取的整数 sample 是区间右端减一。
 

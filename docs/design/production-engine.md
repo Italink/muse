@@ -6,7 +6,7 @@
 
 ## 公共接口
 
-正式入口为 [Analysis.h](../../src/spectrum/Analysis.h) 与 [Session.h](../../src/spectrum/Session.h)，位于 `spectrum` namespace。公共头文件不引入 Qt 或 Windows 类型。旧全局 `muse`、`SpectrumProvider` 在后续[仓库清理](repository-cleanup.md)中移除；当前 Qt 示例使用统一会话与 reader。
+正式入口为 [Analysis.h](../../include/spectrum/Analysis.h) 与 [Session.h](../../include/spectrum/Session.h)，位于 `spectrum` namespace。公共头文件不引入 Qt 或 Windows 类型。旧全局 `muse`、`SpectrumProvider` 在后续[仓库清理](repository-cleanup.md)中移除；当前 Qt 示例使用统一会话与 reader。
 
 ```cpp
 #include <spectrum/Analysis.h>

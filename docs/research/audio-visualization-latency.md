@@ -102,7 +102,7 @@ headless / offscreen 可验证软件时钟、Feature 响应与线程等待；最
 
 这说明先前软件输出lag约12–40 ms的短测并未覆盖全部可见响应。不能把本表简单相加成端到端保证，但可以确认：在某些低频输入中，即便没有分离与UI开销，最终柱体达到一半变化已需要约74–80 ms。256柱是频带数量，256-sample hop是独立的时间步长，二者不应混为同一性能参数。
 
-代码依据：[variable window长度、Hann与显示曲线](../../src/spectrum/Analysis.cpp)，[分轨后分析](../../src/stems/StemTrackAnalysis.cpp)。原始CSV为ignored的build/visual-latency/response.csv；可复现探针源码见[实验](experiments/spectrum-step-response.cpp)。单相位step仅定位第一轮问题，下一轮应扫输入相位、变化相位、频率、强弱比和step-off，并包含自适应开启的情况。
+代码依据：[variable window长度、Hann与显示曲线](../../src/muse/Analysis.cpp)，[分轨后分析](../../src/musestems/StemTrackAnalysis.cpp)。原始CSV为ignored的build/visual-latency/response.csv；可复现探针源码见[实验](experiments/spectrum-step-response.cpp)。单相位step仅定位第一轮问题，下一轮应扫输入相位、变化相位、频率、强弱比和step-off，并包含自适应开启的情况。
 
 Txx以256-sample hop取样，时间有约5.8 ms量化；表中最长观察窗是全频带最大值，不是每个被测频率的独立窗长。可用已安装SDK复现：
 
@@ -131,6 +131,6 @@ cmake --build build/visual-latency/reproduce --parallel 4
 | 4 | 实验更短的电平观察与较长的谱形观察分工 | 可能加快声部整体起落，但新频率峰仍受长窗限制；需检查低频周期抖动、稳态谱形、双音与尾部，尚未实现或证明等质量 |
 | 5 | 真正有状态、因果的小型分离模型 | 可能降低每块重复计算；属于模型级研究，需要可用权重、许可、原生导出和分离质量验证 |
 
-当前代码依据：[NN发布与等待](../../src/stems/NativeStemController.cpp)、[SDK消费与waitForData](../../src/stems/StemAnalyzer.cpp)、[PCM事件](../../src/spectrum/Pcm.cpp)、[WASAPI读取](../../src/spectrum/Session.cpp)、[Qt轮询](../../demo/qtdemo/ExampleWidget.cpp)。20 ms、10 ms和显示周期均是不同阶段的调度/设备参数，不能按配置值机械求和。采集feed已先发布PCM再推进混音分析，因此没有证据支持把整套混音DSP串行时间都算在每个分离块之前。
+当前代码依据：[NN发布与等待](../../src/musestems/NativeStemController.cpp)、[SDK消费与waitForData](../../src/musestems/StemAnalyzer.cpp)、[PCM事件](../../src/muse/Pcm.cpp)、[WASAPI读取](../../src/muse/Session.cpp)、[Qt轮询](../../examples/qtdemo/ExampleWidget.cpp)。20 ms、10 ms和显示周期均是不同阶段的调度/设备参数，不能按配置值机械求和。采集feed已先发布PCM再推进混音分析，因此没有证据支持把整套混音DSP串行时间都算在每个分离块之前。
 
 本轮交付只改变Qt默认柱数：构造、CLI默认和恢复默认统一256；保留当前三个性能挡位与谱形参数。这是第一轮研究时的状态；后续NN完成通知与Qt合并更新已实施，见本文开头链接。观察窗与模型没有改变，没有据此声称端到端延迟降幅。

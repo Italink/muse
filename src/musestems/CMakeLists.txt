@@ -1,0 +1,38 @@
+add_subdirectory(native)
+set(SPECTRUM_ORT_RUNTIME_DIR "${SPECTRUM_ORT_RUNTIME_DIR}" PARENT_SCOPE)
+add_library(SpectrumStemRuntime STATIC nativestemcontroller_p.h NativeStemController.cpp
+    streamingresampler_p.h StreamingResampler.cpp stereoringbuffer_p.h reusablequeue_p.h
+)
+target_include_directories(SpectrumStemRuntime
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/.."
+)
+target_link_libraries(SpectrumStemRuntime PUBLIC muse PRIVATE spectrum_native_demucs)
+target_compile_options(SpectrumStemRuntime PRIVATE /utf-8 /W4)
+target_compile_definitions(SpectrumStemRuntime PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+set_target_properties(SpectrumStemRuntime PROPERTIES FOLDER "src" EXPORT_NAME StemsRuntime)
+add_library(museStems STATIC StemAnalyzer.cpp stemperformance_p.h stemtrackanalysis_p.h StemTrackAnalysis.cpp stemaudioexchange_p.h ../../include/spectrum/Stems.h)
+add_library(muse::Stems ALIAS museStems)
+target_include_directories(museStems PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(museStems PUBLIC muse PRIVATE SpectrumStemRuntime spectrum_native_demucs)
+target_compile_options(museStems PRIVATE /utf-8 /W4 /wd4324)
+target_compile_definitions(museStems PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+set_target_properties(museStems PROPERTIES FOLDER "src" EXPORT_NAME Stems)
+install(TARGETS museStems SpectrumStemRuntime spectrum_native_demucs EXPORT museStemsTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(EXPORT museStemsTargets NAMESPACE muse:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/muse)
+
+set(SPECTRUM_STEM_MODEL "" CACHE FILEPATH "Optional exported native stem model to deploy")
+set(SPECTRUM_STEM_MODEL_DIR "" CACHE PATH "Optional exported model bundle directory to deploy")
+if(SPECTRUM_STEM_MODEL_DIR AND NOT IS_DIRECTORY "${SPECTRUM_STEM_MODEL_DIR}")
+    message(FATAL_ERROR "SPECTRUM_STEM_MODEL_DIR must point to an existing model bundle directory")
+endif()
+set(SPECTRUM_STEM_RUNTIME_DIR "${SPECTRUM_ORT_RUNTIME_DIR}" CACHE PATH "ONNX Runtime native DLL directory to deploy")
+if(EXISTS "${SPECTRUM_STEM_MODEL}" AND NOT IS_DIRECTORY "${SPECTRUM_STEM_MODEL_DIR}")
+    install(FILES "${SPECTRUM_STEM_MODEL}" DESTINATION ${CMAKE_INSTALL_BINDIR}/stems RENAME htdemucs-3.9.onnx)
+endif()
+if(IS_DIRECTORY "${SPECTRUM_STEM_MODEL_DIR}")
+    install(DIRECTORY "${SPECTRUM_STEM_MODEL_DIR}/" DESTINATION ${CMAKE_INSTALL_BINDIR}/stems)
+endif()
+if(EXISTS "${SPECTRUM_STEM_RUNTIME_DIR}/onnxruntime.dll")
+    install(DIRECTORY "${SPECTRUM_STEM_RUNTIME_DIR}/" DESTINATION ${CMAKE_INSTALL_BINDIR}/stems/runtime)
+endif()

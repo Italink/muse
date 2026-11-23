@@ -24,7 +24,7 @@ QQ 的组合关键词搜索返回业务错误或无匹配候选时，会额外�
 
 ## 代码与线程
 
-- `demo/qtdemo/nowplaying/MediaSessionSource.*`：独立 MTA 工作线程读取 GSMTC，订阅属性变化并定期校正；封面读取与元数据调用可以取消。
+- `examples/qtdemo/nowplaying/MediaSessionSource.*`：独立 MTA 工作线程读取 GSMTC，订阅属性变化并定期校正；封面读取与元数据调用可以取消。
 - `MediaModel.*`：独立的媒体时间锚点、暂停与恢复、seek、LRC 解析和行定位。
 - `LyricsProviders.*`：来源响应解析、候选筛选与歌词解码。
 - `LyricsClient.*`：异步查询、来源回退、限流、超时和缓存。

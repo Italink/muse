@@ -1,0 +1,52 @@
+cmake_minimum_required(VERSION 3.25)
+project(SpectrumWebBenchmark LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+get_filename_component(ENGINE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(SPECTRUM_BENCH_SOURCE_ROOT "${ENGINE_ROOT}" CACHE PATH "Frozen engine source root")
+option(SPECTRUM_WEB_SIMD "Use SIMD tone bank" ON)
+option(SPECTRUM_WEB_JS "Emit JavaScript using wasm2js" OFF)
+include("${ENGINE_ROOT}/cmake/DetectMsvcIncludes.cmake")
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(DISABLE_FORTRAN ON CACHE BOOL "" FORCE)
+add_subdirectory("${ENGINE_ROOT}/3rdparty/fftw3" fftw)
+add_executable(spectrum-bench bridge.cpp "${SPECTRUM_BENCH_SOURCE_ROOT}/src/muse/Analysis.cpp"
+    "${SPECTRUM_BENCH_SOURCE_ROOT}/src/muse/private/RhythmTracker.cpp")
+target_include_directories(spectrum-bench PRIVATE
+    "${SPECTRUM_BENCH_SOURCE_ROOT}/include"
+    "${SPECTRUM_BENCH_SOURCE_ROOT}/src"
+    "${ENGINE_ROOT}/3rdparty/fftw3/api"
+)
+target_link_libraries(spectrum-bench PRIVATE fftw3)
+if(EMSCRIPTEN)
+    target_compile_options(spectrum-bench PRIVATE -O3 -fdeclspec -ffp-contract=off -fexceptions)
+    target_compile_options(fftw3 PRIVATE -O3 -ffp-contract=off)
+    target_link_options(spectrum-bench PRIVATE -O3 -fexceptions "-sDISABLE_EXCEPTION_CATCHING=0"
+        "-sMODULARIZE=1" "-sEXPORT_ES6=1" "-sENVIRONMENT=web,worker" "-sFILESYSTEM=0"
+        "-sINITIAL_MEMORY=67108864" "-sALLOW_MEMORY_GROWTH=0" "-sWASM_ASYNC_COMPILATION=0"
+        "-sEXPORTED_FUNCTIONS=['_bench_create','_bench_destroy','_bench_input','_bench_output','_bench_push','_bench_snapshot']"
+        "-sEXPORTED_RUNTIME_METHODS=['HEAPF32','HEAPF64']")
+    set_target_properties(spectrum-bench PROPERTIES SUFFIX ".mjs")
+    if(SPECTRUM_WEB_JS)
+        target_link_options(spectrum-bench PRIVATE "-sWASM=0" "-sSINGLE_FILE=1")
+    elseif(SPECTRUM_WEB_SIMD)
+        target_sources(spectrum-bench PRIVATE ToneKernelWasm.cpp)
+        target_compile_definitions(spectrum-bench PRIVATE SPECTRUM_WASM_SIMD_BACKEND)
+        target_compile_options(spectrum-bench PRIVATE -msimd128)
+        target_link_options(spectrum-bench PRIVATE -msimd128)
+    endif()
+else()
+    target_compile_options(spectrum-bench PRIVATE /O2 /utf-8 /fp:precise)
+    if(SPECTRUM_WEB_SIMD)
+        add_library(bench-avx2 OBJECT "${SPECTRUM_BENCH_SOURCE_ROOT}/src/muse/private/ToneKernelAvx2.cpp")
+        target_compile_options(bench-avx2 PRIVATE /O2 /arch:AVX2 /fp:precise)
+        target_compile_definitions(bench-avx2 PRIVATE SPECTRUM_AVX2_BACKEND)
+        target_compile_definitions(spectrum-bench PRIVATE SPECTRUM_AVX2_BACKEND)
+        target_sources(spectrum-bench PRIVATE $<TARGET_OBJECTS:bench-avx2>)
+    endif()
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT BENCH_IPO_SUPPORTED)
+    if(BENCH_IPO_SUPPORTED)
+        set_property(TARGET spectrum-bench fftw3 PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+    endif()
+endif()

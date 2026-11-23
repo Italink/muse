@@ -143,7 +143,7 @@ BeatNet 的官方实现确有 streaming / online causal CRNN + Particle Filterin
 
 ## 7. 对 muse 的接入建议
 
-现有 `RhythmFrame` 表达混音的三频段 power、全局 Onset / Accent / Beat；公共 realtime 事件未带 per-source 分类。当前内核 `HopSize=256`、`FftSize=2048`，因此不能把外部模型的 1024/512 输入直接等同于引擎现有的 Analysis Tick。[Rhythm.h](../../src/spectrum/Rhythm.h)、[Analysis.h](../../src/spectrum/Analysis.h)、[Realtime.h](../../src/spectrum/Realtime.h)
+现有 `RhythmFrame` 表达混音的三频段 power、全局 Onset / Accent / Beat；公共 realtime 事件未带 per-source 分类。当前内核 `HopSize=256`、`FftSize=2048`，因此不能把外部模型的 1024/512 输入直接等同于引擎现有的 Analysis Tick。[Rhythm.h](../../include/spectrum/Rhythm.h)、[Analysis.h](../../include/spectrum/Analysis.h)、[Realtime.h](../../include/spectrum/Realtime.h)
 
 以下仅是实验结构建议，不构成已决定的公共 API：
 

@@ -16,7 +16,7 @@ HPSS、stereo center 和固定模板 NMF 适合做低成本的声学成分 / 鼓
 
 ## 2. 当前版本为什么昂贵
 
-已留档 worker 用 44.1 kHz stereo、3.9 s context，按模型的 1024-sample hop 推进，**每次重新运行整个 history window**；23 / 93 / 186 ms 选项改变输出读取位置，没有减少模型调用次数。[Qt worker](experiments/legacy-htdemucs-worker.py)
+已留档 worker 用 44.1 kHz stereo、3.9 s context，按模型的 1024-sample hop 推进，**每次重新运行整个 history window**；23 / 93 / 186 ms 选项改变输出读取位置，没有减少模型调用次数。[Qt worker](https://github.com/Italink/muse/blob/34f108f0e70aae9a09e82a3da04addaf37b7927e/docs/research/experiments/legacy-htdemucs-worker.py)
 
 由此可以推导：每秒约 `44100 / 1024 = 43.07` 次 forward；每秒反复输入的 context 总长约为 `43.07 × 3.9 = 168 s`。这是输入窗口总量，不是 MACs、GPU 利用率或功耗。专用 causal 模型可以更新 recurrent state / convolution cache；当前 HT 滑窗没有将这些重复历史变成可复用状态。[作者实现][mss-code]、[DSP §3][dsp-paper]
 
@@ -49,7 +49,7 @@ HPSS、stereo center 和固定模板 NMF 适合做低成本的声学成分 / 鼓
 | 均衡候选 | 4096 | 92.9 ms | 10.8 | 1/4 |
 | 省电候选 | 8192 | 185.8 ms | 5.4 | 1/8 |
 
-必须从每次已有 context 中取出 **B 个连续、此前尚未发布的有效样本**。当前最低延迟 readout 靠近 context 右边缘，不能只在原 readout 处把 slice 加长；应调整输出区间，确保它完整处于模型结果内。块的第一部分比最后一部分等待更久，还要另加推理、排队和渲染时间。因此，增大 B 之后不能继续将整个输出称为“23 ms”。重叠发布、漏样本或把旧音频贴上新 timestamp 都会使调试听起来似乎连续、实际事件时间却错误。这是对现有 readout 行为的工程推论。[当前 worker](experiments/legacy-htdemucs-worker.py)
+必须从每次已有 context 中取出 **B 个连续、此前尚未发布的有效样本**。当前最低延迟 readout 靠近 context 右边缘，不能只在原 readout 处把 slice 加长；应调整输出区间，确保它完整处于模型结果内。块的第一部分比最后一部分等待更久，还要另加推理、排队和渲染时间。因此，增大 B 之后不能继续将整个输出称为“23 ms”。重叠发布、漏样本或把旧音频贴上新 timestamp 都会使调试听起来似乎连续、实际事件时间却错误。这是对现有 readout 行为的工程推论。[当前 worker](https://github.com/Italink/muse/blob/34f108f0e70aae9a09e82a3da04addaf37b7927e/docs/research/experiments/legacy-htdemucs-worker.py)
 
 确认 cadence 影响后，再独立比较约 2 s / 1 s context；实际长度以模型的 valid-length / padding 约束为准。档位之间也可准备不同精度和固定 shape 的导出产物，避免在实时线程里编译、重新分配或构建 engine。用独立变量比较，才能知道质量损失来自 context、cadence 还是转换。
 
@@ -91,7 +91,7 @@ HPSS、stereo center 和固定模板 NMF 适合做低成本的声学成分 / 鼓
 
 在用户授权的持续验证阶段，已用当前官方 HT-Demucs 权重导出 **3.9 s split ONNX neural core**，STFT / iSTFT 在图外。ORT 1.24.4 的 CPUExecutionProvider 对该次输入重建 waveform，与 PyTorch 的 max absolute error 为 `1.57e-5`、RMSE 为 `1.89e-6`；拆分 PyTorch 两支的误差为 0。这是数值一致性结果，**不是 Native 完整 pipeline 的性能、低占用或长期流式验证**。
 
-复现材料：[导出脚本](../../src/stems/native/tools/export_demucs_core.py)、[本机数值 manifest](../../build/overnight-stems/native-export/models/htdemucs-3.9.json)。完整 parity arrays 与首次导出日志在 ignored 的 `build/overnight-stems/native-export/`；Native C++ FFT / iSTFT 和播放时钟验证仍需单独完成。
+复现材料：[导出脚本](../../src/musestems/native/tools/export_demucs_core.py)、[本机数值 manifest](../../build/overnight-stems/native-export/models/htdemucs-3.9.json)。完整 parity arrays 与首次导出日志在 ignored 的 `build/overnight-stems/native-export/`；Native C++ FFT / iSTFT 和播放时钟验证仍需单独完成。
 
 ### 4.2 DirectML 数值问题与 CUDA13 备用路径
 

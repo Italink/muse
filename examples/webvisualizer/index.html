@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080a09">
+  <title>Zippy Zaps · muse</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <canvas id="visual" aria-label="音乐背景"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <main>
+    <section id="now-playing" class="now-playing" aria-label="当前歌曲">
+      <div class="media-art">
+        <img id="media-cover" alt="专辑封面" hidden>
+        <span id="media-cover-placeholder" aria-hidden="true">♪</span>
+      </div>
+      <div class="media-track-text"><h1 id="media-title"></h1><p id="media-artist"></p></div>
+      <div id="lyric-lines" class="lyric-lines" aria-live="off" hidden>
+        <p id="lyric-previous"></p><p id="lyric-current"></p><p id="lyric-next"></p>
+      </div>
+      <pre id="lyric-plain" class="lyric-plain" hidden></pre>
+    </section>
+
+    <button id="settings-toggle" class="settings-toggle" aria-label="隐藏效果设置" title="隐藏效果设置" aria-controls="effects-panel" aria-expanded="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+    </button>
+    <aside id="effects-panel" class="settings" aria-label="效果设置">
+      <h2>效果</h2>
+      <div class="settings-body">
+        <label class="toggle-row" for="reactive"><span>音乐响应</span><input id="reactive" type="checkbox" role="switch" checked></label>
+        <label class="range-label" for="response"><span>力度</span><output id="response-value">100%</output></label>
+        <input id="response" type="range" min="0" max="2" step="0.05" value="1">
+        <label class="range-label" for="pulsing"><span>明暗</span><output id="pulsing-value">100%</output></label>
+        <input id="pulsing" type="range" min="0" max="1" step="0.05" value="1">
+        <label class="range-label" for="speed"><span>流速</span><output id="speed-value">1.00×</output></label>
+        <input id="speed" type="range" min="0.15" max="2" step="0.05" value="1">
+        <label class="range-label" for="camera"><span>镜头</span><output id="camera-value">65%</output></label>
+        <input id="camera" type="range" min="0" max="1" step="0.05" value="0.65">
+        <label class="range-label" for="trails"><span>拖尾</span><output id="trails-value">65%</output></label>
+        <input id="trails" type="range" min="0" max="1" step="0.05" value="0.65">
+        <label class="range-label" for="brightness"><span>亮度</span><output id="brightness-value">100%</output></label>
+        <input id="brightness" type="range" min="0.4" max="1.8" step="0.05" value="1">
+        <label class="select-row" for="quality"><span>画质</span><select id="quality"><option value="0.5">省电</option><option value="0.75" selected>均衡</option><option value="1">清晰</option></select></label>
+        <div class="arc-bindings">
+          <div class="arc-binding-row"><label for="arc-binding-0">A</label><select class="arc-binding-select" id="arc-binding-0"></select><div class="arc-activity"><span id="arc-activity-0"></span></div></div>
+          <div class="arc-binding-row"><label for="arc-binding-1">B</label><select class="arc-binding-select" id="arc-binding-1"></select><div class="arc-activity"><span id="arc-activity-1"></span></div></div>
+          <div class="arc-binding-row"><label for="arc-binding-2">C</label><select class="arc-binding-select" id="arc-binding-2"></select><div class="arc-activity"><span id="arc-activity-2"></span></div></div>
+          <label class="select-row inspect-row" for="inspect-group"><span>观察</span><select id="inspect-group"><option value="0">全部</option><option value="1">A</option><option value="2">B</option><option value="3">C</option></select></label>
+        </div>
+      </div>
+    </aside>
+    <canvas id="spectrum" width="960" height="96" aria-label="Vocals 人声实时频谱"></canvas>
+    <p id="notice" class="notice" role="alert" hidden></p>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

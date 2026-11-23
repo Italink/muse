@@ -58,11 +58,11 @@ checkpoint 对应程序的启动参数：
 
 ## 关键文件
 
-- [Qt 分轨面板](../../demo/qtdemo/stems/StemPanel.cpp)
-- [旧 GPU worker 研究副本](experiments/legacy-htdemucs-worker.py)（checkpoint 内原路径仍为 `demo/qtdemo/stems/worker.py`）
-- [Qt 参数联动](../../demo/qtdemo/ExampleWidget.cpp)
-- [PCM reader 公共类型](../../src/spectrum/Pcm.h)
-- [有界 PCM exchange](../../src/spectrum/detail/PcmExchange.h)
+- [Qt 分轨面板](../../examples/qtdemo/stems/StemPanel.cpp)
+- [旧 GPU worker 研究副本](https://github.com/Italink/muse/blob/34f108f0e70aae9a09e82a3da04addaf37b7927e/docs/research/experiments/legacy-htdemucs-worker.py)（checkpoint 内原路径仍为 `demo/qtdemo/stems/worker.py`）
+- [Qt 参数联动](../../examples/qtdemo/ExampleWidget.cpp)
+- [PCM reader 公共类型](../../include/spectrum/Pcm.h)
+- [有界 PCM exchange](../../src/muse/private/pcmexchange_p.h)
 - [原始方案调研](realtime-source-rhythm-separation.md)
 - [本机试跑及试听](realtime-source-rhythm-trial.md)
 

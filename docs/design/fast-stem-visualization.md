@@ -1,6 +1,6 @@
 # 轻量声部可视化（实验）
 
-当前状态：本页留档。正式 Qt / SDK 已移除旧质量、资源挡位和慢 mask 配置，统一为 [三个性能挡位](stem-performance-presets.md)。以下 API 示例与启动入口仅表示实验当时的实现。
+本页记录历史实验。当前 Qt 和 SDK 使用[三个性能挡位](stem-performance-presets.md)，各挡位都进行完整分离。旧慢 mask 实现和诊断参数 `--visual-update-hops` 已移除，历史实现可在[迁移前的源码](https://github.com/Italink/muse/tree/34f108f0e70aae9a09e82a3da04addaf37b7927e/src/stems)查看。下文的 API 和启动入口对应实验版本。
 
 2026-11-23。默认继续使用完整分离；新增的 `FastVisualization` 用声部分辨精度换取更低的持续计算量。它适合分别驱动人声、鼓、贝斯等画面，不能视为原有分离结果的等价缓存。
 

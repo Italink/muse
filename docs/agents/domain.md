@@ -12,7 +12,7 @@
 - `docs/adr/NNNN-<slug>.md`：架构决策，按编号递增；记录真实取舍及原因。
 - 实现说明、构建步骤与任务计划分别放在对应文档或 issue 中。
 
-当前目录结构中的 `src/` 是引擎源码，`demo/` 是使用示例，`3rdparty/fftw3/` 是随仓库提供的依赖；这些目录属于同一 context。
+当前目录结构中的 `src/muse/` 和 `src/musestems/` 分别是主库与分轨模块，`include/spectrum/` 是公共头文件，`examples/` 是使用示例，`3rdparty/fftw3/` 是随仓库提供的依赖；这些目录属于同一 context。
 
 ## 消费与维护规则
 

@@ -2,6 +2,19 @@
 
 Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认的“变窗 · 重叠覆盖”：按频带带宽分配因果观察窗，保留局部声音的进入与消退。支持系统输出 WASAPI Loopback、麦克风采集，以及内置 Ogg Vorbis 和 Media Foundation 文件播放。
 
+## 工程目录
+
+| 目录 | 内容 |
+| --- | --- |
+| `include/spectrum/` | 安装到 SDK 的公共 C++ 头文件 |
+| `src/muse/` | Muse 主库，负责采集、播放、PCM、频谱与节奏分析 |
+| `src/musestems/` | 可选的 Muse Stems 模块，负责分轨及声部分析 |
+| `examples/` | Qt 示例、Web 可视化和 Web 性能基准 |
+| `tests/` | 自动化测试、诊断程序与独立 SDK 消费样例 |
+| `3rdparty/`、`cmake/`、`tools/`、`docs/` | 第三方依赖、CMake 模块、维护脚本和文档 |
+
+自有 C++ 代码使用仓库的 `.clang-format`，采用 Qt 风格的 4 空格缩进、函数定义换行大括号、指针与引用符号靠近变量名。内部头文件采用小写 `_p.h` 命名，公共 include 继续使用 `<spectrum/...>`，SDK 继续提供 `muse::muse` 和 `muse::Stems`。
+
 ## 构建与运行
 
 本机使用 Windows x64、MSVC 2022、Windows SDK 10.0.26100.0、CMake 4.4.2、Ninja 和源码构建的 Qt 6.13.0-alpha1（qtbase dev）。当前 Qt 至少需要 CMake 3.25。使用其他 Qt 6 时先加载对应 MSVC 开发环境并设置 QTDIR。
@@ -12,7 +25,7 @@ cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
 & .\tools\deploy-qt.ps1
-& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe
+& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe
 ```
 
 部署脚本在 `windeployqt` 后递归补齐源码 Qt 的非系统 DLL（包括 Zstandard 和 ICU），并复制 MSVC runtime；部署完成后可直接双击启动，无需开发环境的 PATH。其他构建目录可通过 `-Executable <QtDemo.exe 路径>` 指定。
@@ -23,26 +36,27 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 
 音源切到“麦克风”可实时分析默认或指定输入设备，复用同一频谱、节奏与效果配置。SDK 使用 `Source::microphone()` 或 `Source::microphone(endpointId)`，设备列表通过 `audioInputDevices()` 获取；完整说明见[麦克风采集](docs/design/microphone-capture.md)。
 
-Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML，无 Python 分析服务。性能选择统一为低延迟 / 平衡 / 质量，对应约 0.5 / 1 / 2 s 历史；默认平衡，由 SDK 同时配置处理周期和队列上限。旧模型质量与资源挡位入口已移除，仍支持按需四轨频谱、节奏和对齐录音。详见[分轨部署](demo/qtdemo/stems/README.md)与[三个性能挡位](docs/design/stem-performance-presets.md)。
+Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML，无 Python 分析服务。性能选择统一为低延迟 / 平衡 / 质量，对应约 0.5 / 1 / 2 s 历史；默认平衡，由 SDK 同时配置处理周期和队列上限。旧模型质量与资源挡位入口已移除，仍支持按需四轨频谱、节奏和对齐录音。详见[分轨部署](examples/qtdemo/stems/README.md)与[三个性能挡位](docs/design/stem-performance-presets.md)。
 
 效果面板默认256柱，可调柱数（16–2048，支持任意整数）、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。修改参数自动响应，同一次界面刷新中的修改合并提交，由库内 Analysis Tick 统一应用。调参保留音乐播放位置；改变布局或观察窗重新积累频谱，独立节奏继续跟踪。面板显示准备、等待输入及实际应用状态；暂停时可修改目标，恢复输入后生效。
 
 “打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
 
 ```powershell
-& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --file 'C:\Music\music.ogg'
-& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
-& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --microphone
-& .\build\windows-msvc-release\demo\qtdemo\QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --file 'C:\Music\music.ogg'
+& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --microphone
+& .\build\windows-msvc-release\examples\qtdemo\QtDemo.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
 ```
 
 ## 公共 C++ 接口
 
-可选分轨入口 [Stems.h](src/spectrum/Stems.h) 提供 `StemAnalyzer`，按“声部＋Feature”订阅，音频另用 `audioReader()` 读取。Qt 已使用该接口，并提供声部与特征筛选；多 reader 共享按需计算。仅构建原生 module 不需要 Qt，链接 `muse::Stems`；完整语义与安装用法见 [StemAnalyzer 接口](docs/design/stems-api.md)。
+可选分轨入口 [Stems.h](include/spectrum/Stems.h) 提供 `StemAnalyzer`，按“声部＋Feature”订阅，音频另用 `audioReader()` 读取。Qt 已使用该接口，并提供声部与特征筛选；多 reader 共享按需计算。仅构建原生 module 不需要 Qt，链接 `muse::Stems`；完整语义与安装用法见 [StemAnalyzer 接口](docs/design/stems-api.md)。
 
 性能配置使用 `StemPerformance::LowLatency / Balanced / Quality`，包内对应 `Start-LowLatency.cmd / Start-Balanced.cmd / Start-Quality.cmd`。慢 mask 路线仅保留[历史实验记录](docs/design/fast-stem-visualization.md)，不再作为公开配置。
 
-正式入口位于 [Realtime.h](src/spectrum/Realtime.h) 和 [Session.h](src/spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。PCM 分析、每线程独立 reader、节奏事件和热配置见[实时核心](docs/design/realtime-core.md)，托管音源、错误与迁移约定见[统一会话](docs/design/realtime-session.md)。
+
+正式入口位于 [Realtime.h](include/spectrum/Realtime.h) 和 [Session.h](include/spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。PCM 分析、每线程独立 reader、节奏事件和热配置见[实时核心](docs/design/realtime-core.md)，托管音源、错误与迁移约定见[统一会话](docs/design/realtime-session.md)。
 
 ```cpp
 #include <spectrum/Realtime.h>
@@ -102,6 +116,8 @@ cmake --build --preset windows-msvc-release --target museCheck
 
 ## 研究记录
 
-[Web 对照实验](demo/webbenchmark/README.md)复用正式分析核心，提供 AudioWorklet 实时处理、Worker 离线分析及 Native / WebAssembly / JavaScript 同机基准。测量口径与结论见[性能报告](docs/research/web-audio-performance.md)。
+[Zippy Zaps 可视化网页](examples/webvisualizer/README.md)使用 C++ 系统输出与 StemAnalyzer：Drums / Bass / Other 分别驱动背景电弧，Vocals 驱动底部频谱；支持设备选择记忆、当前曲目、专辑封面和同步歌词。运行 `./examples/webvisualizer/build-native.ps1` 和 `node examples/webbenchmark/server.mjs` 后打开 <http://127.0.0.1:8765/visualizer/>。
+
+[Web 对照实验](examples/webbenchmark/README.md)复用正式分析核心，提供 AudioWorklet 实时处理、Worker 离线分析及 Native / WebAssembly / JavaScript 同机基准。测量口径与结论见[性能报告](docs/research/web-audio-performance.md)。
 
 历史原型保留在[清理前 commit](https://github.com/Italink/muse/tree/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Demo/SpectrumMotionPrototype)。[第七轮记录](docs/design/spectrum-rhythm-iteration7.md)解释确认算法，[来源核查](docs/research/foo-strategy-provenance.md)记录 TF3RDL → foo_vis → 本项目的借鉴关系。清理前原型的 338 帧独立输出已固化为 [oracle](tests/fixtures/README.md)，正式库逐帧对照该 fixture。

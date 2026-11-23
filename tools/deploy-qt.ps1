@@ -37,7 +37,7 @@ function Copy-NativeDependencies([string]$BinDirectory) {
 }
 
 $deploymentRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-if (-not $Executable) { $Executable = Join-Path $deploymentRoot 'build/windows-msvc-release/demo/qtdemo/QtDemo.exe' }
+if (-not $Executable) { $Executable = Join-Path $deploymentRoot 'build/windows-msvc-release/examples/qtdemo/QtDemo.exe' }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $deploymentBin = Split-Path -Parent $Executable
 if (-not $env:QTDIR) { throw 'Set QTDIR and load the MSVC developer environment first.' }
