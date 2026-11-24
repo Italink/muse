@@ -14,7 +14,8 @@ struct AnalysisAccess;
 struct AnalysisConfig {
     static constexpr int MinBandCount = 16;
     static constexpr int MaxBandCount = 2048;
-    int bandCount = 64;
+    static constexpr int DefaultBandCount = 256;
+    int bandCount = DefaultBandCount;
     double lowFrequency = 40;
     double highFrequency = 12000;
     double gainDb = 0;

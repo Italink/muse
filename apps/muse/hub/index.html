@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'">
+  <title>muse</title>
+  <link rel="stylesheet" href="hub.css">
+  <script defer src="hub.js"></script>
+</head>
+<body>
+  <main class="workspace">
+      <section id="wallpapers" aria-label="浏览">
+        <div class="current-area">
+          <div id="current-wallpaper" hidden>
+            <div class="current-heading"><h1>当前壁纸</h1><span id="status" role="status"></span></div>
+            <div id="current-card"></div>
+          </div>
+          <section id="widget-area" aria-labelledby="widget-heading" hidden>
+            <div class="current-heading">
+              <h2 id="widget-heading">当前挂件 <span id="widget-count"></span></h2>
+            </div>
+            <div id="widget-active" class="widget-list"></div>
+            <p id="widget-home-status" class="widget-empty" role="status" hidden></p>
+          </section>
+        </div>
+        <div class="library-heading">
+          <h2>浏览</h2>
+          <div class="library-tabs" role="tablist" aria-label="浏览类别">
+            <button id="library-wallpapers" data-library="wallpapers" type="button" role="tab" aria-controls="library-panel" aria-selected="true">壁纸</button>
+            <button id="library-widgets" data-library="widgets" type="button" role="tab" aria-controls="library-panel" aria-selected="false" tabindex="-1">挂件</button>
+          </div>
+        </div>
+        <div id="library-panel" role="tabpanel" aria-labelledby="library-wallpapers">
+          <div class="browse-tools">
+            <select id="wallpaper-sort" aria-label="排序">
+              <option value="name">名称升序</option>
+              <option value="reverse">名称降序</option>
+            </select>
+            <input id="wallpaper-search" type="search" placeholder="搜索壁纸" aria-label="搜索壁纸">
+            <span id="package-count" role="status"></span>
+          </div>
+          <div id="gallery"></div>
+        </div>
+      </section>
+      <section id="details" aria-label="壁纸详情" hidden>
+        <button class="back" data-back type="button">← 返回</button>
+        <div id="wallpaper-detail"></div>
+      </section>
+      <section id="settings" aria-label="壁纸设置" hidden>
+        <header class="settings-header">
+          <button class="back" data-back type="button"><span aria-hidden="true">←</span> 返回</button>
+          <h1 id="settings-wallpaper-name"></h1>
+          <div class="settings-actions">
+            <button id="widget-toggle" class="action" type="button" hidden>启用挂件</button>
+            <button id="reset-settings" class="reset-settings" type="button" hidden disabled>恢复默认</button>
+          </div>
+        </header>
+        <p id="audio-status" class="settings-status" role="status" hidden></p>
+        <p id="media-status" class="settings-status" role="status" hidden></p>
+        <p id="widget-status" class="settings-status" role="status" hidden></p>
+        <div id="settings-content"></div>
+      </section>
+  </main>
+</body>
+</html>

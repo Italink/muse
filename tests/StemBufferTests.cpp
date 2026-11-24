@@ -1,6 +1,6 @@
-#include "../src/musestems/StereoRingBufferPrivate.h"
-#include "../src/musestems/ReusableQueuePrivate.h"
-#include "../src/musestems/StemAudioExchangePrivate.h"
+#include "../engine/musestems/StereoRingBufferPrivate.h"
+#include "../engine/musestems/ReusableQueuePrivate.h"
+#include "../engine/musestems/StemAudioExchangePrivate.h"
 #include <muse/private/FrameExchangePrivate.h>
 #include <atomic>
 #include <deque>

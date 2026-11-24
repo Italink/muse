@@ -34,7 +34,9 @@ QJsonArray values(const std::vector<double> &data, int bandCount)
         result.append(std::size_t(i) < data.size() && std::isfinite(data[i]) ? data[i] : 0);
     return result;
 }
-QJsonObject frameJson(const spectrum::AnalysisFrame &frame, int bandCount = 64)
+constexpr int backgroundBandCount = 64;
+
+QJsonObject frameJson(const spectrum::AnalysisFrame &frame, int bandCount = backgroundBandCount)
 {
     const auto &rhythm = frame.rhythm;
     QJsonArray events;
@@ -205,6 +207,13 @@ int main(int argc, char **argv)
         auto other = stems.reader(spectrum::Stem::Other, backgroundFeatures);
         auto vocals = stems.reader(spectrum::Stem::Vocals,
                                    spectrum::Feature::Spectrum | spectrum::Feature::Level);
+        spectrum::ConfigPatch backgroundConfig;
+        backgroundConfig.spectrum.bandCount = backgroundBandCount;
+        for (const auto stem : {spectrum::Stem::Drums, spectrum::Stem::Bass, spectrum::Stem::Other}) {
+            const auto configured = stems.configureAnalysis(backgroundConfig, stem);
+            if (!configured)
+                throw std::runtime_error(configured.error().message);
+        }
         spectrum::ConfigPatch vocalConfig;
         vocalConfig.spectrum.bandCount = 256;
         const auto configured = stems.configureAnalysis(vocalConfig, spectrum::Stem::Vocals);

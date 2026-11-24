@@ -86,7 +86,7 @@ int wmain(int argc, wchar_t **argv)
         auto status =
             waitFor([](const auto &value) { return value.ready && value.position > .15; });
         if (std::abs(status.duration - 2) > 1e-9 || status.spectrum.channels != 1 ||
-            status.spectrum.heights.size() != 64)
+            status.spectrum.heights.size() != 256)
             throw std::runtime_error("Decoded file format or duration changed");
         if (status.rhythm.samples != status.spectrum.samples || status.rhythm.sampleRate != 48000 ||
             status.rhythm.bandPower[1] <= 0)

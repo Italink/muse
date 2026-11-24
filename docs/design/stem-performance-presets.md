@@ -18,7 +18,7 @@ UI 的 0.5 / 1 / 2 s 为简洁标识，沿用已有模型，不改写 metadata�
 
 三档全部逐批完整分离，录音与试听不再引发计算模式回退。CPU 线程按可用硬件自动选择，最多四个；按需重建、Feature 订阅、缓冲复用和 overlap-verified STFT cache 始终开启。计算后端、GPU 设备与模型目录是部署配置，独立于性能选择。
 
-映射仅在 `src/musestems/StemPerformancePrivate.h` 定义。Qt 不复制模型与 batch 的映射，实际 modelPath/hops/contextFrames/inputQueueLimitMs 由 SDK 报告。输入超限丢弃最旧块并计数，保留正在消费的单块；上限不是端到端 deadline。输出仍最多 16 个 1024-frame packets。
+映射仅在 `engine/musestems/StemPerformancePrivate.h` 定义。Qt 不复制模型与 batch 的映射，实际 modelPath/hops/contextFrames/inputQueueLimitMs 由 SDK 报告。输入超限丢弃最旧块并计数，保留正在消费的单块；上限不是端到端 deadline。输出仍最多 16 个 1024-frame packets。
 
 ## 使用与迁移
 

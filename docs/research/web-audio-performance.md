@@ -14,7 +14,7 @@
 
 ## 比较了什么
 
-使用同一套正式 `SpectrumAnalyzer` 和 `RhythmTracker`：2048-point Hann FFT、256-sample hop、变窗因果 tone bank、各声道功率聚合、显示处理和 RhythmFrame 全部保留。没有改成浏览器 `AnalyserNode`，也没有减少频带、观察窗或节奏功能。[分析源码](../../src/muse/Analysis.cpp)、[公共配置](../../include/spectrum/Analysis.h)。
+使用同一套正式 `SpectrumAnalyzer` 和 `RhythmTracker`：2048-point Hann FFT、256-sample hop、变窗因果 tone bank、各声道功率聚合、显示处理和 RhythmFrame 全部保留。没有改成浏览器 `AnalyserNode`，也没有减少频带、观察窗或节奏功能。[分析源码](../../engine/muse/Analysis.cpp)、[公共配置](../../include/spectrum/Analysis.h)。
 
 | 路径 | 实现 |
 | --- | --- |

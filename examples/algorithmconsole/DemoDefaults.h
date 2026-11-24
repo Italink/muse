@@ -4,15 +4,12 @@
 
 namespace demo {
 
-inline constexpr double DefaultSpectrumResponse = 1;
-inline constexpr int DefaultSpectrumBandCount = 256;
+inline constexpr double DefaultSpectrumResponse = spectrum::AnalysisConfig{}.bandwidthOffset;
+inline constexpr int DefaultSpectrumBandCount = spectrum::AnalysisConfig::DefaultBandCount;
 
 inline spectrum::AnalysisConfig defaultAnalysisConfig()
 {
-    spectrum::AnalysisConfig config;
-    config.bandCount = DefaultSpectrumBandCount;
-    config.bandwidthOffset = DefaultSpectrumResponse;
-    return config;
+    return {};
 }
 
 } // namespace demo

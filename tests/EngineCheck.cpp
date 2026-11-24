@@ -304,7 +304,9 @@ int wmain(int argc, wchar_t **argv)
             for (int i = 0; i < 64; ++i)
                 output << ",b" << i;
             output << '\n';
-            spectrum::SpectrumAnalyzer analyser(rate, channels);
+            spectrum::AnalysisConfig referenceConfig;
+            referenceConfig.bandCount = 64;
+            spectrum::SpectrumAnalyzer analyser(rate, channels, referenceConfig);
             for (std::size_t offset = 0; offset + 256 <= pcm.size() / channels; offset += 256) {
                 analyser.push(pcm.data() + offset * channels, 256);
                 const auto frame = analyser.snapshot();

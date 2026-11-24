@@ -16,7 +16,7 @@ MTG 官方模型目录将其发布的模型标为 CC BY-NC-SA 4.0，同时提供
 
 ## 接入 SpectrumEngine
 
-1. **混音分支负责情绪。** 从 `AudioSession::pcmReader()` 在 worker 上读取最近 PCM，重采样并维护只看历史的窗口。第一轮用约 3 秒历史，每 0.5–1 秒取一次最新完整 patch，独立测试算力与实际效果。已有 native stems `OrtRuntime` 可作为 C++ 部署参考，选定模型仍需验证 ONNX 导出、输入特征、输出与官方实现的数值一致性。 [Session API](../../include/spectrum/Session.h) · [PCM API](../../include/spectrum/Pcm.h) · [Native OrtRuntime](../../src/musestems/native/OrtRuntimePrivate.h)
+1. **混音分支负责情绪。** 从 `AudioSession::pcmReader()` 在 worker 上读取最近 PCM，重采样并维护只看历史的窗口。第一轮用约 3 秒历史，每 0.5–1 秒取一次最新完整 patch，独立测试算力与实际效果。已有 native stems `OrtRuntime` 可作为 C++ 部署参考，选定模型仍需验证 ONNX 导出、输入特征、输出与官方实现的数值一致性。 [Session API](../../include/spectrum/Session.h) · [PCM API](../../include/spectrum/Pcm.h) · [Native OrtRuntime](../../engine/musestems/native/OrtRuntimePrivate.h)
 2. **先保持逐拍响应，再验证分轨增益。** 用 `AnalysisFrame` 的频带能量、onset、accent 和 beat 估计驱动快速变化。情绪支路可用因果 EMA 平滑连续值，首轮试 1–2 秒时间常数。后续以同一混音窗口做三组对照：混音模型、混音加 rhythm 特征、混音加 rhythm 和 stem 特征。分轨可提取 vocals 能量占比、drums onset 密度及伴奏的和声特征。按照样本时钟对齐，分轨延迟、缺失或过期时沿用混音结果。 [Realtime API](../../include/spectrum/Realtime.h) · [Stems API](../../include/spectrum/Stems.h) · [实时分离研究](realtime-source-rhythm-separation.md)
 3. **按样本时钟发布结果。** 记录输入窗口结束样本、结果可读时刻和 session/epoch。采用有界的最新请求队列，跳过积压窗口。PCM discontinuity 或 epoch 变化时重置历史和平滑，丢弃旧 epoch 的返回。静音、启动窗口未满或断流时输出不可用状态。Windows loopback 的 Media Session metadata 可辅助显示曲目信息，音频连续性仍以采集流时钟为准。 [有界 Reader ADR](../adr/0001-bounded-realtime-readers.md) · [流时钟 ADR](../adr/0003-stream-scoped-analysis-clock.md) · [Media Session ADR](../adr/0004-media-session-independent-of-audio-stream.md)
 

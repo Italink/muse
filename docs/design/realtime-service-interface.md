@@ -23,7 +23,7 @@
 - 显示布局重建保留独立 Rhythm 历史，但 Spectrum 时钟重新累计；重建和资源释放仍在调用配置更新的线程执行。音源切换及重新播放会重置分析状态。
 - 当前节奏输出提供计数与最近事件时间，无法恢复两次读取间的全部事件，也没有事件丢失报告。
 
-核对入口：[Analysis.cpp](../../src/muse/Analysis.cpp)、[Session.cpp](../../src/muse/Session.cpp)、[Rhythm.h](../../include/spectrum/Rhythm.h)；以上描述与接口草案分开。
+核对入口：[Analysis.cpp](../../engine/muse/Analysis.cpp)、[Session.cpp](../../engine/muse/Session.cpp)、[Rhythm.h](../../include/spectrum/Rhythm.h)；以上描述与接口草案分开。
 
 ## 决策树
 

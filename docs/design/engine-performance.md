@@ -55,7 +55,7 @@ AVX2 在 mono/stereo 下交错执行两组独立 Goertzel batch，保持每个�
 | 44100 Hz stereo | 24.109 s | 14.183 s | 2.922 ms | 0.473 |
 | 48000 Hz stereo | 26.235 s | 15.772 s | 2.981 ms | 0.526 |
 
-该测量不含设备缓冲、绘制、文件解码或配置准备；2048 柱的构造约 94–98 ms，分析器 private memory 增量约 90–91 MiB，不包含会话配置缓存和 reader。较低柱数仍显著更省资源，默认继续为 64 柱。原始日志位于 ignored 的 `build/workflow/large-bands-verify/benchmark-2048*.jsonl`。
+该测量不含设备缓冲、绘制、文件解码或配置准备；2048 柱的构造约 94–98 ms，分析器 private memory 增量约 90–91 MiB，不包含会话配置缓存和 reader。较低柱数仍显著更省资源，本轮测量时默认值为 64 柱。原始日志位于 ignored 的 `build/workflow/large-bands-verify/benchmark-2048*.jsonl`。
 
 ## 复测
 

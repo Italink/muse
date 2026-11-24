@@ -1,21 +1,29 @@
 # muse
 
-Windows C++17 实时音乐频谱引擎。正式库和 Qt 示例已接入确认的“变窗 · 重叠覆盖”：按频带带宽分配因果观察窗，保留局部声音的进入与消退。支持系统输出 WASAPI Loopback、麦克风采集，以及内置 Ogg Vorbis 和 Media Foundation 文件播放。
+muse 面向 Windows 桌面壁纸音频可视化。仓库提供 [Win32 + WebView2 基础样板](apps/muse/README.md)、C++17 Engine 和算法示例。Engine 支持 WASAPI Loopback、麦克风采集，以及 Ogg Vorbis 和 Media Foundation 文件播放。壁纸使用普通 HTML、CSS 和 JS，可从 [Spectrum Bars](wallpapers/spectrum-bars/index.html) 直接开始。
 
 ## 工程目录
 
 | 目录 | 内容 |
 | --- | --- |
+| `apps/muse/` | Windows 应用的生命周期、Hub 与 Wallpaper Host 设计 |
+| `wallpapers/` | Wallpaper Package 契约和可独立分享的参考包 |
+| `widgets/` | Widget Package 契约及「正在播放」悬浮挂件 |
+| `.agents/skills/` | [muse-wallpaper](.agents/skills/muse-wallpaper/SKILL.md) 制作壁纸，[muse-widget](.agents/skills/muse-widget/SKILL.md) 制作挂件 |
 | `include/spectrum/` | 安装到 SDK 的公共 C++ 头文件 |
-| `src/muse/` | Muse 主库，负责采集、播放、PCM、频谱与节奏分析 |
-| `src/musestems/` | 可选的 Muse Stems 模块，负责分轨及声部分析 |
+| `engine/muse/` | Muse 主库，负责采集、播放、PCM、频谱与节奏分析 |
+| `engine/musestems/` | 可选的 Muse Stems 模块，负责分轨及声部分析 |
 | `examples/` | Qt 算法控制台与 Wallpaper |
 | `tests/` | 自动化测试、诊断程序与独立 SDK 消费样例 |
 | `3rdparty/`、`cmake/`、`tools/`、`docs/` | 第三方依赖、CMake 模块、维护脚本和文档 |
 
 自有 C++ 代码使用仓库的 `.clang-format`，采用 Qt 风格的 4 空格缩进、函数定义换行大括号、指针与引用符号靠近变量名。自有 C++ 文件采用 PascalCase，私有头文件以 `Private.h` 结尾，公共 include 继续使用 `<spectrum/...>`，SDK 继续提供 `muse::muse` 和 `muse::Stems`。
 
-## 构建与运行
+## 构建 Windows 应用
+
+在 Visual Studio Developer PowerShell x64 中执行 `./tools/build-muse.ps1`。用 `./tools/package-muse.ps1` 生成 Windows 预览 ZIP。构建环境、使用说明和 Stems 选项见 [muse Windows 应用](apps/muse/README.md)。
+
+## 构建 Algorithm Console
 
 本机使用 Windows x64、MSVC 2022、Windows SDK 10.0.26100.0、CMake 4.4.2、Ninja 和源码构建的 Qt 6.13.0-alpha1（qtbase dev）。当前 Qt 至少需要 CMake 3.25。使用其他 Qt 6 时先加载对应 MSVC 开发环境并设置 QTDIR。
 
@@ -67,7 +75,7 @@ analyzer.push(interleavedFloatPcm, frameCount);
 const auto& frame = reader.read();
 ```
 
-分析器输入为 interleaved float PCM；`push/reset` 由一个指定线程串行使用，每个读取线程持有自己的 reader。返回引用有效到该 reader 下一次读取、移动或销毁；后台不会修改其缓存。最多 16 个用户 reader，独立消费最近 256 条节奏事件并报告丢失。默认输出 64 个 log bands，40–12000 Hz，hop 为 256 samples。输出柱高位于 [0, 1]，低采样率下实际频带受 Nyquist 限制。多声道分别分析后平均功率，反相立体声不会在分析前抵消。
+分析器输入为 interleaved float PCM；`push/reset` 由一个指定线程串行使用，每个读取线程持有自己的 reader。返回引用有效到该 reader 下一次读取、移动或销毁；后台不会修改其缓存。最多 16 个用户 reader，独立消费最近 256 条节奏事件并报告丢失。默认输出 256 个 log bands，40–12000 Hz，hop 为 256 samples。输出柱高位于 [0, 1]，低采样率下实际频带受 Nyquist 限制。多声道分别分析后平均功率，反相立体声不会在分析前抵消。
 
 `frame.rhythm` 提供原始低/中/高频能量、音头/重音状态、节拍状态与可选 BPM/相位估计，`frame.events` 提供本次读取期间的类型化事件。节奏使用显示处理前的 FFT power，显示调参和布局重建不会重置已跟踪节奏。Qt 已提供节奏面板；积累数秒且证据足够后才显示 BPM。算法来源与局限见 [RhythmFrame 说明](docs/design/rhythm-frame.md)。
 

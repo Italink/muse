@@ -2,7 +2,7 @@
 
 ## 阅读入口
 
-本仓库采用 single-context，覆盖 Windows 音频采集与频谱分析。
+本仓库采用 single-context，覆盖 Windows 桌面壁纸的音频可视化。
 
 探索代码前先读取根目录 `CONTEXT.md`；涉及架构选择时，再读取 `docs/adr/` 中相关 ADR。文件尚不存在时直接继续；有明确术语或实际决策需要记录时再创建。
 
@@ -12,7 +12,7 @@
 - `docs/adr/NNNN-<slug>.md`：架构决策，按编号递增；记录真实取舍及原因。
 - 实现说明、构建步骤与任务计划分别放在对应文档或 issue 中。
 
-当前目录结构中的 `src/muse/` 和 `src/musestems/` 分别是主库与分轨模块，`include/spectrum/` 是公共头文件，`examples/` 是使用示例，`3rdparty/fftw3/` 是随仓库提供的依赖；这些目录属于同一 context。
+当前目录结构中的 `engine/muse/` 和 `engine/musestems/` 分别是主库与分轨模块，`include/spectrum/` 是公共头文件，`examples/` 是使用示例，`3rdparty/fftw3/` 是随仓库提供的依赖；这些目录属于同一 context。
 
 ## 消费与维护规则
 

@@ -1,0 +1,315 @@
+{
+  "schemaVersion": 1,
+  "bridgeVersion": 1,
+  "id": "io.muse.spectrum-bars",
+  "name": "Spectrum Bars",
+  "version": "1.1.0",
+  "entry": "index.html",
+  "thumbnail": "thumbnail.png",
+  "settings": [
+    {
+      "group": "音频",
+      "key": "audioSource",
+      "label": "频谱源",
+      "type": "select",
+      "default": "mix",
+      "options": [
+        {
+          "value": "mix",
+          "label": "混音"
+        },
+        {
+          "value": "vocals",
+          "label": "人声"
+        },
+        {
+          "value": "drums",
+          "label": "鼓"
+        },
+        {
+          "value": "bass",
+          "label": "贝斯"
+        },
+        {
+          "value": "other",
+          "label": "其他乐器"
+        },
+        {
+          "value": "accompaniment",
+          "label": "伴奏"
+        }
+      ]
+    },
+    {
+      "group": "音频",
+      "key": "stemPerformance",
+      "label": "分轨性能",
+      "type": "select",
+      "default": "low",
+      "options": [
+        {
+          "value": "low",
+          "label": "低延迟"
+        },
+        {
+          "value": "balanced",
+          "label": "平衡"
+        },
+        {
+          "value": "quality",
+          "label": "质量"
+        }
+      ],
+      "visibleWhen": {
+        "audioSource": [
+          "vocals",
+          "drums",
+          "bass",
+          "other",
+          "accompaniment"
+        ]
+      }
+    },
+    {
+      "group": "Engine 分析",
+      "key": "analysisAdapt",
+      "label": "输入电平适应",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "Engine 分析",
+      "key": "analysisGainDb",
+      "label": "分析增益（dB）",
+      "type": "number",
+      "default": 0,
+      "min": -24,
+      "max": 24,
+      "step": 0.5
+    },
+    {
+      "group": "Engine 分析",
+      "key": "analysisResponse",
+      "label": "变窗响应",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 8,
+      "step": 0.05
+    },
+    {
+      "group": "Engine 分析",
+      "key": "analysisPeakWidth",
+      "label": "峰宽（柱）",
+      "type": "number",
+      "default": 1.5,
+      "min": 0.25,
+      "max": 12,
+      "step": 0.05
+    },
+    {
+      "group": "Engine 分析",
+      "key": "analysisContrast",
+      "label": "幅度曲线",
+      "type": "number",
+      "default": 1.2,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.05
+    },
+    {
+      "group": "Engine 分析",
+      "key": "analysisValleyFloor",
+      "label": "谷底阈值",
+      "type": "number",
+      "default": 0.02,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.005
+    },
+    {
+      "group": "Engine 分析",
+      "key": "analysisToneWeight",
+      "label": "原生谱体比例",
+      "type": "number",
+      "default": 0.85,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "group": "频谱绘制",
+      "key": "gain",
+      "label": "响应强度",
+      "type": "number",
+      "default": 1,
+      "min": 0.25,
+      "max": 2,
+      "step": 0.05
+    },
+    {
+      "group": "频谱绘制",
+      "key": "releaseMs",
+      "label": "回落时间（ms）",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 300,
+      "step": 10
+    },
+    {
+      "group": "频谱绘制",
+      "key": "displayMode",
+      "label": "绘制类型",
+      "type": "select",
+      "default": "bars",
+      "options": [
+        {
+          "value": "bars",
+          "label": "柱状"
+        },
+        {
+          "value": "line",
+          "label": "折线"
+        },
+        {
+          "value": "area",
+          "label": "面积"
+        },
+        {
+          "value": "dots",
+          "label": "点阵"
+        }
+      ]
+    },
+    {
+      "group": "频谱绘制",
+      "key": "direction",
+      "label": "绘制方向",
+      "type": "select",
+      "default": "up",
+      "options": [
+        {
+          "value": "up",
+          "label": "向上"
+        },
+        {
+          "value": "down",
+          "label": "向下"
+        },
+        {
+          "value": "mirror",
+          "label": "上下镜像"
+        }
+      ]
+    },
+    {
+      "group": "频谱绘制",
+      "key": "barCount",
+      "label": "显示频带数",
+      "type": "number",
+      "default": 256,
+      "min": 16,
+      "max": 256,
+      "step": 1
+    },
+    {
+      "group": "频谱绘制",
+      "key": "barWidth",
+      "label": "柱宽占比（%）",
+      "type": "number",
+      "default": 70,
+      "min": 15,
+      "max": 100,
+      "step": 1,
+      "visibleWhen": {
+        "displayMode": [
+          "bars",
+          "dots"
+        ]
+      }
+    },
+    {
+      "group": "配色",
+      "key": "accentColor",
+      "label": "频谱颜色",
+      "type": "color",
+      "default": "#62D9FF"
+    },
+    {
+      "group": "配色",
+      "key": "backgroundColor",
+      "label": "背景颜色",
+      "type": "color",
+      "default": "#0B1220"
+    },
+    {
+      "group": "配色",
+      "key": "opacity",
+      "label": "频谱不透明度（%）",
+      "type": "number",
+      "default": 100,
+      "min": 10,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "group": "布局",
+      "key": "plotWidth",
+      "label": "频谱宽度（%）",
+      "type": "number",
+      "default": 84,
+      "min": 20,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "group": "布局",
+      "key": "plotHeight",
+      "label": "频谱高度（%）",
+      "type": "number",
+      "default": 72,
+      "min": 10,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "group": "布局",
+      "key": "baseline",
+      "label": "基线位置（%）",
+      "type": "number",
+      "default": 84,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "group": "布局",
+      "key": "showBaseline",
+      "label": "显示基线",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "正在播放",
+      "key": "showNowPlaying",
+      "label": "显示曲名与歌手",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "正在播放",
+      "key": "showCover",
+      "label": "显示专辑封面",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "正在播放",
+      "key": "showLyrics",
+      "label": "显示同步歌词",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

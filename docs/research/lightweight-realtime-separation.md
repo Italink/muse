@@ -91,7 +91,7 @@ HPSS、stereo center 和固定模板 NMF 适合做低成本的声学成分 / 鼓
 
 在用户授权的持续验证阶段，已用当前官方 HT-Demucs 权重导出 **3.9 s split ONNX neural core**，STFT / iSTFT 在图外。ORT 1.24.4 的 CPUExecutionProvider 对该次输入重建 waveform，与 PyTorch 的 max absolute error 为 `1.57e-5`、RMSE 为 `1.89e-6`；拆分 PyTorch 两支的误差为 0。这是数值一致性结果，**不是 Native 完整 pipeline 的性能、低占用或长期流式验证**。
 
-复现材料：[导出脚本](../../src/musestems/native/tools/export_demucs_core.py)、[本机数值 manifest](../../build/overnight-stems/native-export/models/htdemucs-3.9.json)。完整 parity arrays 与首次导出日志在 ignored 的 `build/overnight-stems/native-export/`；Native C++ FFT / iSTFT 和播放时钟验证仍需单独完成。
+复现材料：[导出脚本](../../engine/musestems/native/tools/export_demucs_core.py)、[本机数值 manifest](../../build/overnight-stems/native-export/models/htdemucs-3.9.json)。完整 parity arrays 与首次导出日志在 ignored 的 `build/overnight-stems/native-export/`；Native C++ FFT / iSTFT 和播放时钟验证仍需单独完成。
 
 ### 4.2 DirectML 数值问题与 CUDA13 备用路径
 

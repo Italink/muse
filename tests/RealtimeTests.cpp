@@ -266,7 +266,7 @@ void readersRemainIndependentDuringConcurrentLayoutChanges()
                                 frame.config.revision >= revision,
                             "Concurrent reader regressed");
                     require(frame.spectrum.heights.size() == frame.spectrum.frequenciesHz.size() &&
-                                (frame.spectrum.heights.size() == 64 ||
+                                (frame.spectrum.heights.size() == 256 || frame.spectrum.heights.size() == 64 ||
                                  frame.spectrum.heights.size() == 96),
                             "Concurrent layout tore");
                     for (const auto &event : frame.events)

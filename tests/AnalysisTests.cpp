@@ -20,7 +20,9 @@ int wmain(int argc, wchar_t **argv)
 {
     try {
         constexpr int rate = 44100;
-        spectrum::SpectrumAnalyzer analyser(rate, 2);
+        spectrum::AnalysisConfig fixtureConfig;
+        fixtureConfig.bandCount = 64;
+        spectrum::SpectrumAnalyzer analyser(rate, 2, fixtureConfig);
         require(argc == 2, "Missing confirmed spectrum fixture");
         std::ifstream oracle{std::filesystem::path(argv[1])};
         require(bool(oracle), "Cannot open confirmed spectrum fixture");
@@ -87,10 +89,12 @@ int wmain(int argc, wchar_t **argv)
         require(whole.snapshot().heights == fragmented.snapshot().heights,
                 "PCM chunk boundaries changed the spectrum");
         double phaseDifference = 0;
-        for (int i = 0; i < 64; ++i)
-            phaseDifference =
-                std::max(phaseDifference,
-                         std::abs(whole.snapshot().heights[i] - mono.snapshot().heights[i]));
+        const auto stereoHeights = whole.snapshot().heights;
+        const auto monoHeights = mono.snapshot().heights;
+        require(stereoHeights.size() == 256 && monoHeights.size() == 256,
+                "Default analyzers must expose 256 bands");
+        for (std::size_t i = 0; i < stereoHeights.size(); ++i)
+            phaseDifference = std::max(phaseDifference, std::abs(stereoHeights[i] - monoHeights[i]));
         require(phaseDifference < 1e-12, "Opposite-polarity stereo cancelled the spectrum");
         const auto beforeReset = whole.snapshot();
         whole.reset();
@@ -198,7 +202,9 @@ int wmain(int argc, wchar_t **argv)
         spectrum::SpectrumAnalyzer eightChannel(rate, 8);
         eightChannel.push(surround.data(), single.size());
         const auto surroundFrame = eightChannel.snapshot(), monoFrame = mono.snapshot();
-        for (int i = 0; i < 64; ++i)
+        require(surroundFrame.heights.size() == monoFrame.heights.size(),
+                "Multichannel spectrum layout changed");
+        for (std::size_t i = 0; i < monoFrame.heights.size(); ++i)
             require(std::abs(surroundFrame.heights[i] - monoFrame.heights[i]) < 1e-12,
                     "Multichannel power aggregation changed");
         spectrum::AnalysisConfig quick;

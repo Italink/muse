@@ -60,7 +60,7 @@ void trackFeatures()
     require(rhythm.work().spectrumTicks == 0 && rhythm.work().rhythmFftTicks > 0 &&
                 rhythm.work().tempoTicks > 0 && r.bands == 0,
             "Beat subscription generated visual spectrum data");
-    require(s.spectrumReady && s.bands == 64 && spectrum.work().tempoTicks == 0 &&
+    require(s.spectrumReady && s.bands == 256 && spectrum.work().tempoTicks == 0 &&
                 spectrum.work().levelTicks == 0,
             "Spectrum subscription performed unsolicited tempo or level work");
     require(spectrum.events().empty(), "Spectrum-only processing emitted rhythm events");

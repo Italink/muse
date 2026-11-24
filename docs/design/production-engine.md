@@ -18,7 +18,7 @@ auto frame = analyzer.snapshot();
 
 `frameCount` 为音频帧数，每帧含构造时指定的全部声道。PCM 为 interleaved float，NaN/Inf 当作 0，超范围样本裁剪至 [-1, 1]。采样率支持 8000–192000 Hz，声道数为 1–8。分析器调用由调用者串行进行；`reset()` 清除历史并保留格式与配置。更换格式时构造新实例。`setConfig()` 用于实时修改效果：峰宽、曲线、谷底、混合、增益和电平适应保留分析历史；频带布局或变窗响应改变时清空分析历史。
 
-默认 64 个 log bands、40–12000 Hz、256-sample hop，基础 FFT 固定为 2048 点。频带数支持 16–2048 之间的任意整数，与 FFT 长度独立；范围常量为 `AnalysisConfig::MinBandCount/MaxBandCount`。最低频率至少 1 Hz，最大请求上限 96000 Hz；实际布局按 Nyquist 与既有低频规则裁剪。显示增益范围 ±24 dB。格式和配置不合法时同步抛出 `std::invalid_argument`。
+默认 256 个 log bands、40–12000 Hz、256-sample hop，基础 FFT 固定为 2048 点。频带数支持 16–2048 之间的任意整数，与 FFT 长度独立；范围常量为 `AnalysisConfig::MinBandCount/MaxBandCount`。最低频率至少 1 Hz，最大请求上限 96000 Hz；实际布局按 Nyquist 与既有低频规则裁剪。显示增益范围 ±24 dB。格式和配置不合法时同步抛出 `std::invalid_argument`。
 
 输出 `heights` 位于 [0, 1]，`frequencies` 为实际中心 Hz；时间及 `samples` 属于最近完成的分析 hop，首个结果在累计 2048 samples 后出现；布局重置后重新累计。文件会话的 `position` 始终表示曲目位置，独立于分析历史时钟。`shortestWindowMs/longestWindowMs` 是分析窗跨度，不代表系统端到端延迟。
 

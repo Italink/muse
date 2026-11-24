@@ -62,7 +62,7 @@ checkpoint 对应程序的启动参数：
 - [旧 GPU worker 研究副本](https://github.com/Italink/muse/blob/34f108f0e70aae9a09e82a3da04addaf37b7927e/docs/research/experiments/legacy-htdemucs-worker.py)（checkpoint 内原路径仍为 `demo/qtdemo/stems/worker.py`）
 - [Qt 参数联动](../../examples/algorithmconsole/ExampleWidget.cpp)
 - [PCM reader 公共类型](../../include/spectrum/Pcm.h)
-- [有界 PCM exchange](../../src/muse/private/PcmExchangePrivate.h)
+- [有界 PCM exchange](../../engine/muse/private/PcmExchangePrivate.h)
 - [原始方案调研](realtime-source-rhythm-separation.md)
 - [本机试跑及试听](realtime-source-rhythm-trial.md)
 
