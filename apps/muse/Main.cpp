@@ -1,5 +1,6 @@
 #include "Packages.h"
 #include "NowPlaying.h"
+#include "StateStore.h"
 #include "WidgetToolbar.h"
 #include <dwmapi.h>
 #include <objidl.h>
@@ -24,6 +25,7 @@ constexpr wchar_t hubClass[] = L"MuseHubWindow";
 constexpr wchar_t wallClass[] = L"MuseWallpaperWindow";
 constexpr wchar_t widgetClass[] = L"MuseWidgetWindow";
 constexpr wchar_t hubUrl[] = L"https://muse-hub.example/index.html";
+constexpr char hubStateKey[] = "hub";
 constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT activateMessage = WM_APP + 2;
 constexpr UINT timerId = 1;
@@ -118,7 +120,6 @@ struct View {
 struct Widget {
     const Package* package = nullptr;
     View view;
-    std::optional<POINT> position;
     ULONGLONG readyDeadline = 0;
     bool showLyrics = false;
 };
@@ -152,7 +153,7 @@ class App {
 public:
     App(HINSTANCE instance, files::path executable, files::path data, bool smoke, bool smokeStems)
         : instance(instance), directory(std::move(executable)), data(std::move(data)),
-          smoke(smoke), smokeStems(smokeStems), reader(audio.reader()) {}
+          stateStore(this->data / "settings.json"), smoke(smoke), smokeStems(smokeStems), reader(audio.reader()) {}
 
     int run()
     {
@@ -172,6 +173,7 @@ public:
         hub.window = CreateWindowExW(0, hubClass, smoke ? L"muse smoke" : L"muse", WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT, CW_USEDEFAULT, 900, 610, nullptr, nullptr, instance, this);
         if (!hub.window) return 1;
+        restoreHubWindow();
         hub.topInset = scale(36);
         SetWindowPos(hub.window, nullptr, 0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
@@ -210,6 +212,7 @@ public:
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        if (result == 0 && message.wParam == 0) persist();
         return result < 0 ? 1 : static_cast<int>(message.wParam);
     }
 
@@ -342,8 +345,21 @@ private:
                 }
                 break;
             case WM_CLOSE:
+                persist();
                 ShowWindow(window, SW_HIDE);
                 return 0;
+            case WM_EXITSIZEMOVE:
+                persist();
+                return 0;
+            case WM_SYSCOMMAND: {
+                const auto command = wParam & 0xfff0;
+                if (command == SC_MAXIMIZE || command == SC_RESTORE) {
+                    const auto result = DefWindowProcW(window, message, wParam, lParam);
+                    persist();
+                    return result;
+                }
+                break;
+            }
             case WM_SHOWWINDOW:
                 if (hub.controller) hub.controller->put_IsVisible(!!wParam);
                 break;
@@ -447,9 +463,27 @@ private:
         return DefWindowProcW(window, message, wParam, lParam);
     }
 
+    void restoreHubWindow()
+    {
+        const auto saved = stateStore.window(hubStateKey);
+        if (!saved || !saved->size) return;
+        WINDOWPLACEMENT placement{sizeof(placement)};
+        placement.showCmd = SW_HIDE;
+        const auto [x, y] = saved->position;
+        placement.rcNormalPosition = {x, y, x + saved->size->cx, y + saved->size->cy};
+        SetWindowPlacement(hub.window, &placement);
+    }
+
     void showHub() const
     {
-        ShowWindow(hub.window, SW_RESTORE);
+        int command = SW_SHOW;
+        if (IsIconic(hub.window)) {
+            command = SW_RESTORE;
+        } else if (!IsWindowVisible(hub.window)) {
+            const auto saved = stateStore.window(hubStateKey);
+            if (saved && saved->maximized) command = SW_SHOWMAXIMIZED;
+        }
+        ShowWindow(hub.window, command);
         SetForegroundWindow(hub.window);
     }
 
@@ -1185,7 +1219,7 @@ private:
             const bool pinned = (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
             if (SetWindowPos(window, pinned ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                 SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE)) {
-                savedWidgetTopmost[id.get_ref<const std::string&>()] = pinned;
+                stateStore.value("widgetTopmost")[id.get_ref<const std::string&>()] = pinned;
                 widgetToolbar.setTopmost(pinned);
                 persist();
             }
@@ -1204,10 +1238,13 @@ private:
     void openWidget(Widget& widget)
     {
         const RECT area = workArea({0, 0});
-        POINT position = widget.position.value_or(POINT{area.right - 22, area.top + 28});
+        const auto& id = widget.package->card.at("id").get_ref<const std::string&>();
+        const auto saved = stateStore.window(id);
+        POINT position = saved ? saved->position : POINT{area.right - 22, area.top + 28};
         const auto title = wide(widget.package->card.at("name").get<std::string>());
-        const auto stored = savedWidgetTopmost.find(widget.package->card.at("id").get_ref<const std::string&>());
-        const bool pinned = stored == savedWidgetTopmost.end() || !stored->is_boolean() || stored->get<bool>();
+        const auto& topmost = stateStore.value("widgetTopmost");
+        const auto stored = topmost.find(id);
+        const bool pinned = stored == topmost.end() || !stored->is_boolean() || stored->get<bool>();
         const DWORD style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (pinned ? WS_EX_TOPMOST : 0);
         widget.view.window = CreateWindowExW(style,
             widgetClass, title.c_str(), WS_POPUP | WS_CLIPCHILDREN, position.x, position.y,
@@ -1217,8 +1254,8 @@ private:
             return;
         }
         const auto dpi = static_cast<int>(GetDpiForWindow(widget.view.window));
-        const auto size = widgetBoundsSize(widget, packageValues(*widget.package, savedWidgetValues));
-        if (!widget.position) {
+        const auto size = widgetBoundsSize(widget, packageValues(*widget.package, stateStore.value("widgetValues")));
+        if (!saved) {
             position.x -= size.cx;
             position.y += static_cast<LONG>(&widget - widgets.data()) * (size.cy + MulDiv(12, dpi, 96));
         }
@@ -1231,6 +1268,7 @@ private:
 
     void closeWidget(Widget& widget)
     {
+        rememberWidgetWindow(widget);
         const HWND old = widget.view.window;
         if (old && widgetToolbar.target() == old) widgetToolbar.hide();
         if (old && widgetClick.window == old) widgetClick = {};
@@ -1240,7 +1278,6 @@ private:
         widget.view.close();
         widget.view.window = nullptr;
         widget.package = nullptr;
-        widget.position.reset();
         if (old && IsWindow(old)) DestroyWindow(old);
     }
 
@@ -1249,7 +1286,7 @@ private:
         Json available = Json::array(), active = Json::array();
         for (const auto& package : widgetPackages) {
             auto card = package.card;
-            card["values"] = packageValues(package, savedWidgetValues);
+            card["values"] = packageValues(package, stateStore.value("widgetValues"));
             available.push_back(std::move(card));
         }
         for (const auto& widget : widgets) {
@@ -1317,71 +1354,55 @@ private:
             const auto* package = findWidgetPackage(item.at("id"));
             if (!package || findWidget(package)) continue;
             slot->package = package;
-            const auto x = item.find("x"), y = item.find("y");
-            if (x == item.end() || y == item.end() || !x->is_number_integer() || !y->is_number_integer()) continue;
-            const auto left = x->get<double>(), top = y->get<double>();
-            if (std::abs(left) < 100000 && std::abs(top) < 100000) {
-                slot->position = POINT{static_cast<LONG>(left), static_cast<LONG>(top)};
-            }
         }
     }
 
     void loadSettings()
     {
-        std::error_code error;
-        if (files::file_size(data / "settings.json", error) <= 1024 * 1024 && !error) {
-            std::ifstream stream(data / "settings.json");
-            const auto saved = Json::parse(stream, nullptr, false);
-            if (saved.is_object()) {
-                if (saved.contains("values") && saved["values"].is_object()) savedValues = saved["values"];
-                if (saved.contains("widgetValues") && saved["widgetValues"].is_object()) {
-                    savedWidgetValues = saved["widgetValues"];
-                }
-                if (saved.contains("widgetTopmost") && saved["widgetTopmost"].is_object()) {
-                    savedWidgetTopmost = saved["widgetTopmost"];
-                }
-                const auto theme = saved.find("lightTheme");
-                lightTheme = theme != saved.end() && theme->is_boolean() && theme->get<bool>();
-                const auto id = saved.find("selected");
-                if (id != saved.end()) {
-                    for (size_t i = 0; i < packages.size(); ++i) {
-                        if (packages[i].card.at("id") == *id) selected = i;
-                    }
-                }
-                if (saved.contains("widgets")) loadWidgetSettings(saved["widgets"]);
-            }
+        stateStore.load();
+        const StateStore& saved = stateStore;
+        const auto& theme = saved.value("lightTheme");
+        lightTheme = theme.is_boolean() && theme.get<bool>();
+        const auto& id = saved.value("selected");
+        for (size_t i = 0; i < packages.size(); ++i) {
+            if (packages[i].card.at("id") == id) selected = i;
         }
+        loadWidgetSettings(saved.value("widgets"));
+    }
+
+    void rememberWidgetWindow(const Widget& widget)
+    {
+        RECT bounds{};
+        if (!widget.view.ready || !GetWindowRect(widget.view.window, &bounds)) return;
+        const auto& id = widget.package->card.at("id").get_ref<const std::string&>();
+        stateStore.rememberWindow(id, {{bounds.left, bounds.top}, std::nullopt, false});
+    }
+
+    void rememberHubWindow()
+    {
+        WINDOWPLACEMENT placement{sizeof(placement)};
+        if (!IsWindowVisible(hub.window) || !GetWindowPlacement(hub.window, &placement)) return;
+        // SetWindowPlacement restores these workspace coordinates directly.
+        const auto& bounds = placement.rcNormalPosition;
+        const bool maximized = IsZoomed(hub.window) ||
+            (IsIconic(hub.window) && (placement.flags & WPF_RESTORETOMAXIMIZED));
+        stateStore.rememberWindow(hubStateKey, {{bounds.left, bounds.top},
+            SIZE{bounds.right - bounds.left, bounds.bottom - bounds.top}, maximized});
     }
 
     void persist()
     {
-        const auto temporary = data / "settings.tmp";
-        const auto destination = data / "settings.json";
-        Json savedWidgets = Json::array();
+        rememberHubWindow();
+        Json active = Json::array();
         for (const auto& widget : widgets) {
             if (!widget.package) continue;
-            Json entry{{"id", widget.package->card.at("id")}};
-            RECT bounds{};
-            auto position = widget.position;
-            if (widget.view.window && GetWindowRect(widget.view.window, &bounds)) {
-                position = POINT{bounds.left, bounds.top};
-            }
-            if (position) {
-                entry["x"] = position->x;
-                entry["y"] = position->y;
-            }
-            savedWidgets.push_back(std::move(entry));
+            rememberWidgetWindow(widget);
+            active.push_back({{"id", widget.package->card.at("id")}});
         }
-        const Json saved{{"selected", selected < packages.size() ? packages[selected].card.at("id") : Json("")},
-                         {"values", savedValues}, {"lightTheme", lightTheme},
-                         {"widgets", std::move(savedWidgets)}, {"widgetValues", savedWidgetValues},
-                         {"widgetTopmost", savedWidgetTopmost}};
-        std::ofstream stream(temporary, std::ios::binary);
-        stream << saved.dump(2);
-        stream.close();
-        if (!stream || !MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-            status(L"无法保存设置");
-        }
+        stateStore.value("selected") = selected < packages.size() ? packages[selected].card.at("id") : Json("");
+        stateStore.value("lightTheme") = lightTheme;
+        stateStore.value("widgets") = std::move(active);
+        if (!stateStore.save()) status(L"无法保存设置");
     }
 
     static Json packageValues(const Package& package, const Json& saved)
@@ -1401,7 +1422,7 @@ private:
 
     Json values() const
     {
-        return selected < packages.size() ? packageValues(packages[selected], savedValues) : Json::object();
+        return selected < packages.size() ? packageValues(packages[selected], stateStore.value("values")) : Json::object();
     }
 
     static bool storeSetting(const Package& package, Json& saved, const std::string& key, const Json& value)
@@ -1437,7 +1458,7 @@ private:
 
     void sendWidgetSettings(Widget& widget, bool resize = false)
     {
-        const auto current = packageValues(*widget.package, savedWidgetValues);
+        const auto current = packageValues(*widget.package, stateStore.value("widgetValues"));
         RECT bounds{};
         if (resize && widget.view.window && GetWindowRect(widget.view.window, &bounds)) {
             const auto size = widgetBoundsSize(widget, current);
@@ -1463,10 +1484,10 @@ private:
         if (!package) return;
         bool resize = reset;
         if (reset) {
-            savedWidgetValues.erase(id.get<std::string>());
+            stateStore.value("widgetValues").erase(id.get<std::string>());
         } else {
             const auto key = message.at("key").get<std::string>();
-            if (!storeSetting(*package, savedWidgetValues, key, message.at("value"))) return;
+            if (!storeSetting(*package, stateStore.value("widgetValues"), key, message.at("value"))) return;
             resize = key == "windowWidth" || key == "windowHeight";
         }
         if (auto* widget = findWidget(package)) sendWidgetSettings(*widget, resize);
@@ -1676,7 +1697,7 @@ private:
         if (type == "resetSettings" && selected < packages.size()) {
             const auto& id = packages[selected].card.at("id");
             if (message.at("id") != id) return;
-            savedValues.erase(id.get<std::string>());
+            stateStore.value("values").erase(id.get<std::string>());
             persist();
             const auto current = values();
             configureSpectrumShape(current);
@@ -1690,7 +1711,7 @@ private:
             const auto& card = package.card;
             if (message.at("id") != card.at("id")) return;
             const auto key = message.at("key").get<std::string>();
-            if (!storeSetting(package, savedValues, key, message.at("value"))) return;
+            if (!storeSetting(package, stateStore.value("values"), key, message.at("value"))) return;
             persist();
             if (key == "audioSource" || key == "stemPerformance") configureSpectrumSource(values());
             else if (key.rfind("analysis", 0) == 0) configureSpectrumShape(values());
@@ -1769,6 +1790,7 @@ private:
 
     HINSTANCE instance;
     files::path directory, data;
+    StateStore stateStore;
     bool smoke = false, smokeStems = false;
     spectrum::AudioSession audio;
     spectrum::AnalysisReader reader;
@@ -1796,9 +1818,6 @@ private:
     std::string widgetStatus;
     std::optional<std::uint64_t> widgetMediaRevision, widgetPositionRevision;
     size_t selected = 0;
-    Json savedValues = Json::object();
-    Json savedWidgetValues = Json::object();
-    Json savedWidgetTopmost = Json::object();
     bool lightTheme = false;
     ULONG_PTR graphicsToken = 0;
     Json hubNavigation{{"type", "navigate"}, {"panel", "wallpapers"}};

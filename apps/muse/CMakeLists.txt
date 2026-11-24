@@ -13,7 +13,7 @@ if(webview_architecture STREQUAL "win32")
 endif()
 
 set(app_output "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
-add_executable(museApp WIN32 Main.cpp NowPlaying.cpp WidgetToolbar.cpp Muse.rc)
+add_executable(museApp WIN32 Main.cpp NowPlaying.cpp StateStore.cpp WidgetToolbar.cpp Muse.rc)
 set_target_properties(museApp PROPERTIES OUTPUT_NAME muse RUNTIME_OUTPUT_DIRECTORY "${app_output}")
 target_compile_definitions(museApp PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(museApp PRIVATE /utf-8 /W4)
