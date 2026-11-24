@@ -13,6 +13,8 @@
 
 运行时保留 EXE 旁的 `hub/` 和 `wallpapers/`。系统需有 WebView2 Evergreen Runtime 和 Microsoft Visual C++ x64 Redistributable。内置 Spectrum Bars 的设置按音频、频谱、配色和布局分组，支持四种绘制类型和六种频谱源。设置保存在 `%LOCALAPPDATA%/muse/settings.json`。
 
+点击 Hub 标题栏的齿轮，或在托盘菜单选择「muse 设置」，可以打开应用设置。在「音频采集」中，默认使用 Windows 默认输出设备。选择「混合采集（输出 + 输入）」可同时采集 Windows 默认输出和默认输入，供壁纸与挂件使用。采集模式会在重启后恢复。设备不可用时，设置页显示采集错误，Engine 会自动重连。
+
 Host 的 `StateStore` 在内存中维护设置和窗口状态，保存时在同一目录原子替换 `settings.json`。Hub 在重新打开时恢复位置、大小与最大化状态。挂件在拖动结束或关闭时按包 ID 记住坐标，重新启用时恢复到该位置。
 
 同时保留 `widgets/` 以加载内置「正在播放」挂件。在 Hub 首页的「浏览」切换到「挂件」，点击卡片进入设置，启用后拖动悬浮卡片可调整位置。双击任意挂件可打开边缘工具栏，切换置顶、打开该挂件的设置或关闭挂件。最多同时启用四个，启动时恢复启用状态、位置和置顶状态。创作说明见 [Widget Package](../../widgets/README.md)。
@@ -38,7 +40,7 @@ Host 的 `StateStore` 在内存中维护设置和窗口状态，保存时在同�
 ## 应用结构
 
 - **App** 使用 Win32 消息循环管理窗口、系统托盘和单实例生命周期。首次启动显示 Hub 与系统托盘，再次启动唤回 Hub。关闭 Hub 只隐藏窗口，从托盘选择“退出”才结束进程并释放采集与壁纸资源。
-- **Hub** 在原生 Win32 窗口内嵌 WebView2，使用随应用分发的本地 HTML、CSS 和 JS。设置页按当前包的 Manifest 渲染滑块、开关、取色器和下拉框。宿主校验并实时推送设置，按包 ID 持久化。窗口隐藏时保留当前页面和选项。
+- **Hub** 在原生 Win32 窗口内嵌 WebView2，使用随应用分发的本地 HTML、CSS 和 JS。应用设置页管理全局采集模式。壁纸和挂件设置页按当前包的 Manifest 渲染控件，宿主校验并实时推送设置，按包 ID 持久化。窗口隐藏时保留当前页面和选项。
 - **网页浏览** 后续可在 Hub 加在线目录。外部网页使用独立的 WebView2 浏览上下文或系统浏览器。切换和设置 Bridge 仅接受产品自带的 Hub 页面。 [WebView2 安全指南](https://learn.microsoft.com/microsoft-edge/webview2/concepts/security)
 - **壁纸库** 首页在排序和搜索上方单独显示当前壁纸。浏览列表按名称排列全部壁纸，可按名称或 ID 搜索。点击顶部当前缩略图或浏览列表里的「使用中」卡片进入设置。点击其他缩略图打开详情，选择「应用壁纸」后切换桌面并返回首页。设置和详情左上角均可返回。Hub 各页使用同一套窗口内边距，宽窗口中的设置按分组排成两列。
 - **Wallpaper Host** 运行于主显示器，管理 WebView2 Controller、Explorer 桌面挂载和版本化 Bridge。找不到桌面层或桌面 Controller 创建失败时转为普通窗口预览。每个包使用独立的虚拟 HTTPS origin 访问本地资源。Host 拦截外部导航、外部资源请求、新窗口、下载及权限申请。包入口通过 Bridge 接收设置、分析帧和已启用的媒体数据。 [WebView2 安全指南](https://learn.microsoft.com/microsoft-edge/webview2/concepts/security)

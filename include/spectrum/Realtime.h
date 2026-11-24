@@ -114,7 +114,7 @@ struct ConfigurationStatus {
     std::optional<ConfigurationFailure> error;
 };
 enum class InputState { WaitingForInput, Running, Paused, Stopped, Failed, Closed };
-enum class InputKind { None, Pcm, SystemOutput, File, Microphone };
+enum class InputKind { None, Pcm, SystemOutput, File, Microphone, Mixed };
 struct InputFrame {
     InputState state = InputState::WaitingForInput;
     InputKind kind = InputKind::Pcm;
@@ -124,6 +124,7 @@ struct InputFrame {
     std::wstring outputDeviceId;
     std::optional<Error> error;
     std::wstring deviceId;
+    std::wstring inputDeviceId;
 };
 struct PlaybackFrame {
     double positionSeconds = 0, durationSeconds = 0;

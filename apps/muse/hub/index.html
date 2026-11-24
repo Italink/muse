@@ -47,7 +47,7 @@
         <button class="back" data-back type="button">← 返回</button>
         <div id="wallpaper-detail"></div>
       </section>
-      <section id="settings" aria-label="壁纸设置" hidden>
+      <section id="settings" class="settings-page" aria-label="壁纸设置" hidden>
         <header class="settings-header">
           <button class="back" data-back type="button"><span aria-hidden="true">←</span> 返回</button>
           <h1 id="settings-wallpaper-name"></h1>
@@ -60,6 +60,27 @@
         <p id="media-status" class="settings-status" role="status" hidden></p>
         <p id="widget-status" class="settings-status" role="status" hidden></p>
         <div id="settings-content"></div>
+      </section>
+      <section id="app-settings" class="settings-page" aria-labelledby="app-settings-title" hidden>
+        <header class="settings-header">
+          <button id="app-settings-back" class="back" type="button"><span aria-hidden="true">←</span> 返回</button>
+          <h1 id="app-settings-title">muse 设置</h1>
+        </header>
+        <section class="settings-section" aria-labelledby="capture-heading">
+          <h2 id="capture-heading" class="settings-group-title">音频采集</h2>
+          <div class="settings-controls">
+            <div class="field">
+              <label for="capture-mode" class="field-label">采集模式</label>
+              <div class="control">
+                <select id="capture-mode" disabled>
+                  <option value="output">系统输出</option>
+                  <option value="mixed">混合采集（输出 + 输入）</option>
+                </select>
+              </div>
+            </div>
+            <p id="capture-status" class="settings-status" role="status" hidden></p>
+          </div>
+        </section>
       </section>
   </main>
 </body>

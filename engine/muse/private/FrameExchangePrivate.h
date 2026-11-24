@@ -14,7 +14,7 @@ struct InputStatus {
 };
 struct InputDescriptor {
     std::string name;
-    std::wstring deviceId;
+    std::wstring outputDeviceId, inputDeviceId;
     std::optional<Error> error;
 };
 struct PublishedEvent {

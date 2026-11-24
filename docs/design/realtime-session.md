@@ -32,7 +32,7 @@ patch.spectrum.peakWidth = 2;
 const auto revision = session.configure(patch);
 ```
 
-音源工厂包括 `Source::systemOutput()`、`Source::output(endpointId)`、`Source::microphone(endpointId = {})` 和 `Source::file(path, options)`。麦克风及输入设备枚举见[麦克风采集](microphone-capture.md)。文件路径和 endpoint ID 使用 `std::wstring`；结果名称使用 UTF-8。采集 endpoint 的统一字段为 `input.deviceId`，原 `outputDeviceId` 保留输出捕获兼容。未知格式通过 `input.formatReady=false` 表达，此时格式为 `{0, 0}`。有效格式、输入状态与分析就绪分别判断。
+音源工厂包括 `Source::systemOutput()`、`Source::output(endpointId)`、`Source::microphone(endpointId = {})`、`Source::mixed(outputEndpointId = {}, inputEndpointId = {})` 和 `Source::file(path, options)`。麦克风及输入设备枚举见[麦克风采集](microphone-capture.md)。文件路径和 endpoint ID 使用 `std::wstring`，结果名称使用 UTF-8。`input.deviceId` 用于单设备采集，`input.outputDeviceId` 和 `input.inputDeviceId` 提供各方向的 endpoint ID。未知格式通过 `input.formatReady=false` 表达，此时格式为 `{0, 0}`。有效格式、输入状态与分析就绪分别判断。
 
 ```cpp
 spectrum::PlaybackOptions options;
@@ -45,13 +45,19 @@ const auto started = session.start(spectrum::Source::file(L"C:/Music/song.ogg", 
 
 Ogg Vorbis 单/双声道使用内置 decoder；WAV、MP3 等由 Windows Media Foundation 支持范围决定。仍保留十分钟文件上限。片段位置是文件绝对时间，`clock` 则从本次连续音频流的零样本开始，两者不可互换。`playback` 仅存在于文件输入，包含位置、总时长、暂停和结束状态。
 
+### 混合采集
+
+`Source::mixed()` 同时读取默认输出的 WASAPI Loopback 和默认输入。两个 endpoint 可以分别绑定，空 ID 继续跟随对应方向的 Windows multimedia 默认设备。`frame.input.kind` 为 `InputKind::Mixed`，两台设备分别通过 `outputDeviceId` 和 `inputDeviceId` 查询。`SourceConfig` 也支持 `AudioSource::Mixed`。
+
+Engine 使用 WASAPI 的 QPC 时间戳把两路 PCM 对齐到同一时间线，将样本转换成 stereo PCM 并重采样到两台设备中较高的采样率。两路各以 50% 增益叠加。缺少 packet 的区间按静音混合，因此输出暂时无声时输入仍能驱动分析。`AnalysisReader` 与 `PcmReader` 都使用同一条混合 Audio Stream。任一设备更换或断开后，两个 endpoint 重新打开，成功后以新的 `streamId` 继续分析。混合时间线因积压跳过旧样本时也会建立新流。
+
 ## 错误与生命周期
 
 `start()` 成功表示请求已接受。空文件名、非法片段等请求错误通过返回值同步反馈，保留已有音源；不存在的文件、设备不可用和解码失败通过 `frame.input.error` 异步反馈。指定设备失效后持续重试原 endpoint；默认捕获跟随 multimedia 默认输出，不修改 Windows 默认设备。
 
 源请求在控制锁下串行接受，尚未完成的旧请求可被后续请求取消；不保证每个中间请求都产生分析帧。解码与输入处理检查 generation，旧结果保留原流身份，不标记为新请求的结果。`stop()` 等待 worker 确认停止或后续已接受请求，不停止其他调用线程随后发起的新请求。析构前须结束针对同一 session 对象的其他成员调用。
 
-切歌、循环、重播、设备重连与 WASAPI discontinuity 都形成新 `streamId`。既有 reader、最新合法效果目标和全局配置版本保留；每流样本位置和节奏历史重新开始，未消费的旧事件通过 `eventsDropped` 反馈。session 析构 join worker 后关闭发布器；存活 reader 可读到 `Closed`，不会维持采集线程运行。
+切歌、循环、重播、设备重连和单设备采集的 WASAPI discontinuity 都形成新 `streamId`。既有 reader、最新合法效果目标和全局配置版本保留；每流样本位置和节奏历史重新开始，未消费的旧事件通过 `eventsDropped` 反馈。session 析构 join worker 后关闭发布器；存活 reader 可读到 `Closed`，不会维持采集线程运行。
 
 暂停不推进样本、播放位置或分析帧。暂停期间可以准备配置，恢复后的库内 Analysis Tick 才应用。停止保留最新合法目标，下一音源使用它。`configuration()` 反馈目标、准备和实际应用版本；无输入时不会因查询产生分析结果。完整线程、reader 缓存和事件历史契约见[实时核心](realtime-core.md)。
 

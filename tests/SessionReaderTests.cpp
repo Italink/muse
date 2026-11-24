@@ -189,6 +189,7 @@ void errorsAndMetadataRemainSafe(const wchar_t *fixture)
     });
     require(microphone.clock.streamId != previousStream &&
                 microphone.input.deviceId == missingInput &&
+                microphone.input.inputDeviceId == missingInput &&
                 microphone.input.outputDeviceId.empty() && !microphone.playback &&
                 !microphone.input.formatReady,
             "Microphone failure lost input identity or retained output/file metadata");
@@ -206,6 +207,27 @@ void errorsAndMetadataRemainSafe(const wchar_t *fixture)
     });
     require(!afterMicrophone.input.error && afterMicrophone.input.deviceId.empty(),
             "File retained microphone error or endpoint");
+
+    const std::wstring missingOutput = L"muse-invalid-mixed-output";
+    require(bool(session.start(spectrum::Source::mixed(missingOutput, missingInput))),
+            "Mixed capture request was rejected synchronously");
+    const auto &mixed = waitFrame(reader, [](const auto &frame) {
+        return frame.input.kind == spectrum::InputKind::Mixed && frame.input.error.has_value();
+    });
+    require(mixed.input.state == spectrum::InputState::Failed &&
+                mixed.input.outputDeviceId == missingOutput && mixed.input.inputDeviceId == missingInput &&
+                mixed.input.deviceId.empty() && !mixed.playback,
+            "Mixed failure lost one of the endpoints or reported file playback");
+    const auto mixedLegacy = session.snapshot();
+    require(mixedLegacy.source == spectrum::AudioSource::Mixed &&
+                mixedLegacy.outputDeviceId == missingOutput && mixedLegacy.inputDeviceId == missingInput,
+            "Legacy mixed capture snapshot lost one of the endpoints");
+    session.stop();
+    const auto &stopped = reader.read();
+    require(stopped.input.state == spectrum::InputState::Stopped &&
+                stopped.input.outputDeviceId.empty() && stopped.input.inputDeviceId.empty() &&
+                !stopped.input.error,
+            "Stopping mixed capture retained an endpoint or error");
 }
 void loopsAndReplayPreserveConfiguration(const wchar_t *fixture)
 {

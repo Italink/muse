@@ -201,6 +201,15 @@ int main(int argc, char **argv)
         require(window.findChild<QComboBox *>("inputDevice"), "Qt microphone selector is missing");
         require(!value["nowPlaying"].toObject()["active"].toBool(),
                 "External media information remained active for a microphone");
+        window.selectMixed("muse-invalid-mixed-output", "muse-invalid-mixed-input");
+        value = waitFor([](const auto &v) {
+            return v["source"].toInt() == int(spectrum::AudioSource::Mixed) &&
+                   !v["error"].toString().isEmpty();
+        });
+        require(value["deviceControlsEnabled"].toBool() && value["inputControlsEnabled"].toBool() &&
+                    value["deviceSelection"].toString() == "muse-invalid-mixed-output" &&
+                    value["inputDeviceSelection"].toString() == "muse-invalid-mixed-input",
+                "Qt mixed capture did not expose independent endpoint controls");
         QFile click(clickPath);
         require(click.open(QIODevice::WriteOnly), "Cannot create rhythm audio fixture");
         QDataStream wave(&click);

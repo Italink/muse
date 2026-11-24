@@ -66,16 +66,20 @@ struct AnalysisReader::Impl {
         sourceGeneration = source.sourceGeneration;
         if (const auto *metadata = exchange->descriptor(source)) {
             frame.input.name = metadata->name;
-            frame.input.deviceId = metadata->deviceId;
+            frame.input.outputDeviceId = metadata->outputDeviceId;
+            frame.input.inputDeviceId = metadata->inputDeviceId;
             if (source.input.kind == InputKind::SystemOutput)
-                frame.input.outputDeviceId = metadata->deviceId;
+                frame.input.deviceId = metadata->outputDeviceId;
+            else if (source.input.kind == InputKind::Microphone)
+                frame.input.deviceId = metadata->inputDeviceId;
             else
-                frame.input.outputDeviceId.clear();
+                frame.input.deviceId.clear();
             frame.input.error = metadata->error;
         } else {
             frame.input.name.clear();
             frame.input.deviceId.clear();
             frame.input.outputDeviceId.clear();
+            frame.input.inputDeviceId.clear();
             frame.input.error.reset();
         }
         frame.level = hasFeature(requested, Feature::Level) ? source.level : LevelFrame{};

@@ -6,6 +6,9 @@ const packageCount = document.querySelector('#package-count');
 const settings = document.querySelector('#settings-content');
 const settingsPanel = document.querySelector('#settings');
 const status = document.querySelector('#status');
+const appSettingsBack = document.querySelector('#app-settings-back');
+const captureMode = document.querySelector('#capture-mode');
+const captureStatus = document.querySelector('#capture-status');
 const audioStatus = document.querySelector('#audio-status');
 const mediaStatus = document.querySelector('#media-status');
 const sort = document.querySelector('#wallpaper-sort');
@@ -22,7 +25,7 @@ const widgetToggle = document.querySelector('#widget-toggle');
 const libraryPanel = document.querySelector('#library-panel');
 const libraryTabs = [...document.querySelectorAll('[data-library]')];
 const detail = document.querySelector('#wallpaper-detail');
-const panels = ['wallpapers', 'details', 'settings'];
+const panels = ['wallpapers', 'details', 'settings', 'app-settings'];
 let state = { packages: [], selected: '', values: {} };
 let widgetCatalog = { packages: [], active: [], limit: 4, status: '' };
 const libraryFilters = { wallpapers: { term: '', order: 'name' }, widgets: { term: '', order: 'name' } };
@@ -31,6 +34,7 @@ let inspected = '';
 let settingsWidgetId = '';
 let settingsLauncher;
 let currentPanel = 'wallpapers';
+let appSettingsReturnPanel = 'wallpapers';
 const collapsedGroups = new Set();
 let conditionalRows = [];
 let settingGroups = [];
@@ -107,6 +111,12 @@ function openSettings(widgetId = '', launcher) {
   renderSettings();
   showPanel('settings');
   settingsPanel.querySelector('[data-back]').focus();
+}
+
+function openAppSettings() {
+  if (currentPanel !== 'app-settings') appSettingsReturnPanel = currentPanel;
+  showPanel('app-settings');
+  appSettingsBack.focus();
 }
 
 function makeCard(item, featured = false, widget = false) {
@@ -351,6 +361,17 @@ function createSetting(setting, item, values, widget) {
 
 sort.addEventListener('change', renderGallery);
 search.addEventListener('input', renderGallery);
+appSettingsBack.addEventListener('click', () => {
+  const lostDetail = appSettingsReturnPanel === 'details' && (!inspected || inspected === state.selected);
+  const panel = lostDetail ? 'wallpapers' : appSettingsReturnPanel;
+  showPanel(panel);
+  const focus = panel === 'wallpapers' ? libraryTabs.find(tab => tab.dataset.library === library) :
+    document.querySelector(`#${panel} [data-back]`);
+  focus?.focus();
+});
+captureMode.addEventListener('change', () => {
+  bridge.postMessage({type: 'captureMode', mode: captureMode.value});
+});
 for (const [index, tab] of libraryTabs.entries()) {
   tab.addEventListener('click', () => selectLibrary(tab.dataset.library));
   tab.addEventListener('keydown', event => {
@@ -402,6 +423,11 @@ bridge.addEventListener('message', ({data}) => {
     renderWidgets(data);
   } else if (data.type === 'status') {
     status.textContent = data.text;
+  } else if (data.type === 'captureMode') {
+    captureMode.value = data.mode;
+    captureMode.disabled = false;
+    captureStatus.textContent = data.error ? '音频采集暂不可用 · ' + data.error : '';
+    captureStatus.hidden = !data.error;
   } else if (data.type === 'audioStatus') {
     audioStatus.textContent = data.text;
     updateSettingNotices();
@@ -411,7 +437,8 @@ bridge.addEventListener('message', ({data}) => {
   } else if (data.type === 'theme') {
     document.documentElement.dataset.theme = data.light ? 'light' : 'dark';
   } else if (data.type === 'navigate') {
-    if (data.panel === 'settings') openSettings(typeof data.widgetId === 'string' ? data.widgetId : '');
+    if (data.panel === 'app-settings') openAppSettings();
+    else if (data.panel === 'settings') openSettings(typeof data.widgetId === 'string' ? data.widgetId : '');
     else {
       settingsWidgetId = '';
       settingsLauncher = undefined;

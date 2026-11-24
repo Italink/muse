@@ -9,6 +9,7 @@ add_library(muse STATIC
     private/ConfigurationControlPrivate.h private/ConfigurationControl.cpp
     private/SessionAccessPrivate.h
     private/SessionRuntime.inl
+    private/CaptureMixerPrivate.h private/CaptureMixer.cpp
     ../../include/spectrum/Session.h Session.cpp
     ../../include/spectrum/Pcm.h Pcm.cpp private/PcmExchangePrivate.h
     ../../include/spectrum/Rhythm.h private/RhythmTrackerPrivate.h private/RhythmTracker.cpp
@@ -27,7 +28,7 @@ if(MSVC AND SPECTRUM_ENABLE_SIMD AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES 
     target_sources(muse PRIVATE $<TARGET_OBJECTS:spectrum_avx2>)
 endif()
 set_source_files_properties(Analysis.cpp Session.cpp
-    Realtime.cpp private/FrameExchange.cpp private/ConfigurationControl.cpp PROPERTIES
+    Realtime.cpp private/FrameExchange.cpp private/ConfigurationControl.cpp private/CaptureMixer.cpp PROPERTIES
     COMPILE_DEFINITIONS "NOMINMAX;WIN32_LEAN_AND_MEAN" COMPILE_OPTIONS "/W4")
 set_property(SOURCE Realtime.cpp Session.cpp private/FrameExchange.cpp APPEND PROPERTY COMPILE_OPTIONS /wd4324)
 

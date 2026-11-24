@@ -26,11 +26,16 @@ constexpr wchar_t wallClass[] = L"MuseWallpaperWindow";
 constexpr wchar_t widgetClass[] = L"MuseWidgetWindow";
 constexpr wchar_t hubUrl[] = L"https://muse-hub.example/index.html";
 constexpr char hubStateKey[] = "hub";
+constexpr char appSettingsPanel[] = "app-settings";
 constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT activateMessage = WM_APP + 2;
+constexpr UINT trayAppSettings = 6;
 constexpr UINT timerId = 1;
 constexpr ULONGLONG shellRetryInterval = 5000;
 constexpr size_t widgetLimit = 4;
+enum class CaptionButton { None = -1, Settings, Theme, Minimize, Maximize, Close };
+constexpr int settingsGlyph = 8;
+constexpr std::array captionGlyphs{settingsGlyph, 0, 1, 2, 3};
 
 std::wstring wide(const std::string& text)
 {
@@ -183,7 +188,7 @@ public:
             return 1;
         }
         showHub();
-        audioStarted = static_cast<bool>(audio.start(spectrum::Source::systemOutput()));
+        audioStarted = startCapture(mixedCapture);
         if (!SetTimer(hub.window, timerId, 16, nullptr)) return 1;
         const auto profile = data / "webview";
         const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, profile.c_str(), nullptr,
@@ -295,7 +300,7 @@ private:
                 ScreenToClient(window, &point);
                 if (point.y < 0 || point.y >= hub.topInset || point.x < 0) return hit;
                 if (!IsZoomed(window) && point.y < scale(5)) return HTTOP;
-                return captionButton(point) >= 0 ? HTCLIENT : HTCAPTION;
+                return captionButton(point) != CaptionButton::None ? HTCLIENT : HTCAPTION;
             }
             case WM_PAINT:
                 paintCaption();
@@ -306,30 +311,30 @@ private:
                     captionHover = next;
                     redrawCaption();
                 }
-                if (next >= 0) {
+                if (next != CaptionButton::None) {
                     TRACKMOUSEEVENT request{sizeof(request), TME_LEAVE, window, 0};
                     TrackMouseEvent(&request);
                 }
                 break;
             }
             case WM_MOUSELEAVE:
-                captionHover = -1;
+                captionHover = CaptionButton::None;
                 redrawCaption();
                 return 0;
             case WM_LBUTTONDOWN:
                 captionPressed = captionButton({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
-                if (captionPressed >= 0) SetCapture(window);
+                if (captionPressed != CaptionButton::None) SetCapture(window);
                 return 0;
             case WM_LBUTTONUP: {
-                const int target = captionButton({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
-                const int pressed = captionPressed;
-                captionPressed = -1;
+                const auto target = captionButton({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+                const auto pressed = captionPressed;
+                captionPressed = CaptionButton::None;
                 if (GetCapture() == window) ReleaseCapture();
-                if (target == pressed && target >= 0) invokeCaption(target);
+                if (target == pressed && target != CaptionButton::None) invokeCaption(target);
                 return 0;
             }
             case WM_CAPTURECHANGED:
-                captionPressed = -1;
+                captionPressed = CaptionButton::None;
                 break;
             case WM_MEASUREITEM:
                 if (auto* item = reinterpret_cast<MEASUREITEMSTRUCT*>(lParam); item && item->CtlType == ODT_MENU) {
@@ -541,22 +546,23 @@ private:
         return MulDiv(size, GetDpiForWindow(hub.window), 96);
     }
 
-    RECT buttonRect(int index) const
+    RECT buttonRect(CaptionButton button) const
     {
         RECT client{};
         GetClientRect(hub.window, &client);
         const int width = scale(44);
-        const LONG right = client.right - (3 - index) * width;
+        const LONG right = client.right - (int(CaptionButton::Close) - int(button)) * width;
         return {right - width, scale(5), right, hub.topInset};
     }
 
-    int captionButton(POINT point) const
+    CaptionButton captionButton(POINT point) const
     {
-        for (int index = 0; index < 4; ++index) {
-            auto bounds = buttonRect(index);
-            if (PtInRect(&bounds, point)) return index;
+        for (size_t index = 0; index < captionGlyphs.size(); ++index) {
+            const auto button = static_cast<CaptionButton>(index);
+            const auto bounds = buttonRect(button);
+            if (PtInRect(&bounds, point)) return button;
         }
-        return -1;
+        return CaptionButton::None;
     }
 
     void redrawCaption() const
@@ -567,12 +573,27 @@ private:
         InvalidateRect(hub.window, &bounds, FALSE);
     }
 
-    void invokeCaption(int index)
+    void invokeCaption(CaptionButton button)
     {
-        if (index == 0) changeTheme(!lightTheme);
-        if (index == 1) SendMessageW(hub.window, WM_SYSCOMMAND, SC_MINIMIZE, 0);
-        if (index == 2) SendMessageW(hub.window, WM_SYSCOMMAND, IsZoomed(hub.window) ? SC_RESTORE : SC_MAXIMIZE, 0);
-        if (index == 3) SendMessageW(hub.window, WM_CLOSE, 0, 0);
+        switch (button) {
+        case CaptionButton::Settings:
+            showHubPanel(appSettingsPanel);
+            break;
+        case CaptionButton::Theme:
+            changeTheme(!lightTheme);
+            break;
+        case CaptionButton::Minimize:
+            SendMessageW(hub.window, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+            break;
+        case CaptionButton::Maximize:
+            SendMessageW(hub.window, WM_SYSCOMMAND, IsZoomed(hub.window) ? SC_RESTORE : SC_MAXIMIZE, 0);
+            break;
+        case CaptionButton::Close:
+            SendMessageW(hub.window, WM_CLOSE, 0, 0);
+            break;
+        case CaptionButton::None:
+            break;
+        }
     }
 
     void paintGlyph(HDC dc, int glyph, float x, float y, COLORREF color) const
@@ -642,6 +663,17 @@ private:
             line(4, -3, 7, 0);
             line(7, 0, 4, 3);
             break;
+        case settingsGlyph: {
+            std::array<PointF, 32> outline;
+            for (size_t i = 0; i < outline.size(); ++i) {
+                const auto angle = float(i) * 0.19634954f;
+                const auto radius = i % 4 == 1 || i % 4 == 2 ? 7.2f : 5.5f;
+                outline[i] = {std::cos(angle) * radius, std::sin(angle) * radius};
+            }
+            drawing.DrawPolygon(&pen, outline.data(), static_cast<INT>(outline.size()));
+            drawing.DrawEllipse(&pen, -2.0f, -2.0f, 4.0f, 4.0f);
+            break;
+        }
         }
     }
 
@@ -660,7 +692,7 @@ private:
         const int icon = scale(17);
         DrawIconEx(dc, scale(12), (hub.topInset - icon) / 2,
             LoadIconW(instance, MAKEINTRESOURCEW(1)), icon, icon, 0, nullptr, DI_NORMAL);
-        RECT title{scale(36), 0, buttonRect(0).left, client.bottom};
+        RECT title{scale(36), 0, buttonRect(CaptionButton::Settings).left, client.bottom};
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, foreground);
         const auto font = CreateFontW(-scale(13), 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
@@ -671,15 +703,17 @@ private:
         SelectObject(dc, oldFont);
         DeleteObject(font);
 
-        for (int index = 0; index < 4; ++index) {
-            auto box = buttonRect(index);
-            const bool hover = captionHover == index;
-            const auto fill = !hover ? background : index == 3 ? RGB(193, 50, 65) :
+        for (size_t index = 0; index < captionGlyphs.size(); ++index) {
+            const auto button = static_cast<CaptionButton>(index);
+            const auto box = buttonRect(button);
+            const bool hover = captionHover == button;
+            const bool close = button == CaptionButton::Close;
+            const auto fill = !hover ? background : close ? RGB(193, 50, 65) :
                 lightTheme ? RGB(233, 238, 250) : RGB(44, 52, 73);
             SetDCBrushColor(dc, fill);
             FillRect(dc, &box, brush);
-            const auto ink = index == 3 && hover ? RGB(255, 255, 255) : foreground;
-            paintGlyph(dc, index == 0 && lightTheme ? 4 : index,
+            const auto ink = close && hover ? RGB(255, 255, 255) : foreground;
+            paintGlyph(dc, button == CaptionButton::Theme && lightTheme ? 4 : captionGlyphs[index],
                 static_cast<float>(box.left + box.right) * 0.5f,
                 static_cast<float>(hub.topInset) * 0.5f, ink);
         }
@@ -693,6 +727,7 @@ private:
         case 2: return L"退出 muse";
         case 3: return L"壁纸设置";
         case 5: return L"muse";
+        case trayAppSettings: return L"muse 设置";
         default: return L"";
         }
     }
@@ -738,7 +773,9 @@ private:
         const auto previous = font ? SelectObject(item.hDC, font) : nullptr;
         const auto tint = item.itemID == 2 ? (lightTheme ? RGB(173, 62, 74) : RGB(241, 145, 149)) :
             (lightTheme ? RGB(72, 94, 164) : RGB(177, 192, 247));
-        paintGlyph(item.hDC, item.itemID == 1 ? 5 : item.itemID == 3 ? 6 : 7,
+        const auto glyph = item.itemID == trayAppSettings ? settingsGlyph :
+            item.itemID == 1 ? 5 : item.itemID == 3 ? 6 : 7;
+        paintGlyph(item.hDC, glyph,
             static_cast<float>(bounds.left + scale(19)), static_cast<float>(bounds.top + bounds.bottom) * 0.5f, tint);
         bounds.left += scale(37);
         DrawTextW(item.hDC, trayLabel(item.itemID), -1, &bounds, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
@@ -776,13 +813,13 @@ private:
     {
         HMENU menu = CreatePopupMenu();
         if (!menu) return;
-        for (const UINT id : {5u, 4u, 1u, 3u, 4u, 2u}) {
+        for (const UINT id : {5u, 4u, 1u, 3u, trayAppSettings, 4u, 2u}) {
             MENUITEMINFOW item{};
             item.cbSize = sizeof(item);
             item.fMask = MIIM_ID | MIIM_FTYPE | MIIM_STRING | MIIM_STATE;
             item.wID = id;
             item.fType = MFT_OWNERDRAW;
-            item.fState = id >= 4 ? MFS_DISABLED : MFS_ENABLED;
+            item.fState = id == 4 || id == 5 ? MFS_DISABLED : MFS_ENABLED;
             item.dwTypeData = const_cast<wchar_t*>(trayLabel(id));
             InsertMenuItemW(menu, GetMenuItemCount(menu), TRUE, &item);
         }
@@ -794,6 +831,7 @@ private:
         DestroyMenu(menu);
         PostMessageW(hub.window, WM_NULL, 0, 0);
         if (choice == 1 || choice == 3) showHubPanel(choice == 3 ? "settings" : "wallpapers");
+        if (choice == trayAppSettings) showHubPanel(appSettingsPanel);
         if (choice == 2) PostQuitMessage(0);
     }
 
@@ -960,6 +998,24 @@ private:
         if (audioStatus == next) return;
         audioStatus = next;
         hub.post({{"type", "audioStatus"}, {"text", audioStatus}});
+    }
+
+    const char* captureMode() const
+    {
+        return mixedCapture ? "mixed" : "output";
+    }
+
+    void sendCaptureMode()
+    {
+        hub.post({{"type", "captureMode"}, {"mode", captureMode()}, {"error", captureError}});
+    }
+
+    bool startCapture(bool mixed)
+    {
+        const auto started = audio.start(mixed ? spectrum::Source::mixed() : spectrum::Source::systemOutput());
+        captureError = started ? std::string() : started.error().message;
+        if (started) audioSent = false;
+        return static_cast<bool>(started);
     }
 
     void openWallpaper()
@@ -1363,6 +1419,7 @@ private:
         const StateStore& saved = stateStore;
         const auto& theme = saved.value("lightTheme");
         lightTheme = theme.is_boolean() && theme.get<bool>();
+        mixedCapture = saved.value("captureMode") == "mixed";
         const auto& id = saved.value("selected");
         for (size_t i = 0; i < packages.size(); ++i) {
             if (packages[i].card.at("id") == id) selected = i;
@@ -1401,6 +1458,7 @@ private:
         }
         stateStore.value("selected") = selected < packages.size() ? packages[selected].card.at("id") : Json("");
         stateStore.value("lightTheme") = lightTheme;
+        stateStore.value("captureMode") = captureMode();
         stateStore.value("widgets") = std::move(active);
         if (!stateStore.save()) status(L"无法保存设置");
     }
@@ -1598,9 +1656,9 @@ private:
         wall.post(mediaPosition(*frame));
     }
 
-    const spectrum::AnalysisFrame& spectrumFrame()
+    const spectrum::AnalysisFrame& spectrumFrame(const spectrum::AnalysisFrame& capture)
     {
-        if (audioSource == "mix") return reader.read();
+        if (audioSource == "mix") return capture;
 #ifdef MUSE_HAS_STEMS
         if (stemReader) {
             const auto now = GetTickCount64();
@@ -1617,11 +1675,11 @@ private:
         return empty;
     }
 
-    void sendAudio(bool wallpaperVisible)
+    void sendAudio(bool wallpaperVisible, const spectrum::AnalysisFrame& capture)
     {
-        const auto& frame = spectrumFrame();
+        const auto& frame = spectrumFrame(capture);
         const auto& clock = frame.clock;
-        const bool spectrumReady = frame.spectrum.ready;
+        const bool spectrumReady = frame.input.state != spectrum::InputState::Failed && frame.spectrum.ready;
         if (audioSent && lastStream == clock.streamId && lastSample == clock.positionSamples
             && lastSpectrumReady == spectrumReady) return;
         audioSent = true;
@@ -1662,6 +1720,7 @@ private:
                 hub.post({{"type", "audioStatus"}, {"text", audioStatus}});
                 hub.post({{"type", "mediaStatus"}, {"text", mediaStatus}});
                 hub.post({{"type", "theme"}, {"light", lightTheme}});
+                sendCaptureMode();
                 hub.post(hubNavigation);
             } else if (message.value("version", 0) == 1) {
                 wall.ready = true;
@@ -1682,6 +1741,20 @@ private:
         }
         if (type == "theme" && message.contains("light") && message["light"].is_boolean()) {
             changeTheme(message["light"].get<bool>());
+            return;
+        }
+        if (type == "captureMode" && message.contains("mode")) {
+            const auto& mode = message["mode"];
+            if (mode != "mixed" && mode != "output") return;
+            const bool mixed = mode == "mixed";
+            if (mixed != mixedCapture || !audioStarted) {
+                audioStarted = startCapture(mixed);
+                if (audioStarted) {
+                    mixedCapture = mixed;
+                    persist();
+                }
+            }
+            sendCaptureMode();
             return;
         }
         if (type == "select") {
@@ -1732,8 +1805,19 @@ private:
         }
         const bool wallpaperVisible = wall.ready && wall.window && (parent || IsWindowVisible(wall.window));
         const bool activeWidgets = widgetsReady();
+        const auto& capture = reader.read();
+        const auto kind = mixedCapture ? spectrum::InputKind::Mixed : spectrum::InputKind::SystemOutput;
+        if (audioStarted && capture.input.kind == kind) {
+            if (capture.input.error && captureError != capture.input.error->message) {
+                captureError = capture.input.error->message;
+                sendCaptureMode();
+            } else if (capture.input.state == spectrum::InputState::Running && !captureError.empty()) {
+                captureError.clear();
+                sendCaptureMode();
+            }
+        }
         if (wallpaperVisible || activeWidgets) {
-            sendAudio(wallpaperVisible);
+            sendAudio(wallpaperVisible, capture);
             sendMedia(wallpaperVisible, activeWidgets);
         }
         if (!smoke) return;
@@ -1819,13 +1903,14 @@ private:
     std::optional<std::uint64_t> widgetMediaRevision, widgetPositionRevision;
     size_t selected = 0;
     bool lightTheme = false;
+    bool mixedCapture = false;
     ULONG_PTR graphicsToken = 0;
     Json hubNavigation{{"type", "navigate"}, {"panel", "wallpapers"}};
-    int captionHover = -1, captionPressed = -1;
+    CaptionButton captionHover = CaptionButton::None, captionPressed = CaptionButton::None;
     Json shapeSignature;
     spectrum::ConfigPatch spectrumShape;
     std::string statusText;
-    std::string audioSource = "mix", stemPerformance, audioStatus;
+    std::string audioSource = "mix", stemPerformance, audioStatus, captureError;
     std::uint64_t lastStream = 0, lastSample = 0;
     bool audioSent = false, lastSpectrumReady = false;
     bool audioStarted = false, smokeSettings = false, smokeCommand = false, smokeCheckPending = false;

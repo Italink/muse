@@ -23,6 +23,7 @@ int main(int argc, char **argv)
         {"output-device", "Capture a render endpoint; omitted follows the default", "id"});
     parser.addOption({"microphone", "Capture the default microphone"});
     parser.addOption({"input-device", "Capture a specific microphone endpoint", "id"});
+    parser.addOption({"mixed", "Mix live capture from an audio output and input"});
     parser.addOption({"silent", "Analyse files without sound playback"});
     parser.addOption({"snapshot", "Save a live screenshot and JSON after three seconds", "path"});
     parser.addOption({"snapshot-after", "Snapshot delay in milliseconds", "ms", "3000"});
@@ -105,10 +106,14 @@ int main(int argc, char **argv)
         return 2;
     ExampleWidget window;
     window.setAnalysisConfig(config);
-    if (parser.isSet("output-device"))
-        window.selectOutput(parser.value("output-device"));
-    if (parser.isSet("microphone") || parser.isSet("input-device"))
-        window.selectMicrophone(parser.value("input-device"));
+    if (parser.isSet("mixed")) {
+        window.selectMixed(parser.value("output-device"), parser.value("input-device"));
+    } else {
+        if (parser.isSet("output-device"))
+            window.selectOutput(parser.value("output-device"));
+        if (parser.isSet("microphone") || parser.isSet("input-device"))
+            window.selectMicrophone(parser.value("input-device"));
+    }
     if (parser.isSet("silent"))
         window.setSilent(true);
     if (parser.isSet("file"))

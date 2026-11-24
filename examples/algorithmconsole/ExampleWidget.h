@@ -13,6 +13,7 @@ public:
     void openFile(const QString &path);
     void selectOutput(const QString &id);
     void selectMicrophone(const QString &id = {});
+    void selectMixed(const QString &outputId, const QString &inputId);
     void setSilent(bool silent);
     void setAnalysisConfig(const spectrum::AnalysisConfig &config);
     void enableStems(bool enabled);

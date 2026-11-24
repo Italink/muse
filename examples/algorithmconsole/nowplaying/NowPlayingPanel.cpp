@@ -150,7 +150,7 @@ struct NowPlayingPanel::Impl {
         retry = new QPushButton("重试歌词", owner);
         retry->setObjectName("retryLyrics");
         layout->addWidget(retry);
-        auto *hint = new QLabel("频谱来自输出设备混音", owner);
+        auto *hint = new QLabel("曲目信息来自 Windows 媒体会话", owner);
         hint->setStyleSheet("color:#8ea7b8;font-size:11px;");
         layout->addWidget(hint);
         QObject::connect(selector, &QComboBox::currentIndexChanged, owner, [this] {

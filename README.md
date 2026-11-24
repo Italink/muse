@@ -1,6 +1,6 @@
 # muse
 
-muse 面向 Windows 桌面壁纸音频可视化。仓库提供 [Win32 + WebView2 基础样板](apps/muse/README.md)、C++17 Engine 和算法示例。Engine 支持 WASAPI Loopback、麦克风采集，以及 Ogg Vorbis 和 Media Foundation 文件播放。壁纸使用普通 HTML、CSS 和 JS，可从 [Spectrum Bars](wallpapers/spectrum-bars/index.html) 直接开始。
+muse 面向 Windows 桌面壁纸音频可视化。仓库提供 [Win32 + WebView2 基础样板](apps/muse/README.md)、C++17 Engine 和算法示例。Engine 支持 WASAPI Loopback、麦克风采集、两路混合采集，以及 Ogg Vorbis 和 Media Foundation 文件播放。壁纸使用普通 HTML、CSS 和 JS，可从 [Spectrum Bars](wallpapers/spectrum-bars/index.html) 直接开始。
 
 ## 工程目录
 
@@ -38,11 +38,13 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 
 部署脚本在 `windeployqt` 后递归补齐源码 Qt 的非系统 DLL（包括 Zstandard 和 ICU），并复制 MSVC runtime；部署完成后可直接双击启动，无需开发环境的 PATH。其他构建目录可通过 `-Executable <AlgorithmConsole.exe 路径>` 指定。
 
-默认捕获 multimedia 默认输出设备。在“捕获设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
+默认捕获 multimedia 默认输出设备。在“输出设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
 
 系统输出模式增加“正在播放”面板，通过 GSMTC 显示播放器上报的曲名、歌手、封面和进度，支持自动或手动选择 Media Session。歌词优先查询 QQ 音乐、网易云音乐，再由 LRCLIB 补充，逐行高亮并显示来源；缺少歌词或播放位置时降级展示。媒体信息与输出设备混音分别处理，完整说明和验证命令见[当前播放信息与歌词](docs/design/now-playing.md)。
 
 音源切到“麦克风”可实时分析默认或指定输入设备，复用同一频谱、节奏与效果配置。SDK 使用 `Source::microphone()` 或 `Source::microphone(endpointId)`，设备列表通过 `audioInputDevices()` 获取；完整说明见[麦克风采集](docs/design/microphone-capture.md)。
+
+音源切到“混合采集（输出 + 输入）”后，可分别选择输出和输入设备。两路 PCM 对齐后进入同一套频谱和节奏分析。SDK 使用 `Source::mixed(outputEndpointId, inputEndpointId)`，省略任一 ID 时跟随对应方向的 Windows 默认设备。详见[统一音频会话](docs/design/realtime-session.md#混合采集)。
 
 Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML，无 Python 分析服务。性能选择统一为低延迟 / 平衡 / 质量，对应约 0.5 / 1 / 2 s 历史；默认平衡，由 SDK 同时配置处理周期和队列上限。旧模型质量与资源挡位入口已移除，仍支持按需四轨频谱、节奏和对齐录音。详见[分轨部署](examples/algorithmconsole/stems/README.md)与[三个性能挡位](docs/design/stem-performance-presets.md)。
 
@@ -55,6 +57,7 @@ Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML�
 & .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
 & .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --microphone
 & .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
+& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --mixed
 ```
 
 ## 公共 C++ 接口

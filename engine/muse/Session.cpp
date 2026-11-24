@@ -1,4 +1,5 @@
 #include <spectrum/Session.h>
+#include "private/CaptureMixerPrivate.h"
 #include "private/PcmExchangePrivate.h"
 #include "private/FrameExchangePrivate.h"
 #include "private/ConfigurationControlPrivate.h"
@@ -103,7 +104,7 @@ struct Event {
 std::wstring endpointId(IMMDevice *device)
 {
     LPWSTR value = nullptr;
-    check(device->GetId(&value), "Read audio output ID");
+    check(device->GetId(&value), "Read audio endpoint ID");
     std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned(value, &CoTaskMemFree);
     return value;
 }
@@ -186,10 +187,10 @@ public:
               "Create device enumerator");
         if (selectedId.empty())
             check(enumerator->GetDefaultAudioEndpoint(direction, eMultimedia, &device),
-                  "Get default capture endpoint");
+                  direction == eRender ? "Get default audio output" : "Get default audio input");
         else
             check(enumerator->GetDevice(selectedId.c_str(), &device),
-                  "Get selected capture endpoint");
+                  direction == eRender ? "Get selected audio output" : "Get selected audio input");
         ComPtr<IMMEndpoint> endpoint;
         check(device.As(&endpoint), "Query endpoint direction");
         EDataFlow actual;
@@ -214,7 +215,8 @@ public:
             floating = IsEqualGUID(extended->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
             pcm = IsEqualGUID(extended->SubFormat, KSDATAFORMAT_SUBTYPE_PCM);
         }
-        if ((!floating && !pcm) || !wave->nChannels || wave->nSamplesPerSec < 8000 ||
+        if ((!floating && !pcm) || !wave->nChannels || wave->nChannels > PcmBlock::MaxChannels ||
+            wave->nSamplesPerSec < 8000 || wave->nSamplesPerSec > 192000 ||
             (floating && wave->wBitsPerSample != 32 && wave->wBitsPerSample != 64) ||
             (!floating && wave->wBitsPerSample != 8 && wave->wBitsPerSample != 16 &&
              wave->wBitsPerSample != 24 && wave->wBitsPerSample != 32))
@@ -234,14 +236,34 @@ public:
         UINT32 bufferFrames = 0;
         check(client->GetBufferSize(&bufferFrames), "Get audio buffer size");
         values.resize(std::size_t(bufferFrames) * wave->nChannels);
-        check(client->Start(), "Start audio capture");
-        started = true;
     }
 
     ~DeviceCapture()
     {
         if (started)
             client->Stop();
+    }
+
+    void start()
+    {
+        check(client->Start(), direction == eRender ? "Start audio output capture"
+                                                   : "Start audio input capture");
+        started = true;
+    }
+
+    detail::CaptureLayout layout() const noexcept
+    {
+        const auto *wave = format.value;
+        const auto mask = wave->wFormatTag == WAVE_FORMAT_EXTENSIBLE && wave->cbSize >= 22
+                              ? reinterpret_cast<const WAVEFORMATEXTENSIBLE *>(wave)->dwChannelMask
+                              : 0;
+        return {{int(wave->nSamplesPerSec), wave->nChannels}, mask};
+    }
+
+    std::int64_t bufferDuration100ns() const noexcept
+    {
+        const auto frames = std::int64_t(values.size() / format.value->nChannels);
+        return frames * detail::CaptureMixer::TicksPerSecond / format.value->nSamplesPerSec;
     }
 
     bool targetChanged(bool followDefault) const
@@ -256,10 +278,8 @@ public:
     }
 
     template <class Consume, class Cancelled>
-    bool read(const Consume &consume, const Cancelled &cancelled)
+    bool drain(const Consume &consume, const Cancelled &cancelled)
     {
-        if (WaitForSingleObject(event.value, 10) == WAIT_FAILED)
-            throw std::runtime_error("Audio wait failed");
         UINT32 available = 0;
         bool received = false;
         check(capture->GetNextPacketSize(&available), "Get audio packet size");
@@ -267,7 +287,8 @@ public:
             BYTE *bytes = nullptr;
             UINT32 frames = 0;
             DWORD flags = 0;
-            check(capture->GetBuffer(&bytes, &frames, &flags, nullptr, nullptr),
+            UINT64 position = 0, timestamp = 0;
+            check(capture->GetBuffer(&bytes, &frames, &flags, &position, &timestamp),
                   "Read audio packet");
             const auto *wave = format.value;
             const auto count = std::size_t(frames) * wave->nChannels;
@@ -288,15 +309,36 @@ public:
                                    wave->wBitsPerSample,
                                    floating);
             check(capture->ReleaseBuffer(frames), "Release audio packet");
-            consume(values.data(),
-                    frames,
-                    wave->nChannels,
-                    (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0);
+            const detail::CapturePacketTime timing{
+                position,
+                flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR ? 0 : std::int64_t(timestamp),
+                (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0};
+            consume(values.data(), frames, timing);
             received = true;
             check(capture->GetNextPacketSize(&available), "Get next audio packet");
         }
         return received;
     }
+};
+
+class CaptureClock {
+public:
+    CaptureClock()
+    {
+        QueryPerformanceFrequency(&frequency);
+    }
+
+    std::int64_t now100ns() const noexcept
+    {
+        LARGE_INTEGER counter;
+        QueryPerformanceCounter(&counter);
+        constexpr auto scale = detail::CaptureMixer::TicksPerSecond;
+        return counter.QuadPart / frequency.QuadPart * scale +
+               counter.QuadPart % frequency.QuadPart * scale / frequency.QuadPart;
+    }
+
+private:
+    LARGE_INTEGER frequency{};
 };
 
 struct AudioData {

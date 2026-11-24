@@ -8,7 +8,7 @@
 
 namespace spectrum {
 
-enum class AudioSource { Stopped, Output, File, Microphone };
+enum class AudioSource { Stopped, Output, File, Microphone, Mixed };
 
 struct SourceConfig {
     AudioSource source = AudioSource::Stopped;
@@ -29,6 +29,7 @@ public:
     static Source systemOutput();
     static Source output(std::wstring deviceId);
     static Source microphone(std::wstring deviceId = {});
+    static Source mixed(std::wstring outputDeviceId = {}, std::wstring inputDeviceId = {});
     static Source file(std::wstring path, PlaybackOptions playback = {});
 
 private:

@@ -185,6 +185,7 @@ struct ExampleWidget::Impl {
         source->setObjectName("source");
         source->addItem("实时捕获输出设备", int(spectrum::AudioSource::Output));
         source->addItem("麦克风", int(spectrum::AudioSource::Microphone));
+        source->addItem("混合采集（输出 + 输入）", int(spectrum::AudioSource::Mixed));
         source->addItem("音乐文件", int(spectrum::AudioSource::File));
         source->addItem("停止", int(spectrum::AudioSource::Stopped));
         inputs->addWidget(new QLabel("音源"));
@@ -207,7 +208,7 @@ struct ExampleWidget::Impl {
         device->addItem("跟随系统默认", QString());
         device->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         device->setMinimumContentsLength(24);
-        outputs->addWidget(new QLabel("捕获设备"));
+        outputs->addWidget(new QLabel("输出设备"));
         outputs->addWidget(device, 1);
         auto *refresh = new QPushButton("刷新设备");
         outputs->addWidget(refresh);
@@ -220,7 +221,7 @@ struct ExampleWidget::Impl {
         microphone->addItem("跟随系统默认输入", QString());
         microphone->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         microphone->setMinimumContentsLength(24);
-        microphones->addWidget(new QLabel("麦克风"));
+        microphones->addWidget(new QLabel("输入设备"));
         microphones->addWidget(microphone, 1);
         auto *refreshInputs = new QPushButton("刷新设备");
         microphones->addWidget(refreshInputs);
@@ -373,8 +374,7 @@ struct ExampleWidget::Impl {
             rhythmView->setVisible(index == 0);
         });
         layout->addWidget(visualTabs, 1);
-        auto *hint =
-            new QLabel("选择系统输出或麦克风实时分析，也可打开 Ogg、WAV、MP3 等音乐文件。");
+        auto *hint = new QLabel("可实时分析输出设备、输入设备或两路混音，也可打开 Ogg、WAV、MP3 等音乐文件。");
         hint->setWordWrap(true);
         hint->setStyleSheet("color:#8ea7b8;");
         layout->addWidget(hint);
@@ -434,7 +434,8 @@ struct ExampleWidget::Impl {
             const auto selected = spectrum::AudioSource(source->currentData().toInt());
             if (!device->view()->isVisible() && !microphone->view()->isVisible() &&
                 (selected == spectrum::AudioSource::Output ||
-                 selected == spectrum::AudioSource::Microphone))
+                 selected == spectrum::AudioSource::Microphone ||
+                 selected == spectrum::AudioSource::Mixed))
                 refreshDevices();
         });
         loadEffects(demo::defaultAnalysisConfig());
@@ -502,6 +503,26 @@ struct ExampleWidget::Impl {
             stems->setAnalysisConfig(session.configuration().target);
     }
 
+    void selectCapture(spectrum::AudioSource mode, const QString &outputId, const QString &inputId)
+    {
+        const auto select = [](QComboBox *combo, const QString &id, const QString &unavailable) {
+            int index = combo->findData(id);
+            if (index < 0) {
+                combo->addItem(unavailable, id);
+                index = combo->count() - 1;
+            }
+            combo->setCurrentIndex(index);
+        };
+        updating = true;
+        if (mode != spectrum::AudioSource::Microphone)
+            select(device, outputId, "指定输出设备（当前不可用）");
+        if (mode != spectrum::AudioSource::Output)
+            select(microphone, inputId, "指定输入设备（当前不可用）");
+        source->setCurrentIndex(source->findData(int(mode)));
+        updating = false;
+        applySource();
+    }
+
     void applySource()
     {
         if (updating)
@@ -509,14 +530,16 @@ struct ExampleWidget::Impl {
         const auto selected = spectrum::AudioSource(source->currentData().toInt());
         const bool file = selected == spectrum::AudioSource::File;
         const bool mic = selected == spectrum::AudioSource::Microphone;
-        nowPlaying->setCaptureActive(selected == spectrum::AudioSource::Output);
+        const bool mixed = selected == spectrum::AudioSource::Mixed;
+        const bool output = selected == spectrum::AudioSource::Output || mixed;
+        nowPlaying->setCaptureActive(output);
         fileControls->setEnabled(file);
         fileControls->setVisible(file);
         play->setEnabled(file);
-        deviceControls->setEnabled(selected == spectrum::AudioSource::Output);
-        deviceControls->setVisible(selected == spectrum::AudioSource::Output);
-        inputControls->setVisible(mic);
-        inputControls->setEnabled(mic);
+        deviceControls->setEnabled(output);
+        deviceControls->setVisible(output);
+        inputControls->setVisible(mic || mixed);
+        inputControls->setEnabled(mic || mixed);
         uiError.clear();
         if (file && filePath.isEmpty()) {
             session.stop();
@@ -533,12 +556,12 @@ struct ExampleWidget::Impl {
                 options.end = end->value();
                 options.audible = audible->isChecked();
                 options.loop = loop->isChecked();
-                const auto request =
-                    file ? spectrum::Source::file(filePath.toStdWString(), options)
-                    : mic
-                        ? spectrum::Source::microphone(
-                              microphone->currentData().toString().toStdWString())
-                        : spectrum::Source::output(device->currentData().toString().toStdWString());
+                const auto outputId = device->currentData().toString().toStdWString();
+                const auto inputId = microphone->currentData().toString().toStdWString();
+                const auto request = file    ? spectrum::Source::file(filePath.toStdWString(), options)
+                                     : mixed ? spectrum::Source::mixed(outputId, inputId)
+                                     : mic   ? spectrum::Source::microphone(inputId)
+                                             : spectrum::Source::output(outputId);
                 const auto accepted = session.start(request);
                 if (accepted)
                     ++sourceGeneration;
@@ -610,11 +633,12 @@ struct ExampleWidget::Impl {
                 : uiError;
         const bool output = current.input.kind == spectrum::InputKind::SystemOutput;
         const bool mic = current.input.kind == spectrum::InputKind::Microphone;
+        const bool mixed = current.input.kind == spectrum::InputKind::Mixed;
         const auto name = current.input.kind == spectrum::InputKind::File
                               ? QFileInfo(QString::fromStdString(current.input.name)).fileName()
                               : QString::fromStdString(current.input.name);
         if (!error.isEmpty())
-            status->setText((output || mic ? "采集暂不可用，正在重连 · " : "音频状态 · ") + error);
+            status->setText((output || mic || mixed ? "采集暂不可用，正在重连 · " : "音频状态 · ") + error);
         else if (current.input.state == spectrum::InputState::Stopped)
             status->setText("已停止");
         else if (!current.input.formatReady)
@@ -625,6 +649,8 @@ struct ExampleWidget::Impl {
         else if (mic)
             status->setText("正在采集麦克风 · " + name +
                             (current.level.rmsDbfs < -75 ? " · 等待声音输入" : ""));
+        else if (mixed)
+            status->setText("正在混合采集 · " + name);
         else if (current.playback)
             status->setText(name + QString(" · %1 / %2 s")
                                        .arg(current.playback->positionSeconds, 0, 'f', 2)
@@ -696,16 +722,7 @@ void ExampleWidget::openFile(const QString &path)
 }
 void ExampleWidget::selectOutput(const QString &id)
 {
-    impl->updating = true;
-    int index = impl->device->findData(id);
-    if (index < 0) {
-        impl->device->addItem("指定输出设备（当前不可用）", id);
-        index = impl->device->count() - 1;
-    }
-    impl->device->setCurrentIndex(index);
-    impl->source->setCurrentIndex(impl->source->findData(int(spectrum::AudioSource::Output)));
-    impl->updating = false;
-    impl->applySource();
+    impl->selectCapture(spectrum::AudioSource::Output, id, {});
 }
 void ExampleWidget::setSilent(bool silent)
 {
@@ -713,16 +730,11 @@ void ExampleWidget::setSilent(bool silent)
 }
 void ExampleWidget::selectMicrophone(const QString &id)
 {
-    impl->updating = true;
-    int index = impl->microphone->findData(id);
-    if (index < 0) {
-        impl->microphone->addItem("指定麦克风（当前不可用）", id);
-        index = impl->microphone->count() - 1;
-    }
-    impl->microphone->setCurrentIndex(index);
-    impl->source->setCurrentIndex(impl->source->findData(int(spectrum::AudioSource::Microphone)));
-    impl->updating = false;
-    impl->applySource();
+    impl->selectCapture(spectrum::AudioSource::Microphone, {}, id);
+}
+void ExampleWidget::selectMixed(const QString &outputId, const QString &inputId)
+{
+    impl->selectCapture(spectrum::AudioSource::Mixed, outputId, inputId);
 }
 void ExampleWidget::setAnalysisConfig(const spectrum::AnalysisConfig &config)
 {
@@ -780,6 +792,7 @@ bool ExampleWidget::saveSnapshot(const QString &path)
         latest.input.kind == spectrum::InputKind::File           ? spectrum::AudioSource::File
         : latest.input.kind == spectrum::InputKind::SystemOutput ? spectrum::AudioSource::Output
         : latest.input.kind == spectrum::InputKind::Microphone   ? spectrum::AudioSource::Microphone
+        : latest.input.kind == spectrum::InputKind::Mixed        ? spectrum::AudioSource::Mixed
                                                                  : spectrum::AudioSource::Stopped;
     state["source"] = int(source);
     state["name"] = QString::fromStdString(latest.input.name);
