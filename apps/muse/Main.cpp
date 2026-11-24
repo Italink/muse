@@ -1,5 +1,6 @@
 #include "Packages.h"
 #include "NowPlaying.h"
+#include "WidgetToolbar.h"
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
@@ -122,6 +123,14 @@ struct Widget {
     bool showLyrics = false;
 };
 
+struct WidgetClick {
+    HWND window = nullptr;
+    POINT position{};
+    ULONGLONG time = 0;
+    bool child = false;
+    bool waiting = false;
+};
+
 RECT workArea(POINT position)
 {
     MONITORINFO monitor{sizeof(monitor)};
@@ -158,7 +167,8 @@ public:
         scanPackages(data / "widgets", widgetPackages, true);
         loadSettings();
         taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-        if (!registerClass(hubClass) || !registerClass(wallClass) || !registerClass(widgetClass)) return 1;
+        if (!registerClass(hubClass) || !registerClass(wallClass) || !registerClass(widgetClass, CS_DBLCLKS)
+            || !WidgetToolbar::registerClass(instance)) return 1;
         hub.window = CreateWindowExW(0, hubClass, smoke ? L"muse smoke" : L"muse", WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT, CW_USEDEFAULT, 900, 610, nullptr, nullptr, instance, this);
         if (!hub.window) return 1;
@@ -205,6 +215,7 @@ public:
 
     ~App()
     {
+        widgetToolbar.hide();
         stopStems();
         for (auto& widget : widgets) closeWidget(widget);
         wall.close();
@@ -231,9 +242,10 @@ private:
         return DefWindowProcW(window, message, wParam, lParam);
     }
 
-    bool registerClass(const wchar_t* name) const
+    bool registerClass(const wchar_t* name, UINT style = 0) const
     {
         WNDCLASSW type{};
+        type.style = style;
         type.lpfnWndProc = windowProc;
         type.hInstance = instance;
         type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -387,11 +399,35 @@ private:
         for (auto& widget : widgets) {
             if (window != widget.view.window) continue;
             switch (message) {
+            case WM_PARENTNOTIFY:
+                if (LOWORD(wParam) != WM_LBUTTONDOWN && LOWORD(wParam) != WM_LBUTTONDBLCLK) break;
+                [[fallthrough]];
+            case WM_LBUTTONDOWN: {
+                POINT position{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                ClientToScreen(window, &position);
+                widgetPressed(widget, position, message == WM_PARENTNOTIFY);
+                break;
+            }
+            case WM_NCLBUTTONDOWN:
+                widgetPressed(widget, {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)}, false);
+                break;
+            case WM_LBUTTONDBLCLK:
+            case WM_NCLBUTTONDBLCLK:
+                widgetClick = {};
+                toggleWidgetToolbar(widget);
+                break;
+            case widgetToolbarMessage:
+                if (widgetToolbar.target() == window && reinterpret_cast<HWND>(lParam) == widgetToolbar.handle())
+                    invokeWidgetToolbar(widget, static_cast<WidgetToolbarAction>(wParam));
+                return 0;
             case WM_SIZE:
                 widget.view.resize();
+                if (widgetToolbar.target() == window) widgetToolbar.reposition();
                 return 0;
             case WM_MOVE:
                 if (widget.view.controller) widget.view.controller->NotifyParentWindowPositionChanged();
+                if (widgetToolbar.target() == window) widgetToolbar.reposition();
+                if (widgetClick.window == window) widgetClick = {};
                 return 0;
             case WM_DPICHANGED:
                 placeWidget(window, *reinterpret_cast<const RECT*>(lParam));
@@ -417,6 +453,14 @@ private:
         SetForegroundWindow(hub.window);
     }
 
+    void showHubPanel(const char* panel, const Json& widgetId = nullptr)
+    {
+        hubNavigation = {{"type", "navigate"}, {"panel", panel}};
+        if (widgetId.is_string()) hubNavigation["widgetId"] = widgetId;
+        showHub();
+        hub.post(hubNavigation);
+    }
+
     NOTIFYICONDATAW trayIcon() const
     {
         NOTIFYICONDATAW icon{};
@@ -436,7 +480,7 @@ private:
         return Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
     }
 
-    void applyTheme() const
+    void applyTheme()
     {
         const BOOL dark = lightTheme ? FALSE : TRUE;
         const COLORREF caption = lightTheme ? RGB(255, 255, 255) : RGB(20, 23, 31);
@@ -447,6 +491,7 @@ private:
         redrawCaption();
         hub.post({{"type", "theme"}, {"light", lightTheme}});
         for (const auto& widget : widgets) widget.view.post({{"type", "theme"}, {"light", lightTheme}});
+        widgetToolbar.setTheme(lightTheme);
     }
 
     void changeTheme(bool light)
@@ -714,11 +759,7 @@ private:
                                            cursor.x, cursor.y, 0, hub.window, nullptr);
         DestroyMenu(menu);
         PostMessageW(hub.window, WM_NULL, 0, 0);
-        if (choice == 1 || choice == 3) {
-            showHub();
-            trayPanel = choice == 3 ? "settings" : "wallpapers";
-            hub.post({{"type", "navigate"}, {"panel", trayPanel}});
-        }
+        if (choice == 1 || choice == 3) showHubPanel(choice == 3 ? "settings" : "wallpapers");
         if (choice == 2) PostQuitMessage(0);
     }
 
@@ -1102,12 +1143,73 @@ private:
         return found == widgets.end() ? nullptr : &*found;
     }
 
+    void widgetPressed(Widget& widget, POINT position, bool child)
+    {
+        const HWND window = widget.view.window;
+        if (!widget.view.ready) return;
+        const auto now = GetTickCount64();
+        const auto elapsed = now - widgetClick.time;
+        const bool sameWindow = widgetClick.window == window;
+        const auto dx = std::abs(position.x - widgetClick.position.x);
+        const auto dy = std::abs(position.y - widgetClick.position.y);
+        if (sameWindow && dx == 0 && dy == 0 &&
+            (elapsed == 0 || (elapsed < 20 && child != widgetClick.child))) return;
+
+        const auto dpi = GetDpiForWindow(window);
+        const bool doubleClick = sameWindow && widgetClick.waiting && elapsed <= GetDoubleClickTime() &&
+            dx <= GetSystemMetricsForDpi(SM_CXDOUBLECLK, dpi) / 2 &&
+            dy <= GetSystemMetricsForDpi(SM_CYDOUBLECLK, dpi) / 2;
+        widgetClick = {window, position, now, child, !doubleClick};
+        if (doubleClick) toggleWidgetToolbar(widget);
+    }
+
+    void toggleWidgetToolbar(Widget& widget)
+    {
+        if (!widget.view.ready) return;
+        const HWND window = widget.view.window;
+        const auto now = GetTickCount64();
+        // WebView drag regions can report the same gesture through both mouse paths.
+        if (lastToolbarGesture == window && now - lastToolbarGestureTime < 60) return;
+        lastToolbarGesture = window;
+        lastToolbarGestureTime = now;
+        if (widgetToolbar.target() == window) widgetToolbar.hide();
+        else widgetToolbar.show(instance, window, lightTheme, (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0);
+    }
+
+    void invokeWidgetToolbar(Widget& widget, WidgetToolbarAction action)
+    {
+        const HWND window = widget.view.window;
+        const auto& id = widget.package->card.at("id");
+        switch (action) {
+        case WidgetToolbarAction::Topmost: {
+            const bool pinned = (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
+            if (SetWindowPos(window, pinned ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE)) {
+                savedWidgetTopmost[id.get_ref<const std::string&>()] = pinned;
+                widgetToolbar.setTopmost(pinned);
+                persist();
+            }
+            break;
+        }
+        case WidgetToolbarAction::Settings:
+            widgetToolbar.hide();
+            showHubPanel("settings", id);
+            break;
+        case WidgetToolbarAction::Close:
+            SendMessageW(window, WM_CLOSE, 0, 0);
+            break;
+        }
+    }
+
     void openWidget(Widget& widget)
     {
         const RECT area = workArea({0, 0});
         POINT position = widget.position.value_or(POINT{area.right - 22, area.top + 28});
         const auto title = wide(widget.package->card.at("name").get<std::string>());
-        widget.view.window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+        const auto stored = savedWidgetTopmost.find(widget.package->card.at("id").get_ref<const std::string&>());
+        const bool pinned = stored == savedWidgetTopmost.end() || !stored->is_boolean() || stored->get<bool>();
+        const DWORD style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (pinned ? WS_EX_TOPMOST : 0);
+        widget.view.window = CreateWindowExW(style,
             widgetClass, title.c_str(), WS_POPUP | WS_CLIPCHILDREN, position.x, position.y,
             1, 1, nullptr, nullptr, instance, this);
         if (!widget.view.window) {
@@ -1129,10 +1231,13 @@ private:
 
     void closeWidget(Widget& widget)
     {
+        const HWND old = widget.view.window;
+        if (old && widgetToolbar.target() == old) widgetToolbar.hide();
+        if (old && widgetClick.window == old) widgetClick = {};
+        if (old && lastToolbarGesture == old) lastToolbarGesture = nullptr;
         widget.readyDeadline = 0;
         widget.showLyrics = false;
         widget.view.close();
-        const HWND old = widget.view.window;
         widget.view.window = nullptr;
         widget.package = nullptr;
         widget.position.reset();
@@ -1232,6 +1337,9 @@ private:
                 if (saved.contains("widgetValues") && saved["widgetValues"].is_object()) {
                     savedWidgetValues = saved["widgetValues"];
                 }
+                if (saved.contains("widgetTopmost") && saved["widgetTopmost"].is_object()) {
+                    savedWidgetTopmost = saved["widgetTopmost"];
+                }
                 const auto theme = saved.find("lightTheme");
                 lightTheme = theme != saved.end() && theme->is_boolean() && theme->get<bool>();
                 const auto id = saved.find("selected");
@@ -1266,7 +1374,8 @@ private:
         }
         const Json saved{{"selected", selected < packages.size() ? packages[selected].card.at("id") : Json("")},
                          {"values", savedValues}, {"lightTheme", lightTheme},
-                         {"widgets", std::move(savedWidgets)}, {"widgetValues", savedWidgetValues}};
+                         {"widgets", std::move(savedWidgets)}, {"widgetValues", savedWidgetValues},
+                         {"widgetTopmost", savedWidgetTopmost}};
         std::ofstream stream(temporary, std::ios::binary);
         stream << saved.dump(2);
         stream.close();
@@ -1532,7 +1641,7 @@ private:
                 hub.post({{"type", "audioStatus"}, {"text", audioStatus}});
                 hub.post({{"type", "mediaStatus"}, {"text", mediaStatus}});
                 hub.post({{"type", "theme"}, {"light", lightTheme}});
-                hub.post({{"type", "navigate"}, {"panel", trayPanel}});
+                hub.post(hubNavigation);
             } else if (message.value("version", 0) == 1) {
                 wall.ready = true;
                 audioSent = false;
@@ -1680,14 +1789,19 @@ private:
     std::vector<Package> packages;
     std::vector<Package> widgetPackages;
     std::array<Widget, widgetLimit> widgets;
+    WidgetToolbar widgetToolbar;
+    WidgetClick widgetClick;
+    HWND lastToolbarGesture = nullptr;
+    ULONGLONG lastToolbarGestureTime = 0;
     std::string widgetStatus;
     std::optional<std::uint64_t> widgetMediaRevision, widgetPositionRevision;
     size_t selected = 0;
     Json savedValues = Json::object();
     Json savedWidgetValues = Json::object();
+    Json savedWidgetTopmost = Json::object();
     bool lightTheme = false;
     ULONG_PTR graphicsToken = 0;
-    std::string trayPanel = "wallpapers";
+    Json hubNavigation{{"type", "navigate"}, {"panel", "wallpapers"}};
     int captionHover = -1, captionPressed = -1;
     Json shapeSignature;
     spectrum::ConfigPatch spectrumShape;

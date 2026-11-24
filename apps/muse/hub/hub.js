@@ -411,7 +411,7 @@ bridge.addEventListener('message', ({data}) => {
   } else if (data.type === 'theme') {
     document.documentElement.dataset.theme = data.light ? 'light' : 'dark';
   } else if (data.type === 'navigate') {
-    if (data.panel === 'settings') openSettings();
+    if (data.panel === 'settings') openSettings(typeof data.widgetId === 'string' ? data.widgetId : '');
     else {
       settingsWidgetId = '';
       settingsLauncher = undefined;

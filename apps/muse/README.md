@@ -13,7 +13,7 @@
 
 运行时保留 EXE 旁的 `hub/` 和 `wallpapers/`。系统需有 WebView2 Evergreen Runtime 和 Microsoft Visual C++ x64 Redistributable。内置 Spectrum Bars 的设置按音频、频谱、配色和布局分组，支持四种绘制类型和六种频谱源。设置保存在 `%LOCALAPPDATA%/muse/settings.json`。
 
-同时保留 `widgets/` 以加载内置「正在播放」挂件。在 Hub 首页的「浏览」切换到「挂件」，点击卡片进入设置，启用后拖动悬浮卡片可调整位置。当前壁纸旁也可以点击已启用挂件进入设置。最多同时启用四个，启动时恢复启用状态和位置。创作说明见 [Widget Package](../../widgets/README.md)。
+同时保留 `widgets/` 以加载内置「正在播放」挂件。在 Hub 首页的「浏览」切换到「挂件」，点击卡片进入设置，启用后拖动悬浮卡片可调整位置。双击任意挂件可打开边缘工具栏，切换置顶、打开该挂件的设置或关闭挂件。最多同时启用四个，启动时恢复启用状态、位置和置顶状态。创作说明见 [Widget Package](../../widgets/README.md)。
 
 使用 `./tools/build-muse.ps1 -StemBundle <模型包路径>` 构建可分轨版本。模型包需要带 `manifest.json`、模型文件和 `runtime/`，构建后与 EXE 同目录。默认混音无需加载模型，选择人声、鼓、贝斯、其他乐器或伴奏后才启动 Stems。分轨默认低延迟，可切换平衡和质量。没有模型的普通构建仍可使用混音。
 
