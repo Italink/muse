@@ -1,5 +1,12 @@
 set(CMAKE_FOLDER "tests")
 
+find_program(MUSE_POWERSHELL_EXECUTABLE NAMES pwsh powershell)
+if(MUSE_POWERSHELL_EXECUTABLE)
+    add_test(NAME muse.stems.bundle COMMAND "${MUSE_POWERSHELL_EXECUTABLE}"
+        -NoProfile -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/StemBundleTests.ps1")
+    set_tests_properties(muse.stems.bundle PROPERTIES TIMEOUT 10)
+endif()
+
 add_executable(SpectrumRealtimeTests RealtimeTests.cpp)
 target_link_libraries(SpectrumRealtimeTests PRIVATE muse)
 target_compile_options(SpectrumRealtimeTests PRIVATE /utf-8 /W4)

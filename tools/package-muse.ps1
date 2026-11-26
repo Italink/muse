@@ -7,27 +7,14 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $repository = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'StemBundle.ps1')
+if ($StemBundle) { $StemBundle = Assert-MuseStemBundle -Path $StemBundle -RequireLicenses }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repository 'build/dist' }
 
 $profile = 'mix'
 $buildOptions = @{}
 if ($Ninja) { $buildOptions.Ninja = $Ninja }
 if ($StemBundle) {
-    $StemBundle = (Resolve-Path -LiteralPath $StemBundle).ProviderPath
-    $stemManifest = Get-Content -LiteralPath (Join-Path $StemBundle 'manifest.json') -Raw -Encoding UTF8 |
-        ConvertFrom-Json
-    if ($stemManifest.model -ne 'scnet') { throw 'Use a distributable SCNet stem bundle.' }
-    foreach ($asset in @(
-        'scnet-0.4875-fp16.onnx', 'scnet-0.975-fp16.onnx', 'scnet-1.95-fp16.onnx',
-        'scnet-fp16.weights.bin', 'SCNet-LICENSE.txt', 'SCNet-WEIGHTS-LICENSE-EVIDENCE.md'
-    )) {
-        if (-not (Test-Path -LiteralPath (Join-Path $StemBundle $asset) -PathType Leaf)) {
-            throw "Missing SCNet bundle file: $asset"
-        }
-    }
-    if (-not (Test-Path -LiteralPath (Join-Path $StemBundle 'runtime/licenses') -PathType Container)) {
-        throw 'The SCNet bundle must include its runtime licenses.'
-    }
     $profile = 'stems'
     $buildOptions.StemBundle = $StemBundle
 }
@@ -41,7 +28,7 @@ $sourcePaths = @(
     'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper',
     'widgets/README.md', 'widgets/now-playing', '.agents/skills/muse-widget',
     '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT',
-    'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'tools/build-muse.ps1', 'tools/package-muse.ps1'
+    'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'tools/build-muse.ps1', 'tools/package-muse.ps1', 'tools/StemBundle.ps1'
 )
 $sourceFiles = git -C $repository -c core.quotepath=false ls-files --cached --others --exclude-standard -- @sourcePaths
 if ($LASTEXITCODE) { throw 'Could not list the application source files.' }

@@ -957,12 +957,22 @@ private:
                 audioSource == "other" ? spectrum::Stem::Other : spectrum::Stem::Accompaniment;
             const auto performance = preset == "quality" ? spectrum::StemPerformance::Quality :
                 preset == "balanced" ? spectrum::StemPerformance::Balanced : spectrum::StemPerformance::LowLatency;
+            const auto model = performance == spectrum::StemPerformance::Quality ? L"scnet-1.95-fp16.onnx" :
+                performance == spectrum::StemPerformance::Balanced ? L"scnet-0.975-fp16.onnx" : L"scnet-0.4875-fp16.onnx";
+            for (const auto* asset : {model, L"scnet-fp16.weights.bin"}) {
+                if (!plainPath(bundle / asset)) {
+                    stopStems();
+                    setAudioStatus((L"缺少分轨模型文件：" + std::wstring(asset) + L"，请安装完整分轨包").c_str());
+                    return;
+                }
+            }
             if (stemAnalyzer) {
                 spectrum::StemPatch patch;
                 patch.performance = performance;
-                if (!stemAnalyzer->configureSeparation(patch)) {
+                const auto updated = stemAnalyzer->configureSeparation(patch);
+                if (!updated) {
                     stopStems();
-                    setAudioStatus(L"无法更新分轨性能档");
+                    setAudioStatus((L"无法更新分轨性能档：" + wide(updated.error().message)).c_str());
                     return;
                 }
             } else {
@@ -971,14 +981,16 @@ private:
                 options.modelBundle = bundle;
                 options.runtimeDirectory = bundle / "runtime";
                 options.performance = performance;
-                if (!stemAnalyzer->start(audio.pcmReader(), options)) {
+                const auto startResult = stemAnalyzer->start(audio.pcmReader(), options);
+                if (!startResult) {
                     stopStems();
-                    setAudioStatus(L"无法启动分轨");
+                    setAudioStatus((L"无法启动分轨：" + wide(startResult.error().message)).c_str());
                     return;
                 }
-                if (!stemAnalyzer->configureAnalysis(spectrumShape)) {
+                const auto configured = stemAnalyzer->configureAnalysis(spectrumShape);
+                if (!configured) {
                     stopStems();
-                    setAudioStatus(L"无法应用分轨频谱参数");
+                    setAudioStatus((L"无法应用分轨频谱参数：" + wide(configured.error().message)).c_str());
                     return;
                 }
             }
@@ -1665,7 +1677,7 @@ private:
             if (now >= nextStemStatus) {
                 nextStemStatus = now + 250;
                 const auto state = stemAnalyzer->status();
-                if (state.state == spectrum::StemState::Failed) setAudioStatus(L"声部分离启动失败，请检查模型与 DirectML");
+                if (state.state == spectrum::StemState::Failed) setAudioStatus((L"声部分离启动失败：" + wide(state.error)).c_str());
                 else if (state.ready) setAudioStatus(L"");
             }
             return stemReader->read();

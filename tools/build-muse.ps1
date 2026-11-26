@@ -6,6 +6,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'StemBundle.ps1')
+if ($StemBundle) { $StemBundle = Assert-MuseStemBundle -Path $StemBundle }
 if (-not $BuildDirectory) { $BuildDirectory = Join-Path $repository 'build/muse-app' }
 $output = (New-Item -ItemType Directory -Path $BuildDirectory -Force).FullName
 $dependencies = (New-Item -ItemType Directory -Path (Join-Path $output 'dependencies') -Force).FullName
@@ -27,12 +29,6 @@ $sdk = Join-Path $dependencies "webview2-$webviewVersion"
 $json = Join-Path $dependencies 'json.hpp'
 $enableStems = 'OFF'
 if ($StemBundle) {
-    $StemBundle = (Resolve-Path -LiteralPath $StemBundle).Path
-    foreach ($asset in @('manifest.json', 'runtime/onnxruntime.dll', 'runtime/DirectML.dll')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $StemBundle $asset) -PathType Leaf)) {
-            throw "Missing stem asset: $asset"
-        }
-    }
     $enableStems = 'ON'
 }
 Get-VerifiedFile "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webviewVersion/$package" $archive '911A472128C82AC8BAA0C486C23342CC9DD6E7DC50D754E676726642CA065C60'
