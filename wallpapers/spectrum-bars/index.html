@@ -4,34 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>壁纸示例</title>
-  <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1220; }
-    [hidden] { display: none !important; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .media {
-      position: absolute;
-      inset: clamp(16px, 6vh, 84px) 12% auto;
-      display: grid;
-      justify-items: center;
-      gap: 10px;
-      color: #edf4ff;
-      text-shadow: 0 2px 8px #000;
-      font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
-      pointer-events: none;
-    }
-    .track { display: flex; align-items: center; justify-content: center; min-width: 0; max-width: min(100%, 680px); gap: 14px; }
-    .cover { flex: none; width: clamp(36px, 7vh, 76px); aspect-ratio: 1; border-radius: 10px; object-fit: cover; box-shadow: 0 4px 20px #0006; }
-    .metadata { min-width: 0; }
-    .title, .artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .title { font-size: clamp(13px, 1.4vw, 24px); font-weight: 650; }
-    .artist { opacity: .78; }
-    .lyric { margin: 0; max-width: min(100%, 68ch); text-align: center; font-size: clamp(14px, 1.55vw, 27px); font-weight: 600; overflow-wrap: anywhere; }
-  </style>
+  <link rel="stylesheet" href="wallpaper.css">
+  <script defer src="scene-settings.js"></script>
+  <script defer src="ambient.js"></script>
   <script defer src="wallpaper.js"></script>
   <script defer src="now-playing.js"></script>
 </head>
 <body>
-  <canvas aria-label="音频频谱"></canvas>
+  <div id="ambient" aria-hidden="true"><div class="ambient-plane"></div><div class="ambient-plane"></div><div class="grain"></div><div class="vignette"></div></div>
+  <canvas id="spectrum" aria-label="音频频谱"></canvas>
   <div id="media-overlay" class="media">
     <div id="media-track" class="track" hidden>
       <img id="media-cover" class="cover" alt="" hidden>

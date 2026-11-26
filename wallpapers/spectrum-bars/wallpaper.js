@@ -1,154 +1,183 @@
-const canvas = document.querySelector('canvas');
-const mediaOverlay = document.getElementById?.('media-overlay');
+const canvas = document.querySelector('#spectrum');
+const mediaOverlay = document.querySelector('#media-overlay');
 const context = canvas.getContext('2d');
 const bridge = window.muse ?? window.chrome?.webview;
 const query = new URLSearchParams(location.search);
 const preview = !bridge;
 const silent = query.get('silent') === '1';
-let barCount = 256;
+const settings = {...window.museWallpaperDefaults};
+const stats = window.museSceneStats;
+let barCount = settings.barCount;
 let heights = new Float64Array(barCount);
 const previewBands = new Float32Array(256);
-const settings = {
-  accentColor: '#62D9FF', backgroundColor: '#0B1220', gain: 1, releaseMs: 0,
-  displayMode: 'bars', direction: 'up', barCount: 256, barWidth: 70,
-  opacity: 100, plotWidth: 84, plotHeight: 72, baseline: 84, showBaseline: false,
-};
-let bands = previewBands;
-let streamId = null;
-let previousFrame = -Infinity;
-let audioReceivedAt = -Infinity;
-let dirty = true;
-let mediaBottom = 0;
-
+let bands = preview ? previewBands : [];
+let streamId = null, previousFrame = -Infinity, audioReceivedAt = -Infinity;
+let dirty = true, mediaBottom = 0, frame = 0, watchdog = 0, pixelRatio = 1;
+let settingsSignature = '';
+const layer = document.createElement('canvas');
+const ink = layer.getContext('2d');
+let tones = [settings.accentColor, settings.spectrumEndColor];
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+function invalidate() {
+  if (!frame && !document.hidden) frame = requestAnimationFrame(render);
+}
 function measureMedia() {
-  if (!mediaOverlay) return;
-  const {height, bottom} = mediaOverlay.getBoundingClientRect();
-  const clearance = height > 0 ? bottom + 12 : 0;
-  if (clearance === mediaBottom) return;
-  mediaBottom = clearance;
-  dirty = true;
+  const visible = [...mediaOverlay.children].some(item => !item.hidden);
+  mediaOverlay.hidden = !visible;
+  const scale = clamp(Math.min(innerWidth / 1920, innerHeight / 1080), .7, 1.6) * settings.mediaScale / 100;
+  document.documentElement.style.setProperty('--scene-scale', scale);
+  const safe = clamp(Math.min(innerWidth, innerHeight) * .035, 16, 48);
+  mediaOverlay.style.width = Math.min(innerWidth - safe * 2, innerWidth * settings.mediaWidth / 100) + 'px';
+  const bounds = mediaOverlay.getBoundingClientRect();
+  const x = clamp(innerWidth * settings.mediaX / 100, safe + bounds.width / 2, innerWidth - safe - bounds.width / 2);
+  const y = clamp(innerHeight * settings.mediaY / 100, safe + bounds.height / 2, innerHeight - safe - bounds.height / 2);
+  mediaOverlay.style.left = x + 'px'; mediaOverlay.style.top = y + 'px';
+  const bottom = visible ? y + bounds.height / 2 + 24 * scale : 0;
+  if (Math.abs(bottom - mediaBottom) > .25) { mediaBottom = bottom; dirty = true; invalidate(); }
 }
-
 function updateSettings(values) {
-  for (const key of Object.keys(settings)) {
-    if (typeof values[key] === typeof settings[key]) settings[key] = values[key];
+  for (const item of window.museWallpaperSchema) {
+    const value = values[item.key];
+    if (item.type === 'number' && Number.isFinite(value)) settings[item.key] = clamp(value, item.min, item.max);
+    else if (item.type === 'boolean' && typeof value === 'boolean') settings[item.key] = value;
+    else if (item.type === 'color' && /^#[a-f0-9]{6}$/i.test(value)) settings[item.key] = value;
+    else if (item.type === 'select' && item.options.some(option => option.value === value)) settings[item.key] = value;
   }
-  const count = Math.max(16, Math.min(256, Math.round(settings.barCount)));
-  if (count !== barCount) {
-    barCount = count;
-    heights = new Float64Array(barCount);
+  const signature = JSON.stringify(settings);
+  if (signature === settingsSignature) return;
+  settingsSignature = signature;
+  const count = clamp(Math.round(settings.barCount), 16, 256);
+  if (count !== barCount) { barCount = count; heights = new Float64Array(count); }
+  const style = document.documentElement.style;
+  for (const key of ['coverSize','coverRadius','coverGap','mediaGap','titleSize','subtitleSize','lyricSize','titleColor','subtitleColor','lyricColor']) {
+    style.setProperty('--' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), settings[key]);
   }
+  style.setProperty('--text-align', settings.mediaTextAlign);
   document.body.style.backgroundColor = settings.backgroundColor;
-  dirty = true;
+  window.museAmbient.configure(settings);
+  resize();
+  dirty = true; invalidate();
+  window.dispatchEvent(new CustomEvent('muse:settings', {detail: settings}));
 }
-
-if (bridge) {
-  bridge.addEventListener('message', ({ data }) => {
-    if (data?.version !== 1) return;
-    if (data.type === 'settings' && data.values) updateSettings(data.values);
-    if (data.type === 'audio' && Array.isArray(data.bands)) {
-      if (data.streamId !== streamId) {
-        heights.fill(0);
-        dirty = true;
-      }
-      streamId = data.streamId;
-      bands = data.bands;
-      audioReceivedAt = performance.now();
-    }
-  });
-  bridge.postMessage({ type: 'ready', version: 1 });
-} else if (preview) {
-  const color = query.get('accentColor');
-  const gain = Number(query.get('gain'));
-  if (/^#[a-f0-9]{6}$/i.test(color)) settings.accentColor = color;
-  if (gain >= 0.25 && gain <= 2) settings.gain = gain;
+function receiveAudio(data) {
+  const changed = streamId !== data.streamId || bands.length !== data.bands.length || data.bands.some((v, i) => v !== bands[i]);
+  if (streamId !== data.streamId) { heights.fill(0); dirty = true; }
+  streamId = data.streamId; bands = data.bands; audioReceivedAt = performance.now();
+  if (changed) invalidate();
+  if (!watchdog && bands.length) watchdog = setTimeout(expireAudio, 510);
 }
-
+function expireAudio() {
+  watchdog = 0;
+  const remaining = 505 - (performance.now() - audioReceivedAt);
+  if (remaining > 0 && bands.length) watchdog = setTimeout(expireAudio, remaining);
+  else if (bands.length || heights.some(value => value !== 0)) { bands = []; dirty = true; invalidate(); }
+}
 function resize() {
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-  canvas.width = Math.round(canvas.clientWidth * ratio);
-  canvas.height = Math.round(canvas.clientHeight * ratio);
+  pixelRatio = Math.min(window.devicePixelRatio || 1, settings.pixelRatio);
+  const width = Math.round(canvas.clientWidth * pixelRatio), height = Math.round(canvas.clientHeight * pixelRatio);
+  const changed = canvas.width !== width || canvas.height !== height;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   measureMedia();
-  dirty = true;
+  if (changed) {dirty = true; invalidate();}
 }
-
-function render(time) {
-  requestAnimationFrame(render);
-  const elapsed = time - previousFrame;
-  if (preview && elapsed < 33) return;
-  previousFrame = time;
-
-  if (preview && !silent) {
-    for (let i = 0; i < previewBands.length; i += 1) {
-      const position = i / (previewBands.length - 1);
-      const wave = Math.max(0, Math.sin(time / 180 - position * 11.75));
-      previewBands[i] = wave * (0.85 - position * 0.564);
-    }
-  }
-
-  const active = (preview && !silent) || time - audioReceivedAt < 500;
-  const width = canvas.width * settings.plotWidth / 100;
-  const left = (canvas.width - width) / 2;
-  const step = width / barCount;
-  const plotTop = Math.min(canvas.height, mediaBottom * canvas.height / Math.max(1, canvas.clientHeight));
-  const base = Math.max(plotTop, canvas.height * settings.baseline / 100);
-  const plotHeight = canvas.height * settings.plotHeight / 100;
-  const release = settings.releaseMs > 0 && active ? Math.exp(-elapsed / settings.releaseMs) : 0;
-  for (let i = 0; i < barCount; i += 1) {
-    const start = Math.floor(i * bands.length / barCount);
-    const end = Math.max(start + 1, Math.floor((i + 1) * bands.length / barCount));
-    let peak = 0;
-    if (active) for (let band = start; band < end; band += 1) peak = Math.max(peak, bands[band] ?? 0);
-    const target = Math.max(Math.min(1, peak * settings.gain), heights[i] * release);
-    const height = release > 0 && target < 0.0001 ? 0 : target;
-    if (heights[i] !== height) {
-      heights[i] = height;
-      dirty = true;
-    }
-  }
-  if (!dirty) return;
-
-  dirty = false;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = settings.accentColor;
-  context.strokeStyle = settings.accentColor;
-  context.globalAlpha = settings.opacity / 100;
-  if (settings.showBaseline) context.fillRect(left, base, width, 1);
-  if (settings.direction !== 'down') drawSpectrum(left, step, base, -Math.min(plotHeight, base - plotTop));
-  if (settings.direction !== 'up') drawSpectrum(left, step, base, plotHeight);
-  context.globalAlpha = 1;
-}
-
-function drawSpectrum(left, step, base, scale) {
-  const mode = settings.displayMode;
-  const path = mode === 'line' || mode === 'area';
-  const thickness = step * settings.barWidth / 100;
-  if (path) context.beginPath();
+function drawSpectrum(base, step, scale, pad) {
+  const mode = settings.displayMode, path = mode === 'line' || mode === 'area';
+  const span = Math.max(.5, step * settings.barWidth / 100), radius = settings.spectrumRadius * pixelRatio;
+  if (path) ink.beginPath();
   let visible = false;
-  for (let i = 0; i < barCount; i += 1) {
-    const x = left + (i + 0.5) * step;
-    const height = scale * heights[i];
-    const y = base + height;
-    visible ||= height !== 0;
-    if (path) {
-      if (i === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    } else if (height !== 0) {
-      if (mode === 'dots') context.fillRect(x - thickness / 2, y, thickness, Math.max(1, thickness));
-      else context.fillRect(x - thickness / 2, Math.min(base, y), thickness, Math.abs(height));
+  for (let i = 0; i < barCount; i++) {
+    const x = pad + (i + .5) * step, h = scale * heights[i], y = base + h;
+    visible ||= h !== 0;
+    if (path) { if (!i) ink.moveTo(x, y); else ink.lineTo(x, y); }
+    else if (h !== 0) {
+      const height = mode === 'dots' ? Math.max(pixelRatio, span) : Math.abs(h);
+      const top = mode === 'dots' ? y : Math.min(base, y);
+      if (radius) { ink.beginPath(); ink.roundRect(x - span / 2, top, span, height, Math.min(radius, span / 2, height / 2)); ink.fill(); }
+      else ink.fillRect(x - span / 2, top, span, height);
     }
   }
   if (!path || !visible) return;
-  if (mode === 'line') context.stroke();
-  else {
-    context.lineTo(left + (barCount - 0.5) * step, base);
-    context.lineTo(left + 0.5 * step, base);
-    context.closePath();
-    context.fill();
-  }
+  ink.lineWidth = settings.spectrumLineWidth * pixelRatio; ink.lineJoin = 'round';
+  if (mode === 'line') ink.stroke();
+  else { ink.lineTo(pad + (barCount - .5) * step, base); ink.lineTo(pad + .5 * step, base); ink.closePath(); ink.fill(); }
 }
-
+function render(time) {
+  frame = 0;
+  const elapsed = time - previousFrame, interval = 1000 / Number(settings.frameRate) - .5;
+  if (elapsed < interval) { invalidate(); return; }
+  previousFrame = time;
+  const startTime = performance.now();
+  if (preview && !silent) {
+    for (let i = 0; i < previewBands.length; i++) {
+      const p = i / 255;
+      previewBands[i] = (.06 + .66 * Math.pow(Math.max(0, Math.sin(p * 18 - time / 900)), 6)) * (.22 + .7 * Math.pow(Math.sin(p * Math.PI), 2));
+    }
+  }
+  const active = (preview && !silent) || time - audioReceivedAt < 505;
+  const decay = settings.releaseMs > 0 && active ? Math.exp(-Math.min(elapsed, 1000) / settings.releaseMs) : 0;
+  let falling = false;
+  for (let i = 0; i < barCount; i++) {
+    const low = Math.floor(i * bands.length / barCount), high = Math.max(low + 1, Math.floor((i + 1) * bands.length / barCount));
+    let peak = 0;
+    if (active) for (let j = low; j < high; j++) peak = Math.max(peak, Number(bands[j]) || 0);
+    const target = clamp(peak * settings.gain, 0, 1);
+    let value = Math.max(target, heights[i] * decay);
+    if (Math.abs(value - target) < .0001) value = target;
+    falling ||= value > target;
+    if (heights[i] !== value) { heights[i] = value; dirty = true; }
+  }
+  if (dirty) {
+    dirty = false;
+    const width = canvas.width * settings.plotWidth / 100;
+    const base = clamp(canvas.height * settings.baseline / 100, 0, canvas.height);
+    const up = Math.max(0, Math.min(canvas.height * settings.plotHeight / 100, base - mediaBottom * pixelRatio));
+    const down = Math.max(0, Math.min(canvas.height * settings.plotHeight / 100, canvas.height - base));
+    const topHeight = settings.direction === 'down' ? 0 : up;
+    const bottomHeight = settings.direction === 'up' ? 0 : down;
+    const pad = Math.ceil(10 * pixelRatio);
+    const w = Math.ceil(width + pad * 2), h = Math.ceil(topHeight + bottomHeight + pad * 2 + 1);
+    if (layer.width !== w) layer.width = w;
+    if (layer.height !== h) layer.height = h;
+    ink.clearRect(0, 0, w, h);
+    const colors = settings.spectrumPalette === 'artwork' ? tones : [settings.accentColor, settings.spectrumPalette === 'solid' ? settings.accentColor : settings.spectrumEndColor];
+    const brush = ink.createLinearGradient(pad, 0, pad + width, 0);
+    brush.addColorStop(0, colors[0]); brush.addColorStop(1, colors[1]);
+    ink.fillStyle = ink.strokeStyle = brush; ink.globalAlpha = settings.opacity / 100;
+    const localBase = pad + topHeight;
+    if (settings.showBaseline) { ink.globalAlpha *= .2; ink.fillRect(pad, localBase, width, pixelRatio); ink.globalAlpha = settings.opacity / 100; }
+    if (settings.direction !== 'down') drawSpectrum(localBase, width / barCount, -up, pad);
+    if (settings.direction !== 'up') drawSpectrum(localBase, width / barCount, down, pad);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    const x = (canvas.width - width) / 2 - pad, y = base - topHeight - pad;
+    if (settings.spectrumGlow > 0) {
+      context.filter = `blur(${4 * pixelRatio}px)`; context.globalAlpha = settings.spectrumGlow / 100 * .65;
+      context.drawImage(layer, x, y); context.filter = 'none'; context.globalAlpha = 1;
+    }
+    context.drawImage(layer, x, y);
+    stats.spectrumFrames++; const cost = performance.now() - startTime;
+    stats.drawMs += cost; stats.maxDrawMs = Math.max(stats.maxDrawMs, cost);
+  }
+  if ((preview && !silent) || falling) invalidate();
+}
 window.addEventListener('resize', resize);
-if (mediaOverlay && typeof ResizeObserver !== 'undefined') new ResizeObserver(measureMedia).observe(mediaOverlay);
-resize();
-requestAnimationFrame(render);
+window.addEventListener('muse:palette', event => { tones = event.detail; if (settings.spectrumPalette === 'artwork') {dirty = true; invalidate();} });
+window.addEventListener('visibilitychange', () => { if (!document.hidden) {dirty = true; invalidate();} });
+new ResizeObserver(measureMedia).observe(mediaOverlay);
+if (bridge) {
+  bridge.addEventListener('message', ({data}) => {
+    if (data?.version !== 1) return;
+    if (data.type === 'settings' && data.values) updateSettings(data.values);
+    else if (data.type === 'audio' && Array.isArray(data.bands)) receiveAudio(data);
+  });
+  bridge.postMessage({type:'ready', version:1});
+} else {
+  const values = {};
+  for (const item of window.museWallpaperSchema) {
+    if (!query.has(item.key)) continue;
+    const text = query.get(item.key);
+    values[item.key] = item.type === 'number' ? Number(text) : item.type === 'boolean' ? text === 'true' || text === '1' : text;
+  }
+  updateSettings(values);
+}
+updateSettings({});

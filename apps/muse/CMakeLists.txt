@@ -63,6 +63,17 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars" DESTINATION "
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/widgets/now-playing" DESTINATION "${CMAKE_INSTALL_BINDIR}/widgets")
 
 if(BUILD_TESTING)
+    add_executable(museWallpaperSceneTests tests/WallpaperSceneTests.cpp)
+    target_link_libraries(museWallpaperSceneTests PRIVATE museWebSurface)
+    if(MSVC)
+        target_compile_options(museWallpaperSceneTests PRIVATE /utf-8 /W4)
+    endif()
+    set_target_properties(museWallpaperSceneTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${app_output}")
+    add_test(NAME muse.wallpaper.scene COMMAND museWallpaperSceneTests "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars")
+    add_test(NAME muse.wallpaper.preview COMMAND museWallpaperSceneTests "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars" --standalone)
+    add_test(NAME muse.wallpaper.preview.silent COMMAND museWallpaperSceneTests "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars" --standalone --silent)
+    set_tests_properties(muse.wallpaper.scene muse.wallpaper.preview muse.wallpaper.preview.silent PROPERTIES
+        TIMEOUT 15 RUN_SERIAL TRUE ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(museHubChromeTests tests/HubChromeTests.cpp App.cpp AudioRuntime.cpp WidgetToolbar.cpp HubChrome.cpp PopupStyle.cpp TrayMenu.cpp)
     if(WIN32)
         target_sources(museHubChromeTests PRIVATE platform/windows/DesktopHost.cpp platform/windows/NowPlaying.cpp)

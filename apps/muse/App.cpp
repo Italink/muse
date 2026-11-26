@@ -492,7 +492,8 @@ private:
         const bool lyrics = settingEnabled(current, "showLyrics");
         mediaLyricsEnabled = lyrics;
         mediaEnabled = wall.ready && (lyrics || settingEnabled(current, "showNowPlaying") ||
-                                      settingEnabled(current, "showCover"));
+                                      settingEnabled(current, "showCover") ||
+                                      current.value("ambientPalette", std::string()) == "artwork");
         updateMediaDemand();
         updateMediaStatus(nowPlaying.snapshot());
         wall.post({{"type", "settings"}, {"version", 1}, {"values", current}});
