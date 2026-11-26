@@ -1,5 +1,5 @@
 (() => {
-  const port = window.chrome?.webview;
+  const port = window.muse ?? window.chrome?.webview;
   if (!port) return;
   const track = document.querySelector('#media-track');
   const cover = document.querySelector('#media-cover');

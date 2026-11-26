@@ -1,14 +1,15 @@
 #pragma once
 
-#include <windows.h>
+#include <QPoint>
+#include <QSize>
 #include <json.hpp>
 #include <filesystem>
 #include <optional>
 #include <string>
 
 struct WindowState {
-    POINT position{};
-    std::optional<SIZE> size;
+    QPoint position;
+    std::optional<QSize> size;
     bool maximized = false;
 };
 

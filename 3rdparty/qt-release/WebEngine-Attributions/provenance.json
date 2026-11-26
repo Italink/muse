@@ -1,0 +1,762 @@
+{
+  "version": "6.140.0",
+  "build": "202611110526",
+  "documentationUrl": "https://download.qt.io/online/qtsdkrepository/windows_x86/extensions/qtwebengine/6120/61400/src_doc_examples/extensions.qtwebengine.6120.doc/6.12.0-0-202611110526qtwebengine-documentation.zip",
+  "sourceUrl": "https://download.qt.io/online/qtsdkrepository/windows_x86/extensions/qtwebengine/6120/61400/src_doc_examples/extensions.qtwebengine.6120.61400.src/6.12.0-0-202611110526qtwebengine-everywhere-src-6.140.0.zip",
+  "documentationSha1": "74954a6f7d60755a62d8ba7ae7a9e5162e0bcfbb",
+  "documentationSha256": "7c1d5c39df2278489138ae2debcf2c60286fd061b29068bd3a0148078832d519",
+  "files": [
+    {
+      "path": "notice-b788db40dc.html",
+      "sourcePath": "qtwebengine-3rdparty-libvpx.html",
+      "sourceSha256": "dbd673488497be69edd2178afd58ee591f30eb7121c96a31e10fa8e01f5c54fe",
+      "sha256": "58396b068e3638ae50d681d5459460f4db8a0e58ee715a4eadcde13288dd33b7"
+    },
+    {
+      "path": "notice-461d9ba8ae.html",
+      "sourcePath": "qtwebengine-3rdparty-minigbm.html",
+      "sourceSha256": "ad5cc6d0f830cb8933e251114f39692a57bcf07c559d8d9962dff8b9601057b3",
+      "sha256": "fbfcaf415c062eefb705279d9c4006b44871e328e016b5e05d56b46f47574347"
+    },
+    {
+      "path": "notice-b2021d32e8.html",
+      "sourcePath": "qtwebengine-3rdparty-crc32c.html",
+      "sourceSha256": "0bf02feb6d42e3541c78bc605bce1e878f4dd1cebba9c9e899c5b35baeb791dd",
+      "sha256": "dd0ca31d83a82fb6bb4bb596ff4b75783a8446e0795663c5da0d5eafe6b8ef3b"
+    },
+    {
+      "path": "notice-e6d67c10a9.html",
+      "sourcePath": "qtwebengine-3rdparty-one-euro-filter.html",
+      "sourceSha256": "5cda375973d5e2cbcb392a3d42ffeca1bc7fc1179a205d03cca5e3e2937df6d5",
+      "sha256": "b47f473772ac1dcf56afe1c49a0aafedd2e533d059167614e65380a927ba81b0"
+    },
+    {
+      "path": "notice-1e160db252.html",
+      "sourcePath": "qtwebengine-3rdparty-jsoncpp.html",
+      "sourceSha256": "04b75d9ed4c3ae5227e19e9e443025fc8207a7b216f675f7f84a54e09d04c0a5",
+      "sha256": "d75a098f5106c97f8a6c6178d5fa3cff9e2f776a8417bc1c7cc13ee7a82ea83c"
+    },
+    {
+      "path": "notice-95cd9508fc.html",
+      "sourcePath": "qtwebengine-3rdparty-the-itu-g-722-codec-encode-and-decode-part.html",
+      "sourceSha256": "d665b7a19fb76634947f50a6024e2e76ff1939906e67f2e05571e7322ae5c922",
+      "sha256": "9e28fa3fc906cae4f1ba396ecf729b348496a6e99e14a95d13eaf67f5126fd37"
+    },
+    {
+      "path": "notice-81d3b85353.html",
+      "sourcePath": "qtwebengine-3rdparty-ots-opentype-sanitizer.html",
+      "sourceSha256": "87144b8a995a4ff5d4f40d7232b8d48646fc3286278fa9349ba54f6539a774c0",
+      "sha256": "04c0be1bd4955c680fa10b32e58eb369ef48648fc9420cc4425b332c6ee929c4"
+    },
+    {
+      "path": "notice-6fb052d001.html",
+      "sourcePath": "qtwebengine-3rdparty-protocol-buffers.html",
+      "sourceSha256": "741fbc8356c13badf9abe63d80d188876ea226f38ab66a4f64b74bfd6117284d",
+      "sha256": "8e08d86625a8f6c09289464c57da0ebf4358ca662cf406dbe812190a445ad8f4"
+    },
+    {
+      "path": "notice-50eb597c8f.html",
+      "sourcePath": "qtwebengine-3rdparty-the-chromium-project.html",
+      "sourceSha256": "1763d3b82299b81c7d7e4c40c2c7dfe81209a44c64301899ba4d27b93d597d42",
+      "sha256": "618bf9b81e5342490c867d2e8357c23a3893101d2553a68c69402d3b29f8ee78"
+    },
+    {
+      "path": "notice-ad0b7247e5.html",
+      "sourcePath": "qtwebengine-3rdparty-dav1d-is-an-av1-decoder.html",
+      "sourceSha256": "174f524e2210d19369c7ecef93c67ed578248193b2b86ff2f4cd790cfa013d4f",
+      "sha256": "0c382f3447edb3db45341a35708c86e6ed61829fb4add27b291e68fcbe1bcd7a"
+    },
+    {
+      "path": "notice-124c626293.html",
+      "sourcePath": "qtwebengine-3rdparty-inspector-protocol.html",
+      "sourceSha256": "6fdb31441a875b7e4c42b6132dc305731562d35738e0e7f2aae4b11fc6a89d57",
+      "sha256": "68f1826c58b59547825e473eac38ce7a8f91d775868963b72585490269488c45"
+    },
+    {
+      "path": "notice-87dcc60b36.html",
+      "sourcePath": "qtwebengine-3rdparty-d3.html",
+      "sourceSha256": "4da93399f2a123d6dff242f44f866fa19e8d5d6b20d09acb44894e427f531b7a",
+      "sha256": "413fcac59df5af83935fc9e7e5ebd08b01bdd8fe61cebfc493554e84ec2dac9e"
+    },
+    {
+      "path": "notice-9aa888e9b7.html",
+      "sourcePath": "qtwebengine-3rdparty-spir-v-tools.html",
+      "sourceSha256": "ed79e2da44d7f1eaae94ef49f241b3109e2f366a045010c0fb967cd495502471",
+      "sha256": "984d348776efebf909b8e310f3963356d915e5ea763fdfe9705ff91c7f533702"
+    },
+    {
+      "path": "notice-68bf080d17.html",
+      "sourcePath": "qtwebengine-3rdparty-intl-messageformat.html",
+      "sourceSha256": "5a9566a7bcbf84d60cd6dbf948e5afee41db52e08fe9ac32c480f1bb909a487d",
+      "sha256": "e145d161b084589557bb90661546c28c91c4280496a0885924ff6a2927ebc057"
+    },
+    {
+      "path": "notice-7a220247b4.html",
+      "sourcePath": "qtwebengine-3rdparty-libyuv.html",
+      "sourceSha256": "df7d758704654b35d8c4d46043482a2ad961ea071fbdf8f0d33233d3f4eed144",
+      "sha256": "565b7e4d2b08393b8d5f783c90c3d59a782511109d6c23ce5312cf9a4fd6b4f8"
+    },
+    {
+      "path": "notice-99e64f79a7.html",
+      "sourcePath": "qtwebengine-3rdparty-libavif-library-for-encoding-and-decoding-avif-files.html",
+      "sourceSha256": "b8424096dc04a5283fababbc99f62779129e99cb910307534e6fe9ef7200a0bc",
+      "sha256": "578ba8a5c8a17f2b518f9a884fbd892d0ca7b9f41532892d5bf645f95ce8dc02"
+    },
+    {
+      "path": "notice-a1ac3799b5.html",
+      "sourcePath": "qtwebengine-3rdparty-v8-fork-of-fdlibm.html",
+      "sourceSha256": "9a4d5b4d5493e5c0e81f89217c908c0bc4f553dd9fd728632cd9831e8d107f34",
+      "sha256": "8216b6dbf68e0cc726f47e20da0cad40e4569c84e1c82c171bb682b06b56fb9f"
+    },
+    {
+      "path": "notice-d7fa468009.html",
+      "sourcePath": "qtwebengine-3rdparty-libxml.html",
+      "sourceSha256": "ec786a5342abd84605665b45f0df2293c702fe0f8538bdbe30b993d9f338e153",
+      "sha256": "842308344441796624a5274b73eed1ead532bd4c8635947fd7bf50ff3d8d9d92"
+    },
+    {
+      "path": "notice-6041f99f49.html",
+      "sourcePath": "qtwebengine-3rdparty-hunspell.html",
+      "sourceSha256": "f9320b7b790f7eed2d394a30f082f230b46b1f1b31766f1d7f6da22b0fd3c83c",
+      "sha256": "dcff8cd8b0586f65b51319a059a04ae271ef1d606c94561cdae4c1d02079d9ee"
+    },
+    {
+      "path": "notice-bf85981a32.html",
+      "sourcePath": "qtwebengine-3rdparty-webrtc.html",
+      "sourceSha256": "7a4dc3b6be70ee35f9d1a56a6074946573e09973899e22a72acd8e50bb0d6000",
+      "sha256": "c9a42b34c9e550887b726136407a140d6e7cc2a5683fd1dd00ce5ea8148fa335"
+    },
+    {
+      "path": "notice-a6efc698e7.html",
+      "sourcePath": "qtwebengine-3rdparty-wuffs-wrangling-untrusted-file-formats-safely.html",
+      "sourceSha256": "46f4bc91dcb077d7b3254f26687b93c3de62a443cf5d53686b84082744ddea77",
+      "sha256": "d3064e952ff98568e03a90acab260fa42bcc031c75be1d8b48445837b385c15e"
+    },
+    {
+      "path": "notice-36cde607eb.html",
+      "sourcePath": "qtwebengine-3rdparty-android-explicit-synchronization.html",
+      "sourceSha256": "61d2dc2c7d2721db7d17101d2df645e1eb113fafdb93e9718a5c61e4d2b9bf66",
+      "sha256": "2c21bc96ba2017e86f0871736839bbd8a8228584f5e2ce156accba984c170367"
+    },
+    {
+      "path": "notice-b0b24c0a0a.html",
+      "sourcePath": "qtwebengine-3rdparty-cityhash.html",
+      "sourceSha256": "8fc61945321eba15ba47c728e30650a0fb6600257e8584563c6e23334eeecc1e",
+      "sha256": "0b21449467d586a8e880ea064763b77c8a8e298fc4fc28409f00a5875d5d4f04"
+    },
+    {
+      "path": "notice-03d56f520c.html",
+      "sourcePath": "qtwebengine-3rdparty-private-join-and-compute-subset.html",
+      "sourceSha256": "5110bb4e5305073eab8d11427630faf383b1ce2e355b54058419ab4bc61260fb",
+      "sha256": "50e33caca59731d9284626458ff21607fac27bd576f87516e61df2c7a6bc7a9a"
+    },
+    {
+      "path": "notice-cff7b443c5.html",
+      "sourcePath": "qtwebengine-3rdparty-expat-xml-parser.html",
+      "sourceSha256": "6b765923f4b3ecb8118a3452f646018ded6598891c836e1c271072699de1f994",
+      "sha256": "3eca65605c5dffee7994ef6e6da710e04f36bd455e6f7ef4c5df731d1c547033"
+    },
+    {
+      "path": "notice-1edc9c34d7.html",
+      "sourcePath": "qtwebengine-3rdparty-abseil.html",
+      "sourceSha256": "56049ff1d6bd19ec8a33fb08cec510a4c540cd1c02c056295533b641d0ddea83",
+      "sha256": "70ff94e1ab5c8e3a1cba23799dd345a58e903a9a5c10ccac46b08cfe7c75effb"
+    },
+    {
+      "path": "notice-d2820843dc.html",
+      "sourcePath": "qtwebengine-3rdparty-protocol-buffers-javascript.html",
+      "sourceSha256": "752c472005c904fcce79f7a079bd0d157cf03c20341c7efb4c0db2306e532a62",
+      "sha256": "2ac3a8a68dbdf697126c9d8d3f580ae113b76ced114ecc703f31a2d7651f51cc"
+    },
+    {
+      "path": "notice-44787b43aa.html",
+      "sourcePath": "qtwebengine-3rdparty-snappy-a-fast-compressor-decompressor.html",
+      "sourceSha256": "caa20479608725670e8e7c64f8970c5ad55625ae2ce1e091dbb5ed5a1e5e5c91",
+      "sha256": "3cac14b96b0b47d56964e92a8bcd39618da5db76646b60c22bd417a7966f5994"
+    },
+    {
+      "path": "notice-e2dea7f19b.html",
+      "sourcePath": "qtwebengine-3rdparty-lzma-sdk.html",
+      "sourceSha256": "e2b7999a8033eafa841eceae8c7c038ca6c7dc14301c3cbb4cae175ebc0d807d",
+      "sha256": "be10002a599f9c64e3458006448bc71cebc220485144fa9c5b6a7a63e673528d"
+    },
+    {
+      "path": "notice-d372c69fa0.html",
+      "sourcePath": "qtwebengine-3rdparty-flac.html",
+      "sourceSha256": "c460111c5a25cf7820e8c61fbbc580aa7fc2203262bf03112fe524b349bbd82e",
+      "sha256": "f5de5898fe1ef57893f8c629d90394efb5dfa5d8cf749ec92d6d655981e60fd1"
+    },
+    {
+      "path": "notice-070e644be9.html",
+      "sourcePath": "qtwebengine-3rdparty-devtools-frontend.html",
+      "sourceSha256": "543a6b03f0314eb457fd05d3f2178f04f61c813c761a411d36199b5cbdf2e697",
+      "sha256": "d3d85de6248a445a991d26daa153a7e7af8ba1dad656c07f5f94346d3a1593f8"
+    },
+    {
+      "path": "notice-1246945fa5.html",
+      "sourcePath": "qtwebengine-3rdparty-fp16.html",
+      "sourceSha256": "bb3cac3138084f098804ad718faf835a10a8fdf82c556260ab097163857ab2c9",
+      "sha256": "93fd9c2aaca040758503fdd72b7af811a6848bfbcfac3b9c3b8bb1a5295aafc7"
+    },
+    {
+      "path": "notice-1a14ae241e.html",
+      "sourcePath": "qtwebengine-3rdparty-brotli.html",
+      "sourceSha256": "3ccb8d0a12a78d3682d982dd80b391e48885803d367661b9c887545b855ece11",
+      "sha256": "4bc00e248f5a6a1300010a2dc1060edab1ab325277556a4a3a737ad82068040a"
+    },
+    {
+      "path": "notice-305a897217.html",
+      "sourcePath": "qtwebengine-3rdparty-woff2.html",
+      "sourceSha256": "ad5f3e12afc9f6f951d90b9ad8db5f7ca5b04d2d4164ada00dee71147deec43e",
+      "sha256": "39cfd46912233b61328b12947f85176a5287371470ef9c3cfd372732ea86dcaf"
+    },
+    {
+      "path": "notice-0e96ed0d69.html",
+      "sourcePath": "qtwebengine-3rdparty-c-signal-slot-library.html",
+      "sourceSha256": "223af59a5858881a81d1673d805308a0c5d780eae261d25b2dffda5678483b6e",
+      "sha256": "783c39b9d51e215bfacc93bc247cc76f05345acc1f971d3ae0531cc5063f03a4"
+    },
+    {
+      "path": "notice-9f6a92d805.html",
+      "sourcePath": "qtwebengine-3rdparty-vulkanmemoryallocator.html",
+      "sourceSha256": "ddddf0585dfe2cd9cf90256e94cc308913533c659c6376312b91b803fd644218",
+      "sha256": "d04ea01a2e59e00bdb8e910d37964e9a0edf44f8bebbb51f30e0f40f52253b4b"
+    },
+    {
+      "path": "notice-aabf57b85b.html",
+      "sourcePath": "qtwebengine-3rdparty-recurrent-neural-network-for-audio-noise-reduction.html",
+      "sourceSha256": "7ae61ccecf630d836d07a065cda11faec404c2e8aa1aa8a013cc3881664a9b25",
+      "sha256": "868da4cb9806e0a2811aaa63b4baa933e27491a69c5f8b75e63c23167b4ac12d"
+    },
+    {
+      "path": "notice-15a493e95f.html",
+      "sourcePath": "qtwebengine-3rdparty-re2-an-efficient-principled-regular-expression-library.html",
+      "sourceSha256": "146e2e16d58e7f0786576b34875c0b0b1b96886570e920476c18851ea2872c91",
+      "sha256": "809ff0f00dc183c9b625da3284e80dd54f11f3ec95025854c03974fe48fbd356"
+    },
+    {
+      "path": "notice-649555f50e.html",
+      "sourcePath": "qtwebengine-3rdparty-khronos-platform.html",
+      "sourceSha256": "222bd638969f41fa53701634c32705a00598cdcee63c2fec7f97c11c57fdba00",
+      "sha256": "ffb0b20181c8e0f5ce198e32a4a0199aa8ed63b6de1c7295bace6dd46d8e1e82"
+    },
+    {
+      "path": "notice-0998f6c882.html",
+      "sourcePath": "qtwebengine-3rdparty-dawn.html",
+      "sourceSha256": "a59859b7242edf2be9e26570204c5e5a19b18829e4953f4f86ca8c8c67caa88a",
+      "sha256": "af7ad33faf9c10797329a223be2133d7aa6033c37873eabb689a6df3466152f8"
+    },
+    {
+      "path": "notice-048f18174c.html",
+      "sourcePath": "qtwebengine-3rdparty-zstandard.html",
+      "sourceSha256": "8a5efb76851d2c7e998cc25026b47a9f64cfe27e56c3bc772aca2e7cc3487149",
+      "sha256": "ce5d392328a0259ce243dc3756e63a9fd70c55be5f1e88928d7b18bb4a5409e9"
+    },
+    {
+      "path": "notice-c8021bdf27.html",
+      "sourcePath": "qtwebengine-3rdparty-search-engines-resources.html",
+      "sourceSha256": "c7193264a6d36da234044706fac507faf617bae1d67fe36c1bed6f6fa3a9d06f",
+      "sha256": "658f2416d7f852a270499c9ad958d9122bd85c43fd96c172ab0702a71b1cf3fc"
+    },
+    {
+      "path": "notice-48dcd0ef30.html",
+      "sourcePath": "qtwebengine-3rdparty-almost-native-graphics-layer-engine.html",
+      "sourceSha256": "d9a033b45ca67d6082b188a334a32e9bd14dc4d6968fd9edd9ea258cb7c3fbb8",
+      "sha256": "37c07b21a4bbe1baa4289cf053bf8755282091c52e75705a729009bfca37e9eb"
+    },
+    {
+      "path": "notice-e2e002a6cb.html",
+      "sourcePath": "qtwebengine-3rdparty-cpuinfo.html",
+      "sourceSha256": "830b6f1fd2c6a356436ca6c7d19286a675a9e2862b9afda4b970ff7895698882",
+      "sha256": "ea85e1319434512f1f910bdd931628d7cafe26072b772e4306f8e6d7e93b64bb"
+    },
+    {
+      "path": "notice-9f74c31698.html",
+      "sourcePath": "qtwebengine-3rdparty-alliance-for-open-media-video-codec.html",
+      "sourceSha256": "e6b9de2722583e7595f64bd4556839c8cb8970716a0518397b7257e676d8b7f0",
+      "sha256": "08ccb58676d9881459240c9b4ecbd7183a62eb6f7cd8a8f833f626ac2276d6bd"
+    },
+    {
+      "path": "notice-c65bd9862c.html",
+      "sourcePath": "qtwebengine-3rdparty-puppeteer-replay.html",
+      "sourceSha256": "e6fc7b61702220d069ecc88aa73e39d248152707dc260a9a71059fa451dfec9a",
+      "sha256": "7ed42bbbadd712dbeca20512bab9054ee5bc5d09d9eaeb4f1ed7823237477080"
+    },
+    {
+      "path": "notice-06520a0531.html",
+      "sourcePath": "qtwebengine-3rdparty-webkit.html",
+      "sourceSha256": "cb266b41b2f20b260a26c3331df342b9423c2cae41d269625c89cb281e2a1b6a",
+      "sha256": "fd9b75199dac855d14cd64b776258f7b02b66cdd6b159e84c7ab809ee04b025e"
+    },
+    {
+      "path": "notice-1f121d7384.html",
+      "sourcePath": "qtwebengine-3rdparty-ink.html",
+      "sourceSha256": "fd7b8cc677ae3322ec70d201f9dc40a8d546b50c56babc31fe428e2f6f2343f8",
+      "sha256": "a56033b81285ef179e0e657fc69b2c51b4e06696c4fc12aefb436bf949c595a0"
+    },
+    {
+      "path": "notice-e92ada7a3e.html",
+      "sourcePath": "qtwebengine-3rdparty-dragonbox.html",
+      "sourceSha256": "c7187f256ca1ddf7c96f82f1ad0135237785f24e9d68ff0458bdc54d2195bb39",
+      "sha256": "067f75d8f9e8ca953514309eacd72221c07d1b9ed35da29359ccf9bfe1597398"
+    },
+    {
+      "path": "notice-80e7d8abec.html",
+      "sourcePath": "qtwebengine-3rdparty-lighthouse.html",
+      "sourceSha256": "ce84a19f46b759711c4f695b3aac1da3ddd0d46493fc24529c48a49c9e54c081",
+      "sha256": "c65111ef001909f4b88ecc52631e0d03724bb1f2f1222e1f30d2d963df7e0d47"
+    },
+    {
+      "path": "notice-9353a9d9ae.html",
+      "sourcePath": "qtwebengine-3rdparty-simdutf-unicode-transcoder.html",
+      "sourceSha256": "e4ddc0b2ee1f3174f1725f6c7d9c9b16f8a832fbea4e16f6c2d34b02cf4c3032",
+      "sha256": "26be01754cf4ee77c19e51f3b580d42b0f2cb471af10c3de402ed874f8232497"
+    },
+    {
+      "path": "notice-0231d1d8f6.html",
+      "sourcePath": "qtwebengine-3rdparty-opus.html",
+      "sourceSha256": "02d03a01cfd9f8fbf8d62c006c78879a13fed427c7ae22dcb6c008c4d62bb7fb",
+      "sha256": "be38d5c369f8ed4d1dcae14b9b2238139a091c586bec0c78c7b57d5c6442646b"
+    },
+    {
+      "path": "notice-f306292f4f.html",
+      "sourcePath": "qtwebengine-3rdparty-quiche.html",
+      "sourceSha256": "d9885a943bf7940eed33f0731fc7370ac86d0dc4a0782e371bbb078f18a61294",
+      "sha256": "64c9006b47446cfd9c0458d139cb8bf80292166c2d3fa45c51ce71dc6c46ab4a"
+    },
+    {
+      "path": "notice-6a49600569.html",
+      "sourcePath": "qtwebengine-3rdparty-wasmparser.html",
+      "sourceSha256": "753fbb13485dd9d2ad249e17616f3579820c3cf8aa380cfb4d5b410076974a6a",
+      "sha256": "7cc5d6c6070245acdffc0c45c1cc70b794b94090417ea7db6411a15429d49c60"
+    },
+    {
+      "path": "notice-3068a48b9c.html",
+      "sourcePath": "qtwebengine-3rdparty-metrics-protos.html",
+      "sourceSha256": "10508ba6251a9fcce663c15dade45b3f8167c7b4541fc6f5a7e81009e89b54af",
+      "sha256": "4431b525ab08bdcd2bfcc76df448ab38ee2cc5696136d5d8562f5858ec1d6afb"
+    },
+    {
+      "path": "notice-462fe75470.html",
+      "sourcePath": "qtwebengine-3rdparty-third-party-web.html",
+      "sourceSha256": "dda1ff6a44c61ed8eacd3f4c1d02e5eb25355c7765b3d69aa200914628bb5c88",
+      "sha256": "eeea211693466a9f1389a41fc3d68434654e56158d632d6e1d267b5d69225e34"
+    },
+    {
+      "path": "notice-80eb56245b.html",
+      "sourcePath": "qtwebengine-3rdparty-fast-float.html",
+      "sourceSha256": "e25c748583ec2c1885b41b6c5c6feb7221f134fdca8cf3a3374b3547eeb22bdc",
+      "sha256": "2644668094f74d27a744b7c8b40b9015f17b9e7a236952d00e3df39b94d73d11"
+    },
+    {
+      "path": "notice-48816137ef.html",
+      "sourcePath": "qtwebengine-3rdparty-source-map-scopes-codec.html",
+      "sourceSha256": "5c028a09f6fc2faadce6b8c7e38be2ff1700b6719711eb0bd69c993de9ce9f0d",
+      "sha256": "02d2bf6daa00bfb194c809afdb0ceba7f7ce55bcea2acd034254cdd41bfbf80a"
+    },
+    {
+      "path": "notice-d6a24e1ed4.html",
+      "sourcePath": "qtwebengine-3rdparty-material-color-utilities.html",
+      "sourceSha256": "e96443fcf2d31d2d3fce1b8d9eb14ccbfd838b00502e4d7c1a8422d2f4c8cc31",
+      "sha256": "b9e96168f60a93e8df14958c6f643de471b5df15b6dd7d3442cc90f3e59f16e5"
+    },
+    {
+      "path": "notice-99b5d4eb2f.html",
+      "sourcePath": "qtwebengine-3rdparty-fft.html",
+      "sourceSha256": "ea5db131055467eafae7c63d4892fe16135b53e2315cf9fc48deb50a69db22d1",
+      "sha256": "dd8c2c5c7a6aa3c211dc8bc70a7207ec90ed58034ffd33e5feb814a7f356f670"
+    },
+    {
+      "path": "notice-716fb18a81.html",
+      "sourcePath": "qtwebengine-3rdparty-speech-dispatcher.html",
+      "sourceSha256": "c4ea289675a223b77acaca73d67fdcad701110870b4043d97d47f10d637553ce",
+      "sha256": "01fef5c226d9f7b82f0525017739f9b64f122e2beb962f9027a8bf870bb9c964"
+    },
+    {
+      "path": "notice-c95221bd41.html",
+      "sourcePath": "qtwebengine-3rdparty-harfbuzz.html",
+      "sourceSha256": "e52c8ef5fde79b1ec7d4433589c190c9f21bdb7b707afeced8bc9e97cdcb7821",
+      "sha256": "cf317767dad3076196ad422dbcf73f35f2fc37fa8d2ae0fa439bf3b431a03a58"
+    },
+    {
+      "path": "notice-69719807a7.html",
+      "sourcePath": "qtwebengine-3rdparty-libtess2.html",
+      "sourceSha256": "29484be4ac112c12c2807c5782beed4af2fedd9ba73351077d8edcaafb150268",
+      "sha256": "92d0abf46a424aa9e6d785a8a4241762f9f28bd86bc4a0a1b4cd47c4ee8ec57b"
+    },
+    {
+      "path": "notice-84f37168d5.html",
+      "sourcePath": "qtwebengine-3rdparty-crashpad.html",
+      "sourceSha256": "d8aa1fb120d48353011cb0528aee5815defbab4c52fac30403ed28592b77e349",
+      "sha256": "531cd036489f8f2b96f8bc539b68ffae93807086891526da7fc807a7e2b62624"
+    },
+    {
+      "path": "notice-3dd514896d.html",
+      "sourcePath": "qtwebengine-3rdparty-codemirror-5.html",
+      "sourceSha256": "d93d0b717c93dba204154220f2b1ff23adc0ee99ed8e85150f7c0735b8e54e2e",
+      "sha256": "2f96f8fef960f01a20e903411cfc68880412b201be6f03cdd1be4ca8f0ca475e"
+    },
+    {
+      "path": "notice-d2189e5315.html",
+      "sourcePath": "qtwebengine-3rdparty-ink-stroke-modeler.html",
+      "sourceSha256": "89ebee1afa2e0da1515a444dce352544599159f5df58d51da9b0a436e5c12233",
+      "sha256": "262ce5d41a2ce4d5f13ba18bfc3a7cccfff9cf756d3ceb6593c012d73337509e"
+    },
+    {
+      "path": "notice-1dd4e8549b.html",
+      "sourcePath": "qtwebengine-3rdparty-libtiff.html",
+      "sourceSha256": "13d421c4e180ab67dbb2577169c1c34a9bef31e1a0e4e37398ae999cdd5a4616",
+      "sha256": "1973c884a63cc490f1ce99fdcd97115f3abe708f01c7fbfb35e4b2fab9d1ac2e"
+    },
+    {
+      "path": "notice-b322bccf4c.html",
+      "sourcePath": "qtwebengine-3rdparty-acorn-a-tiny-fast-javascript-parser-written-in-javascript.html",
+      "sourceSha256": "fa396c9f5f9aac9fb3c485572b01ec39154f3f6c527adc402a730ad1791ac65d",
+      "sha256": "6c382621821038e0f22398be2b7f44d3c06ebc1c4e9b09ccae7f6f97662067e0"
+    },
+    {
+      "path": "notice-8821dedf5c.html",
+      "sourcePath": "qtwebengine-3rdparty-volk-meta-loader-for-vulkan-api.html",
+      "sourceSha256": "8d84772dbbd4f0244448cc65a470c2698151805659159b4ec7f5b8490e3c79a8",
+      "sha256": "fb89ea001e899adb9d973fe914fa791505031019b8cd3583c8d3beb5d02fd5ea"
+    },
+    {
+      "path": "notice-c55f1140fb.html",
+      "sourcePath": "qtwebengine-3rdparty-icu.html",
+      "sourceSha256": "1a8b41786ebb219e3d15c751aee0879869cc05d88f6ae98c39061dbcb7c45c5b",
+      "sha256": "d0e079f1fe7465102810ca1bd63bc187233dfa7dc552f8109bb3eb762f707a71"
+    },
+    {
+      "path": "notice-b3be42fa1d.html",
+      "sourcePath": "qtwebengine-3rdparty-lighthouse-i18n-js.html",
+      "sourceSha256": "b89d51ab8b8b3dc00bb7e8507eee90d5d775cbc6a4dfc898b7ead548338ccb8c",
+      "sha256": "3cc09c307ec17d1dca157da0981a2603833bb4d1da95fee70639b96ac893f307"
+    },
+    {
+      "path": "notice-f43b4e2b4d.html",
+      "sourcePath": "qtwebengine-3rdparty-codemirror-6.html",
+      "sourceSha256": "c2cbc53fd8a1b69ed4d37d73598832ce63ae37ae0e8df69172908df462575bf1",
+      "sha256": "cb9efecc8e1dd628bf11d6e7061b9d9a1cc7228a13e7f6e74048d9119078562d"
+    },
+    {
+      "path": "notice-f83901ac72.html",
+      "sourcePath": "qtwebengine-3rdparty-chromium-global.html",
+      "sourceSha256": "1bc06df9e8e292ee596a60b90691497bdd651a0672097c176b1a49054ddba3c8",
+      "sha256": "8f4052d367ec4127127def168a3cf0be41ee15ecdba8020807fb78bdea8d9c7b"
+    },
+    {
+      "path": "notice-c37b789256.html",
+      "sourcePath": "qtwebengine-3rdparty-libaddressinput.html",
+      "sourceSha256": "1c6af85a3e02f7c200354f172cd96db95caf1b70db16a2dfcad7445861a7b0a5",
+      "sha256": "cb9e18f6c3148dfc828fd1cf066f8b18db0aa4d4bf3203bae0f301c20c56b952"
+    },
+    {
+      "path": "notice-556fe0000a.html",
+      "sourcePath": "qtwebengine-3rdparty-in-line-a-law-and-u-law-conversion-routines.html",
+      "sourceSha256": "17595e2af8038b1f47f55a44d987827cacc8d009edabae8907774c6ddd4f7007",
+      "sha256": "1f9c3228667527232e3640501e2e74b1cec675fa2893b4da2415b4401da04bbf"
+    },
+    {
+      "path": "notice-4d76c4acaa.html",
+      "sourcePath": "qtwebengine-3rdparty-highway-c-library-for-simd.html",
+      "sourceSha256": "e839a63f281bd5da5df12c977c3f7d49845680723c608cb7f1a8a37b4564bf08",
+      "sha256": "e73d78a8aee5cff74705bc7ee011f0e3e593e6e3f68011ff8903ce1754622dfc"
+    },
+    {
+      "path": "notice-e21d55607f.html",
+      "sourcePath": "qtwebengine-3rdparty-compact-language-detector-v3.html",
+      "sourceSha256": "0d7b472e745ec2f41d095faa76affb442fb7be97aca422f91ef0685eccfd1840",
+      "sha256": "e240898c54ad14fe64ed3891b6859ee1b22c057aa03afa8705ebbd1a2a51bde2"
+    },
+    {
+      "path": "notice-7fc6839e9d.html",
+      "sourcePath": "qtwebengine-3rdparty-openjpeg.html",
+      "sourceSha256": "fe374ce4ae7f75ea733bcf930b9e3ec05c6ee37890b55fcc93d5e2ac0411a11b",
+      "sha256": "8e41db72ae65443be52a98cd957b37348ef1e05ee824006a2b12b478e6449ac7"
+    },
+    {
+      "path": "notice-3a8db69f43.html",
+      "sourcePath": "qtwebengine-3rdparty-webp-image-encoder-decoder.html",
+      "sourceSha256": "a33da3805d0b007119f8ff471620fedffa2432b72f08002d147144a7c0b72d60",
+      "sha256": "74ec33b6efccdaa3aa73ac644422f982cc8e9b009604b7d38cd7a478debc7af8"
+    },
+    {
+      "path": "notice-254e4881aa.html",
+      "sourcePath": "qtwebengine-3rdparty-lit.html",
+      "sourceSha256": "c2e5169c9214743dd58741e1a3acb832d639002b101c787be5ab7bd05e0123af",
+      "sha256": "059d19d9766b1c1146da07154ff1d8bc338e89d67cc3b08226a6775385b00776"
+    },
+    {
+      "path": "notice-9acaaa6dc8.html",
+      "sourcePath": "qtwebengine-3rdparty-xdg-user-dirs.html",
+      "sourceSha256": "a4af59f4ce14239b4c8c7e634ce1668c2a71db9221b32226ab21b9b8980a86df",
+      "sha256": "bf643b03ba37ebb8e5b55a95c9772549e8dca99a5820446060ca636bd7aea9a0"
+    },
+    {
+      "path": "notice-359625d573.html",
+      "sourcePath": "qtwebengine-3rdparty-rapidhash.html",
+      "sourceSha256": "96db1304741fa66917435c13a67753478e6401867b228340c5b507b7026e3aa3",
+      "sha256": "198a62d324e5c67af47617ff1ef861d62b77f5ac2a2ef3e2feded5ddfd0991f5"
+    },
+    {
+      "path": "notice-79c91a06ab.html",
+      "sourcePath": "qtwebengine-3rdparty-pffft-a-pretty-fast-fft.html",
+      "sourceSha256": "028321b85d500ba5528e2c587b7a29960b213e15c0a3e4c8bc9efbf568ecc735",
+      "sha256": "166ef8163744080562362830cd03ead2fc007ca961112696c251f4600abaa9a4"
+    },
+    {
+      "path": "notice-8b9e71985b.html",
+      "sourcePath": "qtwebengine-3rdparty-flatbuffers.html",
+      "sourceSha256": "d2a002e3e38db98bd8d2bf47e7ef26520d61c3af80a2cc23eef405ecff1d5071",
+      "sha256": "bde06106e7a101180fdf9ef68ee7b62d3d66d946f0390df8d0fa4c575c2b5049"
+    },
+    {
+      "path": "notice-fcaa4db1b3.html",
+      "sourcePath": "qtwebengine-3rdparty-web-vitals.html",
+      "sourceSha256": "188d24dd04ac594c6fa7ed4680769aaad1139cb732c70e30d3ea351481ceee6e",
+      "sha256": "08ce52975c723d1931e395c09e6791ba5e392b04e6c68051c1a7badd6fc2d9fe"
+    },
+    {
+      "path": "notice-17cb49a95c.html",
+      "sourcePath": "qtwebengine-3rdparty-paul-hsieh-x27-s-superfasthash.html",
+      "sourceSha256": "33f84bb2c70a41c19b04a77f1a6419e1f90e2d06ed8cea76dae43e193d099fc2",
+      "sha256": "af0d6897385ed7e0a426490ca1d4dccf4e91a1a6f9b1f3eb6516c448297aabc9"
+    },
+    {
+      "path": "notice-8c56b269ba.html",
+      "sourcePath": "qtwebengine-3rdparty-pdfium.html",
+      "sourceSha256": "475d95599a4f9b43a4016a7fadc7e8eb9fe8a95e17b41f0921ebd5c898e8a795",
+      "sha256": "4a2cddf32a3ee14e7bb15dead7fa7c5a732e22bbdcc9d151a659e758da5b58ae"
+    },
+    {
+      "path": "notice-f7bbdd479c.html",
+      "sourcePath": "qtwebengine-3rdparty-compact-encoding-detection.html",
+      "sourceSha256": "ce579619ab2bee3ebc387baac9db43c8b16f36ee1fd4671b890b78bcd84f293d",
+      "sha256": "ffd6bfceaae5ffe2cde9db9c5c0453d0da5eebf68c48316d7cdcc0f88899ac83"
+    },
+    {
+      "path": "notice-0d149a145d.html",
+      "sourcePath": "qtwebengine-3rdparty-general-purpose-fft-fast-fourier-cosine-sine-transform-package.html",
+      "sourceSha256": "abfb06e060fc3c88c22b9de34d55f24599db91251422105d4b98f30f9fb0f289",
+      "sha256": "66e7664ee1c0ab03da34a7260c5c1586a1c5798544d3c21a3e538c5cb3aaf395"
+    },
+    {
+      "path": "notice-5eab007a38.html",
+      "sourcePath": "qtwebengine-licensing.html",
+      "sourceSha256": "7fba1d8cc379129da700dcd7e0ae5c1fa47bf48e75b46e2fa177d92f7d947531",
+      "sha256": "7379f915bee03f3c1eb9fefff69ddd7796b9a22b08271545ee461d2218b36209"
+    },
+    {
+      "path": "notice-add4deb49b.html",
+      "sourcePath": "qtwebengine-3rdparty-vulkan-loader-components.html",
+      "sourceSha256": "ca221243ef1aaf329d9966a32352287d5fad1b692dd6aa1f6ff5dc56f1619d1e",
+      "sha256": "f4828951a1be73840c9b0cd8fb218f97c257c7676f21cc16fce8963988b919f4"
+    },
+    {
+      "path": "notice-1781d2c077.html",
+      "sourcePath": "qtwebengine-3rdparty-vulkan-api-headers.html",
+      "sourceSha256": "52ef1e46114f1bb2c2bef7d862b88db8e17d791a1062289fdac07276fba0f925",
+      "sha256": "abc34aecef2f22ac58361c77f98872fd1ee82f91e92deaa1843ccfe787f9183d"
+    },
+    {
+      "path": "notice-7fe8266eb5.html",
+      "sourcePath": "qtwebengine-3rdparty-uri-template-parser.html",
+      "sourceSha256": "9f55b57e836e7820b5ac89dd73dec51c7b545a08e3a3ab2e117372f42ab3fda9",
+      "sha256": "88901451ea1e40d048c0d5bdef36cfb5637f5d92f9b4667baeb58ed9c25700ab"
+    },
+    {
+      "path": "notice-f35b511b74.html",
+      "sourcePath": "qtwebengine-3rdparty-marked.html",
+      "sourceSha256": "3ff8f90108e2abd48c1c8bad3c31332a2ab7e0c87facd4c2dfc7b21a3f682262",
+      "sha256": "2c050e84c85fd1cec66a481ac1aa4a9b42b6f65f09af1108df47e41472bbd5c7"
+    },
+    {
+      "path": "notice-72de708fd1.html",
+      "sourcePath": "qtwebengine-3rdparty-spir-v-headers.html",
+      "sourceSha256": "cec9bb69d7b889b6692bfdda65d94e8e1362fdee0e0812073a639efaea52e8ed",
+      "sha256": "13ad7287f153b23ac4bf4e96dd2fb80caf47236b38b41436a67f8692f1754ed8"
+    },
+    {
+      "path": "notice-8093ab2eaf.html",
+      "sourcePath": "qtwebengine-3rdparty-modp-base64-decoder.html",
+      "sourceSha256": "83074cf1f4e230d20d2ff0f88807b1aaf1d9516651bd01941c01349197f9c732",
+      "sha256": "1ceb739cfe510b1af45b6da992b25d170e04c0c622b568b9d260fa1c18b49dbb"
+    },
+    {
+      "path": "notice-37f1e2fc3b.html",
+      "sourcePath": "qtwebengine-3rdparty-spl-sqrt-floor.html",
+      "sourceSha256": "631e3b16d8ac5571f225621c5d50e6760f00d7831f5f798ab92c24cbc144cd65",
+      "sha256": "fb9c1fd927f8d0edb0498b7bf74eab6539c6c4d72fd3f55b627a9eb708c83c74"
+    },
+    {
+      "path": "notice-5b3eabc03d.html",
+      "sourcePath": "qtwebengine-3rdparty-url-pattern-library.html",
+      "sourceSha256": "fd79a2e99c96e1634c2a40da55d5a04687d4e94c386d2434246f26f55e0ab57b",
+      "sha256": "85253d61f52452586cb4be1172307336780d3450aa0554737154eae16cd18d37"
+    },
+    {
+      "path": "notice-ca46f5ecee.html",
+      "sourcePath": "qtwebengine-3rdparty-the-diff-match-and-patch-libraries-offer-robust-algorithms-to-perform-the-operations-required-for-synchronizing-plain-text.html",
+      "sourceSha256": "5103bc3fa762e8d855ceee3ac4f03b870885c79cdbcee99530b382ed8d97940a",
+      "sha256": "29b443674e906a8916b8f0035199412ebbde04192d4f1605bf5e6ec57f297e38"
+    },
+    {
+      "path": "notice-3b08b72f29.html",
+      "sourcePath": "qtwebengine-3rdparty-c-big-interger-library.html",
+      "sourceSha256": "cb439e67e18618b42b5d2168c78cfcaf84cc13b41fae76ea0d6b89f9b20d8f7a",
+      "sha256": "56a08ade4b8155f019d9abb3a2ca2acd274de723b8a2b7731a376ccbafaffe87"
+    },
+    {
+      "path": "notice-cbf906bb33.html",
+      "sourcePath": "qtwebengine-3rdparty-puppeteer-core.html",
+      "sourceSha256": "f5756617a5859f7dcb8ab1e29fa1a842669061966da2fb015b2abb7a7a37b392",
+      "sha256": "b1038b4679c27aebd82fe589f73566094e900d77e7de0a8c775aab8c7bf689fe"
+    },
+    {
+      "path": "notice-f3da97e117.html",
+      "sourcePath": "qtwebengine-3rdparty-nvidia-control-x-extension-library.html",
+      "sourceSha256": "9c1c4cc4c2f89001b20c2ded199e83d020a852fc3c72580d5c9e244041b00946",
+      "sha256": "f87b42f5b2ffe27ac67e16dbcb2b83a555ceac07e9feb8cfea68a623ece8d38e"
+    },
+    {
+      "path": "notice-ec25fcc1fe.html",
+      "sourcePath": "qtwebengine-3rdparty-leveldb-a-fast-persistent-key-value-store.html",
+      "sourceSha256": "76b6f141782855afdb06e0761f10cf248a45b35e34cf3009cb9211050a14ba63",
+      "sha256": "5f96dbed4d52d54c86940890cc35587971dd6a6ca6a997b79d7c19aefbe72d72"
+    },
+    {
+      "path": "notice-bef921a1e0.html",
+      "sourcePath": "qtwebengine-3rdparty-libsrtp.html",
+      "sourceSha256": "908750f54cf4d7569717f358983ed31dd88cf012bf2887bfde3bf53b24bd11ef",
+      "sha256": "c2204827a8118474ebcb1bdf8b993241a8b4a21fd58f3b77c919fa35a13e5d05"
+    },
+    {
+      "path": "notice-0832b591c7.html",
+      "sourcePath": "qtwebengine-3rdparty-fontconfig.html",
+      "sourceSha256": "3778146c07430f20df5a5d9ae6856dc60fee3ae070e0611e80b32651850443c0",
+      "sha256": "b23d0c69d59c141095623665c56b12000d356d71a83d46624a53fd2485989763"
+    },
+    {
+      "path": "notice-9df8ab0354.html",
+      "sourcePath": "qtwebengine-3rdparty-legacy-javascript.html",
+      "sourceSha256": "7f21d22c46d3219bbcae3cc2b3081d582e67b1e8a0b1722419a73c3111ddcd9a",
+      "sha256": "fc93d201edd7a74f06d2bbee47240106956049351d4dcfc45487b21480619628"
+    },
+    {
+      "path": "notice-b4fbfa5da2.html",
+      "sourcePath": "qtwebengine-3rdparty-vscode-web-custom-data.html",
+      "sourceSha256": "ac8fd2e63f1a165e52360407bf7e0573dd936d22c57ba2a5829568dc88d77a28",
+      "sha256": "d540c0573bfb928c3a14eda6b8c78f2aad8f61538354f65c723fd79d15b31acc"
+    },
+    {
+      "path": "notice-66f743cefb.html",
+      "sourcePath": "qtwebengine-3rdparty-sqlite.html",
+      "sourceSha256": "ce54c18e66daa0f431d158d309be9238a57eabe30476559bdfc9d81b94ea4316",
+      "sha256": "04eb35a52731f3daa0a09713db06ddc9cabe6f46d39e9776a0e12f41502315d4"
+    },
+    {
+      "path": "notice-41ea06ee6a.html",
+      "sourcePath": "qtwebengine-3rdparty-csp-evaluator-core-library-a-tool-that-allows-developers-to-check-if-a-content-security-policy-csp-serves-as-mitigation-against-xss-attacks.html",
+      "sourceSha256": "cc0d65ba74873b923ac91031200326f70f28812ade2e876523a4b613e6db91e4",
+      "sha256": "ec8e7961b04072c246d030ea8284186e498f8fddf06becef870d957000b936dc"
+    },
+    {
+      "path": "notice-e64191389f.html",
+      "sourcePath": "qtwebengine-3rdparty-boringssl.html",
+      "sourceSha256": "fd06267844f5423c19a29d8ba74b16dd070ac09d516fbaa23196fbdf3d83893c",
+      "sha256": "2661af691ee4f2f08e73ea303f1b5f889d142ea00a8bc0a0372843256056fd19"
+    },
+    {
+      "path": "notice-c18b9c5c72.html",
+      "sourcePath": "qtwebengine-3rdparty-google-double-conversion.html",
+      "sourceSha256": "20eaa4b0976925389a17a9d9be8c8bf5ec5f393f171346558057760c72ba713b",
+      "sha256": "8684af5cb138578b6b1fdde9c99771454c4480db11609f82a62ba9245227211a"
+    },
+    {
+      "path": "notice-98d34ba8aa.html",
+      "sourcePath": "qtwebengine-3rdparty-libgav1.html",
+      "sourceSha256": "a93ac1f5f2bff6452262b822c8b9d9c6c1bc6b52fbd56b07b99a481e75f2472c",
+      "sha256": "7ea98aedf1e1a534b6f2eff3edf0ffb63a413f61961e43a0ce8300b602cf00ef"
+    },
+    {
+      "path": "notice-f88d2b1405.html",
+      "sourcePath": "qtwebengine-3rdparty-zlib.html",
+      "sourceSha256": "c67e990a66c51d67bef60b646090d0b0a8e7c0ba3a3e2454f4a37a36d4730c8a",
+      "sha256": "2dc0ad19c42345e3fe15a377f494656af00d17070db2e45121b73cbcdb621cbf"
+    },
+    {
+      "path": "notice-b5c161f089.html",
+      "sourcePath": "qtwebengine-3rdparty-polymer.html",
+      "sourceSha256": "c08fa868b620aa6ed92bffad112f8675c583883f6bbe72972ebed43ff8303ff9",
+      "sha256": "cf76292ba5f4fc75a344079e166d372aab76ee828051a5d2b9156f46f8f169dd"
+    },
+    {
+      "path": "notice-3ed2f02075.html",
+      "sourcePath": "qtwebengine-3rdparty-fiat-crypto-synthesizing-correct-by-construction-code-for-cryptographic-primitives.html",
+      "sourceSha256": "d9babd825b3266a768158fcee497f8d65db7eb2b6bb4e918485b78a47fca0c07",
+      "sha256": "6e993a99d4cb029f4e8b3f78ac940b0f13644b93845537ef7cd162de052cbc79"
+    },
+    {
+      "path": "notice-6d9538ac17.html",
+      "sourcePath": "qtwebengine-3rdparty-emoji-segmenter.html",
+      "sourceSha256": "ac9c829d523cb7d3a20e363aa1e471218ac86748cf87d4a4f7fab5d3e3776610",
+      "sha256": "ac8c3ef4dc19c85c3e54dcd21e40a30fcac8f691d926444d82c96d2d6c64d1cf"
+    },
+    {
+      "path": "notice-3722ff627f.html",
+      "sourcePath": "qtwebengine-3rdparty-headers-for-the-windows-10-webauthn-api-webauthn-dll.html",
+      "sourceSha256": "e9c7874807711bc73fb69b2b8a6419c91c01906c7847d3360907129d1a4c6273",
+      "sha256": "8c84793398f6f611af3d9cde88274e77ed50ae24068b50ecea736ce90f88ba76"
+    },
+    {
+      "path": "notice-c42e1e0390.html",
+      "sourcePath": "qtwebengine-3rdparty-ipcz.html",
+      "sourceSha256": "d8fcd0d3da98d94186707b5e907d6a2c0400caaf4e80a319fab0a669e5d6f3ff",
+      "sha256": "fc712a7610acfbd418c2d84ce3416b0429379534d2c2cfbf5ce3faa4a71c0229"
+    },
+    {
+      "path": "notice-2735595bcf.html",
+      "sourcePath": "qtwebengine-3rdparty-google-glog-x27-s-symbolization-library.html",
+      "sourceSha256": "685664c4379bb26ad013a54c514dee0313516d4954737e5606e1556423c82ea1",
+      "sha256": "7d8ac514c1ecb1ed1c98a133b3f9e241a76fae29b55cd14047f33cadbde57333"
+    },
+    {
+      "path": "notice-2c09506202.html",
+      "sourcePath": "qtwebengine-3rdparty-libxslt.html",
+      "sourceSha256": "e5eff83c31aa9c132ab16f36bb7f131a07fae50f965a10416a0bc24b3bc8bf8c",
+      "sha256": "bc65edcc5c4f3a29bdc58b3543f68a7175e9e431d512cd37045f0157a1988114"
+    },
+    {
+      "path": "notice-bd6339f6e3.html",
+      "sourcePath": "qtwebengine-3rdparty-ffmpeg.html",
+      "sourceSha256": "cfd2506ed496d4e3dffba550cd19aa6f37075d7f9c7c60db455e943db75969c6",
+      "sha256": "bc72ff9d914d2231bcc560f1961a11d7d153961a794980d898189262a066f4bb"
+    },
+    {
+      "path": "notice-aff9dac998.html",
+      "sourcePath": "qtwebengine-3rdparty-json5.html",
+      "sourceSha256": "7ffc6dcd18f1013e8601f86b9d3519e442b146628c0ec853becd08c3023651c6",
+      "sha256": "eab4d69181b01b151a1f70c51982ce82a00a7b8f3dc03b6c488c8eaab7d5779d"
+    },
+    {
+      "path": "notice-b483263c24.html",
+      "sourcePath": "qtwebengine-3rdparty-webm-container-parser-and-writer.html",
+      "sourceSha256": "e95c93091d986ee68b84958be0689720dfa629cc976da6b67a3be5776bd8004e",
+      "sha256": "d236e52bd21697bc84082f9d384d4cfbd5cb388055ff6b7d7f536bfcd509b8ca"
+    },
+    {
+      "path": "notice-34dd22b701.html",
+      "sourcePath": "qtwebengine-3rdparty-anti-grain-geometry.html",
+      "sourceSha256": "ee57370faa07880c2d1df308529ac15ae5c36e31684948a455d726541e30d951",
+      "sha256": "c6d7f19b2c014548497ef647f19917c63d069f2423cf3889c6611ca7d7a2b259"
+    },
+    {
+      "path": "notice-6d00cc8f64.html",
+      "sourcePath": "qtwebengine-3rdparty-perfetto.html",
+      "sourceSha256": "cc68d34e8a74cb5349330c2a7f812d521a45ddab645aa7f17d5efaef609512ea",
+      "sha256": "897f301778d4eeae78f1aa232ac17ea9883a13bcb97661f19a221375b2d9e04b"
+    }
+  ],
+  "modification": "Shortened filenames and matching local links only; license and copyright text retained.",
+  "packageMetadataVersion": "6.12.0"
+}

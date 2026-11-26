@@ -1,4 +1,6 @@
 #include "StateStore.h"
+#include "Paths.h"
+#include <QSaveFile>
 
 #include <cmath>
 #include <fstream>
@@ -7,13 +9,13 @@ namespace {
 using Json = nlohmann::json;
 constexpr size_t settingsLimit = 1024 * 1024;
 
-std::optional<LONG> coordinate(const Json& record, const char* key)
+std::optional<int> coordinate(const Json& record, const char* key)
 {
     const auto field = record.find(key);
     if (field == record.end() || !field->is_number_integer()) return std::nullopt;
     const auto number = field->get<double>();
     if (std::abs(number) >= 100000) return std::nullopt;
-    return static_cast<LONG>(number);
+    return static_cast<int>(number);
 }
 
 std::optional<WindowState> readWindow(const Json& record)
@@ -25,7 +27,7 @@ std::optional<WindowState> readWindow(const Json& record)
     WindowState placement{{*x, *y}, std::nullopt, false};
     const auto width = coordinate(record, "width");
     const auto height = coordinate(record, "height");
-    if (width && height && *width > 0 && *height > 0) placement.size = SIZE{*width, *height};
+    if (width && height && *width > 0 && *height > 0) placement.size = QSize(*width, *height);
     const auto maximized = record.find("maximized");
     placement.maximized = maximized != record.end() && maximized->is_boolean() && maximized->get<bool>();
     return placement;
@@ -66,20 +68,18 @@ bool StateStore::save() const
             const auto id = item.find("id");
             if (id == item.end() || !id->is_string()) continue;
             if (const auto placement = window(id->get_ref<const std::string&>())) {
-                item["x"] = placement->position.x;
-                item["y"] = placement->position.y;
+                item["x"] = placement->position.x();
+                item["y"] = placement->position.y();
             }
         }
     }
     const auto body = snapshot.dump(2);
     if (body.size() > settingsLimit) return false;
 
-    auto temporary = file;
-    temporary.replace_extension(L".tmp");
-    std::ofstream stream(temporary, std::ios::binary);
-    stream << body;
-    stream.close();
-    return stream && MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
+    QSaveFile output(qpath(file));
+    if (!output.open(QIODevice::WriteOnly)) return false;
+    return output.write(body.data(), static_cast<qint64>(body.size())) == static_cast<qint64>(body.size())
+        && output.commit();
 }
 
 const Json& StateStore::value(const char* key) const
@@ -103,10 +103,10 @@ std::optional<WindowState> StateStore::window(const std::string& key) const
 
 void StateStore::rememberWindow(const std::string& key, const WindowState& placement)
 {
-    Json record{{"x", placement.position.x}, {"y", placement.position.y}};
+    Json record{{"x", placement.position.x()}, {"y", placement.position.y()}};
     if (placement.size) {
-        record["width"] = placement.size->cx;
-        record["height"] = placement.size->cy;
+        record["width"] = placement.size->width();
+        record["height"] = placement.size->height();
     }
     if (placement.maximized) record["maximized"] = true;
     entries["windows"][key] = std::move(record);

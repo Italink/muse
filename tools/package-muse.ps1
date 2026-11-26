@@ -1,7 +1,8 @@
 param(
     [string]$OutputDirectory,
     [string]$Ninja,
-    [string]$StemBundle
+    [string]$StemBundle,
+    [string]$QtRoot = $env:QTDIR
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,9 @@ if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repository 'build/dis
 
 $profile = 'mix'
 $buildOptions = @{}
+if (-not $QtRoot) { $QtRoot = 'E:/Qt/6.12.1/msvc2022_64' }
+$QtRoot = (Resolve-Path -LiteralPath $QtRoot).Path
+$buildOptions.QtRoot = $QtRoot
 if ($Ninja) { $buildOptions.Ninja = $Ninja }
 if ($StemBundle) {
     $profile = 'stems'
@@ -24,11 +28,12 @@ if ($LASTEXITCODE) { throw 'Could not read the source revision.' }
 $changes = git -C $repository status --porcelain
 if ($LASTEXITCODE) { throw 'Could not read the working tree status.' }
 $sourcePaths = @(
-    'CMakeLists.txt', 'LICENSE', 'cmake', 'apps/muse', 'engine', 'include',
+    'CMakeLists.txt', 'LICENSE', 'README.md', 'AGENTS.md', 'CONTEXT.md', 'cmake', 'apps/muse', 'engine', 'include', 'tests',
     'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper',
     'widgets/README.md', 'widgets/now-playing', '.agents/skills/muse-widget',
-    '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT',
-    'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'tools/build-muse.ps1', 'tools/package-muse.ps1', 'tools/StemBundle.ps1'
+    '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT', '3rdparty/qt-release',
+    'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'tools/build-muse.ps1',
+    'tools/package-muse.ps1', 'tools/StemBundle.ps1', 'tools/deploy-qt.ps1', '3rdparty/zstd-runtime/LICENSE', 'docs/agents', 'docs/adr'
 )
 $sourceFiles = git -C $repository -c core.quotepath=false ls-files --cached --others --exclude-standard -- @sourcePaths
 if ($LASTEXITCODE) { throw 'Could not list the application source files.' }
@@ -48,9 +53,9 @@ try {
         Copy-Item -LiteralPath $original -Destination $copy
     }
     $build = Join-Path $stage 'build'
-    $downloadCache = Join-Path $repository 'build/muse-app/dependencies'
+    $downloadCache = Join-Path $repository 'build/muse-qt/dependencies'
     $downloads = (New-Item -ItemType Directory -Path (Join-Path $build 'dependencies') -Force).FullName
-    foreach ($asset in @('webview2.zip', 'json.hpp')) {
+    foreach ($asset in @('json.hpp')) {
         $cached = Join-Path $downloadCache $asset
         if (Test-Path -LiteralPath $cached -PathType Leaf) {
             Copy-Item -LiteralPath $cached -Destination $downloads
@@ -68,23 +73,18 @@ try {
     } finally { $reader.Dispose() }
 
     $package = (New-Item -ItemType Directory -Path (Join-Path $stage 'package')).FullName
-    foreach ($asset in @('muse.exe', 'hub', 'wallpapers', 'widgets')) {
-        Copy-Item -LiteralPath (Join-Path $app $asset) -Destination $package -Recurse
-    }
-    if ($StemBundle) { Copy-Item -LiteralPath (Join-Path $app 'stems') -Destination $package -Recurse }
+    Get-ChildItem -LiteralPath $app | Copy-Item -Destination $package -Recurse
     Copy-Item -LiteralPath (Join-Path $source '.agents') -Destination $package -Recurse
     Copy-Item -LiteralPath (Join-Path $source 'wallpapers/README.md') -Destination (Join-Path $package 'wallpapers')
     Copy-Item -LiteralPath (Join-Path $source 'widgets/README.md') -Destination (Join-Path $package 'widgets')
     Copy-Item -LiteralPath (Join-Path $source 'docs/muse-preview-readme.md') -Destination (Join-Path $package 'README.md')
 
     $licenses = (New-Item -ItemType Directory -Path (Join-Path $package 'licenses')).FullName
-    $sdk = Get-ChildItem -LiteralPath (Join-Path $build 'dependencies') -Directory -Filter 'webview2-*' |
-        Select-Object -First 1
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/fftw3/COPYING') -Destination (Join-Path $licenses 'FFTW-COPYING')
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/stb_vorbis/LICENSE') -Destination (Join-Path $licenses 'stb_vorbis-LICENSE')
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/nlohmann-json/LICENSE.MIT') -Destination (Join-Path $licenses 'nlohmann-json-LICENSE.MIT')
-    Copy-Item -LiteralPath (Join-Path $sdk.FullName 'LICENSE.txt') -Destination (Join-Path $licenses 'WebView2-LICENSE.txt')
-    Copy-Item -LiteralPath (Join-Path $sdk.FullName 'NOTICE.txt') -Destination (Join-Path $licenses 'WebView2-NOTICE.txt')
+    Copy-Item -LiteralPath (Join-Path $source '3rdparty/qt-release') -Destination (Join-Path $licenses 'Qt') -Recurse
+    Copy-Item -LiteralPath (Join-Path $QtRoot 'sbom') -Destination (Join-Path $licenses 'Qt/sbom') -Recurse
     Copy-Item -LiteralPath (Join-Path $source 'docs/THIRD_PARTY_NOTICES.md') -Destination $licenses
     $projectLicense = Join-Path $source 'LICENSE'
     if (Test-Path -LiteralPath $projectLicense -PathType Leaf) {
@@ -100,9 +100,19 @@ try {
         builtAt = [DateTimeOffset]::UtcNow.ToString('o')
         architecture = 'x64'
         profile = $profile
-        webView2Sdk = $sdk.Name.Substring('webview2-'.Length)
+        qtVersion = (& (Join-Path $QtRoot 'bin/qmake.exe') -query QT_VERSION).Trim()
+        qtWebEngineVersion = (Get-Item -LiteralPath (Join-Path $package 'Qt6WebEngineCore.dll')).VersionInfo.FileVersion
+        qtWebEngineSha256 = (Get-FileHash -LiteralPath (Join-Path $package 'Qt6WebEngineCore.dll')).Hash
+        qtWebEngineExtension = (Get-Content -LiteralPath (Join-Path $licenses 'Qt/WebEngine-Attributions/provenance.json') -Raw | ConvertFrom-Json).version
         sourceSha256 = (Get-FileHash -LiteralPath $sourceArchive -Algorithm SHA256).Hash
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package 'build-info.json') -Encoding UTF8
+
+    @(Get-ChildItem -LiteralPath $package -Recurse -File | ForEach-Object {
+        [ordered]@{
+            path = $_.FullName.Substring($package.Length + 1).Replace('\', '/')
+            sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+    }) | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package 'manifest-sha256.json') -Encoding UTF8
 
     $timestamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
     $archiveName = "muse-windows-x64-$profile-$($revision.Substring(0, 12))-$timestamp.zip"

@@ -1,4 +1,4 @@
-const bridge = window.chrome.webview;
+const bridge = window.muse;
 const gallery = document.querySelector('#gallery');
 const settingsTitle = document.querySelector('#settings-wallpaper-name');
 const resetButton = document.querySelector('#reset-settings');
@@ -103,6 +103,18 @@ function showPanel(panel) {
     window.scrollTo(0, 0);
   }
   for (const id of panels) document.getElementById(id).hidden = id !== panel;
+  updateWorkspaceHeading();
+}
+
+function updateWorkspaceHeading() {
+  const widget = currentPanel === 'settings' ? Boolean(settingsWidgetId) : library === 'widgets';
+  const heading = document.querySelector('.page-heading');
+  heading.hidden = currentPanel !== 'wallpapers';
+  if (!heading.hidden) {
+    document.querySelector('#page-title').textContent = widget ? '桌面挂件' : '壁纸库';
+    document.querySelector('#page-subtitle').textContent = widget ? '小小的挂件，刚刚好的陪伴' : '让声音成为桌面的风景';
+  }
+  bridge.postMessage({type: 'navigation', library: widget ? 'widgets' : 'wallpapers'});
 }
 
 function openSettings(widgetId = '', launcher) {
@@ -123,6 +135,7 @@ function makeCard(item, featured = false, widget = false) {
   const card = element('button', 'card');
   card.type = 'button';
   const current = !widget && item.id === state.selected;
+  card.classList.toggle('is-current', current && !featured);
   card.dataset[widget ? 'widget' : 'package'] = item.id;
   card.setAttribute('aria-label', current || widget ? item.name + '设置' : item.name);
   const label = element('span', 'card-name');
@@ -160,6 +173,7 @@ function selectLibrary(next) {
   if (next === library) return;
   libraryFilters[library] = {term: search.value, order: sort.value};
   library = next;
+  document.querySelector('#library-title').textContent = library === 'widgets' ? '我的挂件' : '我的壁纸';
   search.value = libraryFilters[library].term;
   sort.value = libraryFilters[library].order;
   const queryLabel = library === 'widgets' ? '搜索挂件' : '搜索壁纸';
@@ -172,6 +186,7 @@ function selectLibrary(next) {
     if (selected) libraryPanel.setAttribute('aria-labelledby', tab.id);
   }
   renderGallery();
+  updateWorkspaceHeading();
 }
 
 function renderDetail() {
@@ -360,6 +375,12 @@ function createSetting(setting, item, values, widget) {
 }
 
 sort.addEventListener('change', renderGallery);
+document.querySelector('#quick-settings').addEventListener('click', openAppSettings);
+document.querySelector('#audio-settings-link').addEventListener('click', openAppSettings);
+document.querySelector('#manage-widgets').addEventListener('click', () => {
+  selectLibrary('widgets');
+  showPanel('wallpapers');
+});
 search.addEventListener('input', renderGallery);
 appSettingsBack.addEventListener('click', () => {
   const lostDetail = appSettingsReturnPanel === 'details' && (!inspected || inspected === state.selected);
@@ -428,6 +449,10 @@ bridge.addEventListener('message', ({data}) => {
     captureMode.disabled = false;
     captureStatus.textContent = data.error ? '音频采集暂不可用 · ' + data.error : '';
     captureStatus.hidden = !data.error;
+    const engine = document.querySelector('#engine-state');
+    engine.dataset.error = String(Boolean(data.error));
+    engine.querySelector('span').textContent = data.error ? '音频暂不可用' : '音频输入就绪';
+    engine.title = data.error || (data.mode === 'mixed' ? '混合采集：输出 + 输入' : '系统输出');
   } else if (data.type === 'audioStatus') {
     audioStatus.textContent = data.text;
     updateSettingNotices();
@@ -442,6 +467,7 @@ bridge.addEventListener('message', ({data}) => {
     else {
       settingsWidgetId = '';
       settingsLauncher = undefined;
+      selectLibrary(data.panel === 'widgets' ? 'widgets' : 'wallpapers');
       showPanel('wallpapers');
     }
   }

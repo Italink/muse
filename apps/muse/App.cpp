@@ -1,0 +1,808 @@
+#include "App.h"
+#include "AudioRuntime.h"
+#include "DesktopHost.h"
+#include "HubChrome.h"
+#include "NowPlaying.h"
+#include "Packages.h"
+#include "StateStore.h"
+#include "TrayMenu.h"
+#include "WebSurface.h"
+#include "WidgetToolbar.h"
+#include <QApplication>
+#include <QCloseEvent>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QMenu>
+#include <QPalette>
+#include <QScreen>
+#include <QStyleHints>
+#include <QSystemTrayIcon>
+#include <QTimer>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <array>
+
+namespace {
+constexpr size_t widgetLimit = 4;
+std::string utf8(const wchar_t* text) { return QString::fromWCharArray(text).toStdString(); }
+
+struct View {
+    QPointer<WebSurface> window;
+    bool ready = false;
+    unsigned generation = 0;
+    void close()
+    {
+        ++generation;
+        ready = false;
+        if (window) { window->retire(); window->hide(); window->deleteLater(); window = nullptr; }
+    }
+    void post(const Json& message) const { if (ready && window) window->post(message); }
+    void postJson(const std::string& text) const { if (ready && window) window->postJson(text); }
+};
+struct Widget {
+    const Package* package = nullptr;
+    View view;
+    qint64 readyDeadline = 0;
+    bool showLyrics = false;
+};
+
+void placeWidget(QWidget* window, QRect bounds)
+{
+    auto* screen = QGuiApplication::screenAt(bounds.center());
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    const auto area = screen->availableGeometry();
+    bounds.setSize(bounds.size().boundedTo(area.size()));
+    bounds.moveLeft(std::clamp(bounds.left(), area.left(), area.right() - bounds.width() + 1));
+    bounds.moveTop(std::clamp(bounds.top(), area.top(), area.bottom() - bounds.height() + 1));
+    window->setGeometry(bounds);
+}
+
+class App final : public QObject {
+public:
+    explicit App(AppOptions options)
+        : options(std::move(options)), directory(nativePath(QCoreApplication::applicationDirPath())),
+          data(nativePath(this->options.dataDirectory)), stateStore(data / "settings.json"), audio(directory)
+    {
+        clock.start();
+        persistence.setSingleShot(true);
+        persistence.setInterval(200);
+        connect(&persistence, &QTimer::timeout, this, [this] { persist(); });
+        connect(&timer, &QTimer::timeout, this, [this] { tick(); });
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { persist(); });
+    }
+    ~App() override
+    {
+        timer.stop();
+        persistence.stop();
+        widgetToolbar.hide();
+        for (auto& widget : widgets) closeWidget(widget);
+        wall.close();
+        hub.close();
+    }
+    void start()
+    {
+        QDir().mkpath(qpath(data / "wallpapers"));
+        QDir().mkpath(qpath(data / "widgets"));
+        scanPackages(directory / "wallpapers", packages);
+        scanPackages(data / "wallpapers", packages);
+        scanPackages(directory / "widgets", widgetPackages, true);
+        scanPackages(data / "widgets", widgetPackages, true);
+        loadSettings();
+        createView(hub, nullptr, nullptr);
+        hub.window->setObjectName("muse-hub");
+        hub.window->setWindowTitle(options.smoke ? "muse smoke" : "muse");
+        hub.window->setWindowIcon(QIcon(":/muse/Muse.ico"));
+        hub.window->resize(1100, 720);
+        hub.window->setMinimumSize(390, 310);
+        if (const auto saved = stateStore.window("hub"); saved && saved->size) {
+            placeWidget(hub.window, QRect(saved->position, *saved->size));
+            if (saved->maximized) hub.window->setWindowState(Qt::WindowMaximized);
+        }
+        hub.window->closing = [this] { persist(); hub.window->hide(); };
+        hubChrome = new HubChrome(hub.window);
+        hubChrome->settingsRequested = [this] { showHubPanel("app-settings"); };
+        hubChrome->themeRequested = [this] { changeTheme(!lightTheme); };
+        hubChrome->libraryRequested = [this](bool widgets) { showHubPanel(widgets ? "widgets" : "wallpapers"); };
+        setupTray();
+        widgetToolbar.invoked = [this](WidgetToolbarAction action) {
+            for (auto& widget : widgets) {
+                if (widget.view.window == widgetToolbar.target()) { invokeWidgetToolbar(widget, action); break; }
+            }
+        };
+        applyTheme();
+        showHub();
+        audioStarted = options.audioFile.isEmpty() ? audio.start(mixedCapture) : audio.startFile(nativePath(options.audioFile));
+        openWallpaper();
+        for (auto& widget : widgets) if (widget.package) openWidget(widget);
+        timer.setTimerType(Qt::PreciseTimer);
+        timer.start(16);
+        if (options.quitAfter > 0) QTimer::singleShot(options.quitAfter, this, [this] { finish(0); });
+        connect(qApp, &QGuiApplication::screenAdded, this, [this] { recoverAt = 0; });
+        connect(qApp, &QGuiApplication::screenRemoved, this, [this] { recoverAt = 0; });
+    }
+    void showHub() const
+    {
+        if (!hub.window) return;
+        if (hub.window->isMinimized()) hub.window->showNormal();
+        else hub.window->show();
+        hub.window->raise();
+        hub.window->activateWindow();
+    }
+private:
+    void setupTray()
+    {
+        tray.setIcon(QIcon(":/muse/Muse.ico"));
+        tray.setToolTip("muse");
+        menu.openRequested = [this] { showHub(); };
+        menu.settingsRequested = [this] { showHubPanel("app-settings"); };
+        menu.themeRequested = [this] { changeTheme(!lightTheme); };
+        menu.exitRequested = [this] { finish(0); };
+        tray.setContextMenu(&menu);
+        connect(&tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+            if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) showHub();
+        });
+        tray.show();
+    }
+    void applyTheme()
+    {
+        qApp->styleHints()->setColorScheme(lightTheme ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
+        auto palette = qApp->palette();
+        palette.setColor(QPalette::Window, QColor(lightTheme ? "#ffffff" : "#14171f"));
+        palette.setColor(QPalette::WindowText, QColor(lightTheme ? "#20273a" : "#edf0f9"));
+        palette.setColor(QPalette::Button, palette.color(QPalette::Window));
+        palette.setColor(QPalette::ButtonText, palette.color(QPalette::WindowText));
+        qApp->setPalette(palette);
+        hubChrome->setTheme(lightTheme);
+        menu.setTheme(lightTheme);
+        hub.post({{"type", "theme"}, {"light", lightTheme}});
+        for (const auto& widget : widgets) widget.view.post({{"type", "theme"}, {"light", lightTheme}});
+        widgetToolbar.setTheme(lightTheme);
+    }
+    void changeTheme(bool light)
+    {
+        if (lightTheme == light) return;
+        lightTheme = light;
+        applyTheme();
+        persist();
+    }
+    void showHubPanel(const char* panel, const Json& widgetId = nullptr)
+    {
+        hubNavigation = {{"type", "navigate"}, {"panel", panel}};
+        if (!widgetId.is_null()) hubNavigation["widgetId"] = widgetId;
+        showHub();
+        hub.post(hubNavigation);
+    }
+    void createView(View& view, const Package* package, Widget* widget)
+    {
+        const auto root = package ? package->directory : directory / "hub";
+        const auto host = package ? package->card.at("id").get<std::string>() : "hub";
+        const auto entry = package ? package->entry : "index.html";
+        const auto role = widget ? WebSurface::Role::Widget : package ? WebSurface::Role::Wallpaper : WebSurface::Role::Hub;
+        view.window = new WebSurface(qpath(root), QString::fromStdString(host), QString::fromStdString(entry), role);
+        const auto generation = view.generation;
+        view.window->receive = [this, &view, widget, generation, isHub = !package](const Json& message) {
+            if (view.generation != generation) return;
+            if (widget) handleWidgetReady(*widget, message);
+            else handleMessage(isHub, message);
+        };
+        view.window->failed = [this, &view, widget, generation] {
+            QTimer::singleShot(0, this, [this, &view, widget, generation] {
+                if (view.generation != generation) return;
+                if (widget) { closeWidget(*widget); saveWidgets("无法启动挂件"); }
+                else if (&view == &hub) { status(L"无法启动 Qt WebEngine Hub"); finish(1); }
+                else { closeWallpaper(); recoverAt = clock.elapsed() + 5000; status(L"无法启动壁纸 · 等待恢复"); }
+            });
+        };
+        view.window->geometryChanged = [this] { persistence.start(); widgetToolbar.reposition(); };
+    }
+    void closeWallpaper()
+    {
+        mediaEnabled = false;
+        wall.close();
+        mounted = false;
+        desktop = DesktopHost();
+        updateMediaDemand();
+    }
+    void openWallpaper()
+    {
+        if (selected >= packages.size()) return;
+        closeWallpaper();
+        audio.configure(values());
+        createView(wall, &packages[selected], nullptr);
+        wall.window->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+        wall.window->setAttribute(Qt::WA_ShowWithoutActivating);
+        wall.window->setWindowTitle("muse 壁纸");
+        wall.window->resize(760, 470);
+        wall.window->move(40, 80);
+        mounted = !options.preview && desktop.attach(*wall.window);
+        if (!mounted) {
+            wall.window->setWindowFlags(Qt::Window);
+            wall.window->setWindowTitle("muse 壁纸预览");
+        }
+        wall.window->show();
+        if (mounted) desktop.fit(*wall.window);
+        recoverAt = clock.elapsed() + 5000;
+        status(mounted ? L"桌面壁纸" : L"窗口预览 · 等待桌面恢复");
+        wall.window->closing = [this] { wall.window->hide(); status(L"等待桌面恢复"); };
+    }
+    void recoverDesktop()
+    {
+        if (options.preview || clock.elapsed() < recoverAt || selected >= packages.size()) return;
+        recoverAt = clock.elapsed() + 5000;
+        if (!wall.window || (mounted && !desktop.attached(*wall.window))) { openWallpaper(); return; }
+        if (mounted) desktop.fit(*wall.window);
+        else if (desktop.attach(*wall.window)) {
+            mounted = true;
+            wall.window->show();
+            desktop.fit(*wall.window);
+            status(L"桌面壁纸");
+        }
+        for (auto& widget : widgets) if (widget.view.window) placeWidget(widget.view.window, widget.view.window->geometry());
+    }
+    const Package* findWidgetPackage(const Json& id) const
+    {
+        const auto found = std::find_if(widgetPackages.begin(), widgetPackages.end(),
+            [&](const Package& package) { return package.card.at("id") == id; });
+        return found == widgetPackages.end() ? nullptr : &*found;
+    }
+    Widget* findWidget(const Package* package)
+    {
+        const auto found = std::find_if(widgets.begin(), widgets.end(),
+            [&](const Widget& widget) { return widget.package == package; });
+        return found == widgets.end() ? nullptr : &*found;
+    }
+    bool pinned(const Widget& widget) const
+    {
+        const auto& saved = stateStore.value("widgetTopmost");
+        const auto item = saved.find(widget.package->card.at("id").get<std::string>());
+        return item == saved.end() || !item->is_boolean() || item->get<bool>();
+    }
+    void toggleWidgetToolbar(Widget& widget)
+    {
+        if (!widget.view.ready) return;
+        if (widgetToolbar.target() == widget.view.window) widgetToolbar.hide();
+        else widgetToolbar.showFor(widget.view.window, lightTheme, pinned(widget));
+    }
+    void invokeWidgetToolbar(Widget& widget, WidgetToolbarAction action)
+    {
+        if (action == WidgetToolbarAction::Topmost) {
+            const bool next = !pinned(widget);
+            stateStore.value("widgetTopmost")[widget.package->card.at("id").get<std::string>()] = next;
+            widget.view.window->setWindowFlag(Qt::WindowStaysOnTopHint, next);
+            widget.view.window->show();
+            widgetToolbar.showFor(widget.view.window, lightTheme, next);
+            persist();
+        } else if (action == WidgetToolbarAction::Settings) {
+            widgetToolbar.hide();
+            showHubPanel("settings", widget.package->card.at("id"));
+        } else { closeWidget(widget); saveWidgets(); }
+    }
+    static QSize widgetBoundsSize(const Widget& widget, const Json& settings)
+    {
+        const auto dimension = [&](const char* key, int fallback, int lo, int hi) {
+            const auto value = settings.find(key);
+            return value != settings.end() && value->is_number()
+                ? static_cast<int>(std::lround(std::clamp(value->get<double>(), double(lo), double(hi)))) : fallback;
+        };
+        return {dimension("windowWidth", widget.package->widgetSize.width(), 180, 640),
+                dimension("windowHeight", widget.package->widgetSize.height(), 64, 360)};
+    }
+    void openWidget(Widget& widget)
+    {
+        createView(widget.view, widget.package, &widget);
+        widget.view.window->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus
+            | (pinned(widget) ? Qt::WindowStaysOnTopHint : Qt::WindowFlags()));
+        widget.view.window->setAttribute(Qt::WA_ShowWithoutActivating);
+        widget.view.window->setAttribute(Qt::WA_TranslucentBackground);
+        widget.view.window->setWindowTitle(QString::fromStdString(widget.package->card.at("name").get<std::string>()));
+        const auto size = widgetBoundsSize(widget, packageValues(*widget.package, stateStore.value("widgetValues")));
+        const auto saved = stateStore.window(widget.package->card.at("id").get<std::string>());
+        const auto area = QGuiApplication::primaryScreen()->availableGeometry();
+        const auto point = saved ? saved->position : QPoint(area.right() - size.width() - 22,
+            area.top() + 28 + static_cast<int>(&widget - widgets.data()) * (size.height() + 12));
+        placeWidget(widget.view.window, QRect(point, size));
+        widget.readyDeadline = clock.elapsed() + 12000;
+        widget.view.window->toolbarRequested = [this, &widget] { toggleWidgetToolbar(widget); };
+        widget.view.window->closing = [this, &widget] { closeWidget(widget); saveWidgets(); };
+        widget.view.window->show();
+    }
+    void closeWidget(Widget& widget)
+    {
+        rememberWidgetWindow(widget);
+        if (widgetToolbar.target() == widget.view.window) widgetToolbar.hide();
+        widget.readyDeadline = 0;
+        widget.showLyrics = false;
+        widget.view.close();
+        widget.package = nullptr;
+    }
+    void sendWidgets() const
+    {
+        Json available = Json::array(), active = Json::array();
+        for (const auto& package : widgetPackages) {
+            auto card = package.card;
+            card["values"] = packageValues(package, stateStore.value("widgetValues"));
+            available.push_back(std::move(card));
+        }
+        for (const auto& widget : widgets) if (widget.package) active.push_back(widget.package->card.at("id"));
+        hub.post({{"type", "widgets"}, {"packages", std::move(available)}, {"active", std::move(active)},
+                  {"limit", widgetLimit}, {"status", widgetStatus}});
+    }
+    void saveWidgets(const char* text = "")
+    {
+        widgetStatus = text;
+        updateMediaDemand();
+        persist();
+        sendWidgets();
+    }
+    void changeWidget(const Json& id, bool enabled)
+    {
+        const auto* package = findWidgetPackage(id);
+        if (!package) return;
+        auto* widget = findWidget(package);
+        if (enabled == (widget != nullptr)) { sendWidgets(); return; }
+        if (enabled) {
+            widget = findWidget(nullptr);
+            if (!widget) { widgetStatus = "最多同时启用四个挂件"; sendWidgets(); return; }
+            widget->package = package;
+            openWidget(*widget);
+        } else closeWidget(*widget);
+        saveWidgets();
+    }
+    void handleWidgetReady(Widget& widget, const Json& message)
+    {
+        if (widget.view.ready || message.value("type", "") != "ready" || message.value("version", 0) != 1) return;
+        widget.view.ready = true;
+        widget.readyDeadline = 0;
+        widget.view.post({{"type", "theme"}, {"light", lightTheme}});
+        sendWidgetSettings(widget);
+        audio.invalidate();
+        widgetMediaRevision.reset();
+        widgetPositionRevision.reset();
+    }
+    void loadSettings()
+    {
+        stateStore.load();
+        const StateStore& saved = stateStore;
+        const auto& theme = saved.value("lightTheme");
+        lightTheme = !theme.is_boolean() || theme.get<bool>();
+        mixedCapture = saved.value("captureMode") == "mixed";
+        const auto& id = saved.value("selected");
+        for (size_t i = 0; i < packages.size(); ++i) if (packages[i].card.at("id") == id) selected = i;
+        const auto& active = saved.value("widgets");
+        if (!active.is_array()) return;
+        for (const auto& item : active) {
+            auto* slot = findWidget(nullptr);
+            if (!slot) break;
+            if (!item.is_object() || !item.contains("id")) continue;
+            const auto* package = findWidgetPackage(item.at("id"));
+            if (package && !findWidget(package)) slot->package = package;
+        }
+    }
+    void rememberWidgetWindow(const Widget& widget)
+    {
+        if (!widget.package || !widget.view.ready || !widget.view.window) return;
+        stateStore.rememberWindow(widget.package->card.at("id").get<std::string>(),
+                                  {widget.view.window->pos(), std::nullopt, false});
+    }
+    void persist()
+    {
+        if (hub.window && hub.window->isVisible()) {
+            const auto bounds = hub.window->normalGeometry();
+            stateStore.rememberWindow("hub", {bounds.topLeft(), bounds.size(), hub.window->isMaximized()});
+        }
+        Json active = Json::array();
+        for (const auto& widget : widgets) {
+            if (!widget.package) continue;
+            rememberWidgetWindow(widget);
+            active.push_back({{"id", widget.package->card.at("id")}});
+        }
+        stateStore.value("selected") = selected < packages.size() ? packages[selected].card.at("id") : Json("");
+        stateStore.value("lightTheme") = lightTheme;
+        stateStore.value("captureMode") = mixedCapture ? "mixed" : "output";
+        stateStore.value("widgets") = std::move(active);
+        if (!stateStore.save()) status(L"无法保存设置");
+    }
+    static Json packageValues(const Package& package, const Json& saved)
+    {
+        Json result = Json::object();
+        const auto& card = package.card;
+        const auto stored = saved.find(card.at("id").get<std::string>());
+        for (const auto& setting : card.at("settings")) {
+            const auto key = setting.at("key").get<std::string>();
+            result[key] = setting.at("default");
+            if (stored == saved.end() || !stored->is_object()) continue;
+            const auto value = stored->find(key);
+            if (value != stored->end() && validValue(setting, *value)) result[key] = *value;
+        }
+        return result;
+    }
+
+    Json values() const
+    {
+        return selected < packages.size() ? packageValues(packages[selected], stateStore.value("values")) : Json::object();
+    }
+
+    static bool storeSetting(const Package& package, Json& saved, const std::string& key, const Json& value)
+    {
+        const auto& settings = package.card.at("settings");
+        const auto setting = std::find_if(settings.begin(), settings.end(),
+            [&](const Json& setting) { return setting.at("key") == key; });
+        if (setting == settings.end() || !validValue(*setting, value)) return false;
+        auto updated = packageValues(package, saved);
+        updated[key] = value;
+        saved[package.card.at("id").get<std::string>()] = std::move(updated);
+        return true;
+    }
+
+    static bool settingEnabled(const Json& settings, const char* key)
+    {
+        const auto value = settings.find(key);
+        return value != settings.end() && value->is_boolean() && value->get<bool>();
+    }
+
+
+    void sendWidgetSettings(Widget& widget, bool resize = false)
+    {
+        const auto current = packageValues(*widget.package, stateStore.value("widgetValues"));
+        if (resize && widget.view.window)
+            placeWidget(widget.view.window, QRect(widget.view.window->pos(), widgetBoundsSize(widget, current)));
+        if (!widget.view.ready) return;
+        const bool lyrics = settingEnabled(current, "showLyrics");
+        if (widget.showLyrics != lyrics) {
+            widget.showLyrics = lyrics;
+            widgetMediaRevision.reset();
+            widgetPositionRevision.reset();
+        }
+        widget.view.post({{"type", "settings"}, {"version", 1}, {"values", current}});
+        updateMediaDemand();
+    }
+    void changeWidgetSettings(const Json& message, bool reset)
+    {
+        const auto& id = message.at("id");
+        const auto* package = findWidgetPackage(id);
+        if (!package) return;
+        bool resize = reset;
+        if (reset) stateStore.value("widgetValues").erase(id.get<std::string>());
+        else {
+            const auto key = message.at("key").get<std::string>();
+            if (!storeSetting(*package, stateStore.value("widgetValues"), key, message.at("value"))) return;
+            resize = key == "windowWidth" || key == "windowHeight";
+        }
+        if (auto* widget = findWidget(package)) sendWidgetSettings(*widget, resize);
+        persist();
+        if (reset) sendWidgets();
+    }
+    void sendCatalog() const
+    {
+        Json cards = Json::array();
+        for (const auto& package : packages) cards.push_back(package.card);
+        hub.post({{"type", "catalog"}, {"packages", std::move(cards)}, {"values", values()},
+                  {"selected", selected < packages.size() ? packages[selected].card.at("id") : Json("")}});
+    }
+
+    void sendSettings()
+    {
+        const auto current = values();
+        const bool lyrics = settingEnabled(current, "showLyrics");
+        mediaLyricsEnabled = lyrics;
+        mediaEnabled = wall.ready && (lyrics || settingEnabled(current, "showNowPlaying") ||
+                                      settingEnabled(current, "showCover"));
+        updateMediaDemand();
+        updateMediaStatus(nowPlaying.snapshot());
+        wall.post({{"type", "settings"}, {"version", 1}, {"values", current}});
+    }
+
+    void updateMediaStatus(const std::shared_ptr<const MediaFrame>& frame)
+    {
+        const wchar_t* next = L"";
+        if (mediaEnabled && mediaLyricsEnabled) {
+            if (!frame || frame->title.empty()) next = L"等待播放器发布正在播放的曲目";
+            else if (!frame->lyricsResolved) next = L"正在匹配同步歌词…";
+            else if (frame->lyrics.empty()) next = L"当前曲目暂未匹配到同步歌词";
+        }
+        const auto message = utf8(next);
+        if (message == mediaStatus) return;
+        mediaStatus = message;
+        hub.post({{"type", "mediaStatus"}, {"text", mediaStatus}});
+    }
+
+    bool widgetsReady() const
+    {
+        return std::any_of(widgets.begin(), widgets.end(), [](const Widget& widget) { return widget.view.ready; });
+    }
+
+    bool widgetLyricsNeeded() const
+    {
+        return std::any_of(widgets.begin(), widgets.end(),
+                           [](const Widget& widget) { return widget.view.ready && widget.showLyrics; });
+    }
+
+    void updateMediaDemand()
+    {
+        nowPlaying.enable(mediaEnabled || widgetsReady(), (mediaEnabled && mediaLyricsEnabled) || widgetLyricsNeeded());
+    }
+
+    static Json mediaDetails(const MediaFrame& frame, bool lyrics)
+    {
+        Json message{{"type", "media"}, {"version", 1}, {"title", frame.title}, {"artist", frame.artist},
+                     {"album", frame.album}, {"cover", frame.cover}};
+        if (lyrics) {
+            message["lyrics"] = frame.lyrics;
+            message["lyricsResolved"] = frame.lyricsResolved;
+        }
+        return message;
+    }
+
+    static Json mediaPosition(const MediaFrame& frame)
+    {
+        return {{"type", "mediaPosition"}, {"version", 1}, {"position", frame.position},
+                {"duration", frame.duration}, {"playing", frame.playing}, {"rate", frame.rate}};
+    }
+
+    void sendWidgetMedia(const MediaFrame& frame)
+    {
+        if (widgetMediaRevision != frame.detailsRevision) {
+            widgetMediaRevision = frame.detailsRevision;
+            std::string tracks, syncedLyrics;
+            for (const auto& widget : widgets) {
+                if (!widget.view.ready) continue;
+                auto& payload = widget.showLyrics ? syncedLyrics : tracks;
+                if (payload.empty()) payload = mediaDetails(frame, widget.showLyrics).dump();
+                widget.view.postJson(payload);
+            }
+        }
+        if (widgetPositionRevision == frame.revision || !widgetLyricsNeeded()) return;
+        widgetPositionRevision = frame.revision;
+        const auto payload = mediaPosition(frame).dump();
+        for (const auto& widget : widgets) {
+            if (widget.showLyrics) widget.view.postJson(payload);
+        }
+    }
+
+    void sendMedia(bool wallpaperVisible, bool activeWidgets)
+    {
+        if (!mediaEnabled && !activeWidgets) return;
+        const auto frame = nowPlaying.snapshot();
+        if (!frame) return;
+        if (activeWidgets) sendWidgetMedia(*frame);
+        if (!wallpaperVisible || !mediaEnabled || frame->revision == mediaRevision) return;
+        mediaRevision = frame->revision;
+        updateMediaStatus(frame);
+        if (frame->detailsRevision != mediaDetailsRevision) {
+            mediaDetailsRevision = frame->detailsRevision;
+            wall.post(mediaDetails(*frame, true));
+        }
+        wall.post(mediaPosition(*frame));
+    }
+
+
+    void status(const wchar_t* text)
+    {
+        statusText = utf8(text);
+        hub.post({{"type", "status"}, {"text", statusText}});
+    }
+    void sendCaptureMode() { hub.post(audio.captureState()); }
+    void handleMessage(bool isHub, const Json& message)
+    {
+        const auto type = message.value("type", "");
+        if (type == "ready") {
+            if (isHub) {
+                hub.ready = true;
+                sendCatalog();
+                sendWidgets();
+                hub.post({{"type", "status"}, {"text", statusText}});
+                hub.post({{"type", "audioStatus"}, {"text", audio.status()}});
+                hub.post({{"type", "mediaStatus"}, {"text", mediaStatus}});
+                hub.post({{"type", "theme"}, {"light", lightTheme}});
+                sendCaptureMode();
+                hub.post(hubNavigation);
+            } else if (message.value("version", 0) == 1) {
+                wall.ready = true;
+                audio.invalidate();
+                mediaRevision = mediaDetailsRevision = 0;
+                sendSettings();
+            }
+            return;
+        }
+        if (!isHub || !hub.ready) return;
+        if (type == "navigation" && message.contains("library")) hubChrome->setLibrary(message["library"] == "widgets");
+        else if (type == "widget" && message.contains("enabled") && message["enabled"].is_boolean())
+            changeWidget(message.at("id"), message["enabled"].get<bool>());
+        else if (type == "widgetSetting" || type == "resetWidgetSettings") changeWidgetSettings(message, type == "resetWidgetSettings");
+        else if (type == "theme" && message.contains("light") && message["light"].is_boolean()) changeTheme(message["light"].get<bool>());
+        else if (type == "captureMode" && message.contains("mode")) {
+            const auto& mode = message["mode"];
+            if (mode != "mixed" && mode != "output") return;
+            const bool mixed = mode == "mixed";
+            if (mixed != mixedCapture || !audioStarted) {
+                audioStarted = audio.start(mixed);
+                if (audioStarted) { mixedCapture = mixed; persist(); }
+            }
+            sendCaptureMode();
+        } else if (type == "select") {
+            for (size_t i = 0; i < packages.size(); ++i) {
+                if (packages[i].card.at("id") != message.at("id")) continue;
+                selected = i;
+                persist();
+                sendCatalog();
+                openWallpaper();
+                break;
+            }
+        } else if ((type == "setting" || type == "resetSettings") && selected < packages.size()) {
+            const auto& package = packages[selected];
+            const auto& id = package.card.at("id");
+            if (message.at("id") != id) return;
+            if (type == "resetSettings") stateStore.value("values").erase(id.get<std::string>());
+            else if (!storeSetting(package, stateStore.value("values"), message.at("key").get<std::string>(), message.at("value"))) return;
+            persist();
+            audio.configure(values());
+            sendSettings();
+            if (type == "resetSettings") sendCatalog();
+        }
+    }
+    void finish(int code)
+    {
+        if (finished) return;
+        finished = true;
+        persist();
+        if (!options.report.isEmpty()) {
+            Json widgetWindows = Json::array();
+            for (const auto& widget : widgets) {
+                if (!widget.package || !widget.view.window) continue;
+                const auto bounds = widget.view.window->geometry();
+                widgetWindows.push_back({{"id", widget.package->card.at("id")}, {"ready", widget.view.ready},
+                    {"x", bounds.x()}, {"y", bounds.y()}, {"width", bounds.width()}, {"height", bounds.height()},
+                    {"topmost", pinned(widget)}});
+            }
+            Json report{{"qtVersion", qVersion()}, {"audio", audio.diagnostics()}, {"exitCode", code},
+                        {"smokeStep", smokeStep}, {"hubReady", hub.ready}, {"wallpaperReady", wall.ready},
+                        {"desktopMounted", mounted && wall.window && desktop.attached(*wall.window)},
+                        {"elapsedMs", clock.elapsed()}, {"checks", checks}};
+            report["widgets"] = std::move(widgetWindows);
+            report["lightTheme"] = lightTheme;
+            report["selected"] = selected < packages.size() ? packages[selected].card.at("id") : Json("");
+            QFile file(options.report);
+            if (file.open(QIODevice::WriteOnly)) file.write(QByteArray::fromStdString(report.dump(2)));
+        }
+        QCoreApplication::exit(code);
+    }
+    void smokeTick()
+    {
+        if (clock.elapsed() > (options.smokeStems ? 45000 : 25000)) { finish(1); return; }
+        if (!hub.ready || !wall.ready || !hub.window || !wall.window || smokePending) return;
+        if (smokeStep == 0) {
+            smokeStep = 1;
+            hub.window->evaluate("(() => { const card=document.querySelector('[data-package=\"io.muse.smoke-copy\"]');"
+                "if(card){card.click();document.querySelector('.action').click();} return true; })()");
+            smokeWait = clock.elapsed() + 400;
+        } else if (smokeStep == 1 && clock.elapsed() >= smokeWait) {
+            smokeStep = 2;
+            hub.window->evaluate("document.querySelector('#current-card .card').click();"
+                "for (const [key,value] of [['gain','1.5'],['analysisPeakWidth','1.75']]) {"
+                "const input=document.querySelector('[data-setting='+key+']');input.value=value;input.dispatchEvent(new Event('input'));}"
+                + QString(options.smokeStems ? "const source=document.querySelector('[data-setting=audioSource]');source.value='vocals';source.dispatchEvent(new Event('input'));" : "")
+                + "window.muse.postMessage({type:'theme',light:true});"
+                "window.muse.postMessage({type:'widget',id:'io.muse.now-playing',enabled:true});");
+        } else if (smokeStep == 2 && values().value("gain", 0.0) == 1.5 && audio.diagnostics().at("peakWidth") == 1.75) {
+            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            if (!widget || !widget->package || !widget->view.ready) return;
+            smokePending = true;
+            wall.window->evaluate("settings.gain === 1.5 && bands.length === 256 && barCount === 256 && document.querySelector('canvas').width>0"
+                + QString(options.smokeStems ? " && streamId.startsWith('vocals:')" : " && Math.max(...bands)>0.001"), [this](const QVariant& result) {
+                smokePending = false;
+                if (finished || !result.toBool()) return;
+                checks["wallpaperAudioAndSettings"] = true;
+                smokeStep = 3;
+            });
+        } else if (smokeStep == 3) {
+            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            if (!widget || !widget->view.ready) return;
+            smokePending = true;
+            widget->view.window->evaluate("bands.length === 256 && document.documentElement.dataset.theme === 'light'", [this](const QVariant& result) {
+                smokePending = false;
+                if (finished || !result.toBool()) return;
+                checks["widgetAudioAndTheme"] = true;
+                smokeStep = 4;
+            });
+        } else if (smokeStep == 4) {
+            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            toggleWidgetToolbar(*widget);
+            checks["widgetToolbar"] = widgetToolbar.target() == widget->view.window;
+            const bool wasPinned = pinned(*widget);
+            invokeWidgetToolbar(*widget, WidgetToolbarAction::Topmost);
+            checks["widgetTopmost"] = pinned(*widget) != wasPinned;
+            widgetToolbar.hide();
+            placeWidget(widget->view.window, QRect(QPoint(120, 140), widget->view.window->size()));
+            persist();
+            checks["widgetPositionSaved"] = stateStore.window("io.muse.now-playing")->position == widget->view.window->pos();
+            hub.window->close();
+            checks["hubCloseHides"] = !hub.window->isVisible() && widget->view.window->isVisible();
+            showHub();
+            smokeStep = 5;
+            smokeWait = clock.elapsed() + 500;
+        } else if (smokeStep == 5 && clock.elapsed() >= smokeWait) {
+            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            if (!options.report.isEmpty()) {
+                const auto folder = QFileInfo(options.report).absolutePath();
+                hub.window->grab().save(folder + "/hub.png");
+                wall.window->grab().save(folder + "/wallpaper.png");
+                widget->view.window->grab().save(folder + "/widget.png");
+            }
+            smokeStep = 6;
+            const bool ok = std::all_of(checks.begin(), checks.end(), [](const Json& value) { return value == true; });
+            finish(ok ? 0 : 1);
+        }
+    }
+    void tick()
+    {
+        if (finished) return;
+        recoverDesktop();
+        for (auto& widget : widgets) {
+            if (widget.readyDeadline && clock.elapsed() >= widget.readyDeadline) {
+                closeWidget(widget);
+                saveWidgets("挂件启动超时");
+            }
+        }
+        const auto frame = audio.frame();
+        const auto capture = audio.captureState();
+        if (capture != lastCapture) { lastCapture = capture; hub.post(capture); }
+        if (audio.status() != audioStatus) {
+            audioStatus = audio.status();
+            hub.post({{"type", "audioStatus"}, {"text", audioStatus}});
+        }
+        const bool visible = wall.ready && wall.window && (mounted || wall.window->isVisible());
+        const bool active = widgetsReady();
+        if (frame) {
+            const auto payload = frame->dump();
+            if (visible) wall.postJson(payload);
+            for (const auto& widget : widgets) widget.view.postJson(payload);
+        }
+        sendMedia(visible, active);
+        if (options.smoke) smokeTick();
+    }
+    AppOptions options;
+    files::path directory, data;
+    StateStore stateStore;
+    AudioRuntime audio;
+    NowPlaying nowPlaying;
+    DesktopHost desktop;
+    QTimer timer, persistence;
+    QElapsedTimer clock;
+    QSystemTrayIcon tray;
+    TrayMenu menu;
+    HubChrome* hubChrome = nullptr;
+    View hub, wall;
+    std::vector<Package> packages, widgetPackages;
+    std::array<Widget, widgetLimit> widgets;
+    WidgetToolbar widgetToolbar;
+    size_t selected = 0;
+    bool lightTheme = false, mixedCapture = false, mounted = false, audioStarted = false, finished = false;
+    bool mediaEnabled = false, mediaLyricsEnabled = false;
+    std::uint64_t mediaRevision = 0, mediaDetailsRevision = 0;
+    std::optional<std::uint64_t> widgetMediaRevision, widgetPositionRevision;
+    std::string mediaStatus, statusText, widgetStatus, audioStatus;
+    Json hubNavigation{{"type", "navigate"}, {"panel", "wallpapers"}}, lastCapture;
+    qint64 recoverAt = 0, smokeWait = 0;
+    int smokeStep = 0;
+    bool smokePending = false;
+    Json checks = Json::object();
+};
+}
+
+int runMuse(const AppOptions& options)
+{
+    int result;
+    {
+        App app(options);
+        app.start();
+        result = qApp->exec();
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    return result;
+}

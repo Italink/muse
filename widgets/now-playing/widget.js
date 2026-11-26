@@ -1,4 +1,4 @@
-const bridge = window.chrome?.webview;
+const bridge = window.muse ?? window.chrome?.webview;
 const title = document.querySelector('#title');
 const artist = document.querySelector('#artist');
 const cover = document.querySelector('#cover');
@@ -255,7 +255,7 @@ if (bridge) {
   });
   bridge.postMessage({type: 'ready', version: 1});
 } else {
-  track = {title: '正在播放预览', artist: 'muse'};
+  track = {title: '挂件示例预览', artist: 'muse'};
   cues = parseLrc('[00:00.00]让光和声音在这里重合\n[00:05.00]下一段旋律正在展开');
   timeline = {position: 0, duration: 0, playing: true, rate: 1, received: performance.now()};
   applySettings({});

@@ -1,6 +1,7 @@
 param(
     [string]$Executable,
-    [string]$QtRoot = $env:QTDIR
+    [string]$QtRoot = $env:QTDIR,
+    [string]$SkipPluginTypes = 'generic,networkinformation'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,7 +49,7 @@ $nativeErrorPreference = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'
     & $deploymentTool --release --compiler-runtime --no-translations --include-plugins qoffscreen `
-        --skip-plugin-types generic,networkinformation --dir $deploymentBin $Executable | Out-Host
+        --skip-plugin-types $SkipPluginTypes --dir $deploymentBin $Executable | Out-Host
     $nativeExitCode = $LASTEXITCODE
 } finally { $ErrorActionPreference = $nativeErrorPreference }
 if ($nativeExitCode -ne 0) { throw "windeployqt failed with exit code $nativeExitCode" }

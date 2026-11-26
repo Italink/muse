@@ -1,59 +1,76 @@
 param(
     [string]$BuildDirectory,
     [string]$Ninja,
-    [string]$StemBundle
+    [string]$StemBundle,
+    [string]$QtRoot = $env:QTDIR,
+    [switch]$EnableTests,
+    [switch]$SkipDeploy
 )
 
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'StemBundle.ps1')
 if ($StemBundle) { $StemBundle = Assert-MuseStemBundle -Path $StemBundle }
-if (-not $BuildDirectory) { $BuildDirectory = Join-Path $repository 'build/muse-app' }
+if (-not $BuildDirectory) { $BuildDirectory = Join-Path $repository 'build/muse-qt' }
+if (-not $QtRoot) { $QtRoot = 'E:/Qt/6.12.1/msvc2022_64' }
+$QtRoot = (Resolve-Path -LiteralPath $QtRoot).Path
+$qmake = Join-Path $QtRoot 'bin/qmake.exe'
+if (-not (Test-Path -LiteralPath $qmake)) { throw 'Pass -QtRoot with Qt 6.12.1 MSVC x64.' }
+$version = (& $qmake -query QT_VERSION).Trim()
+if ($LASTEXITCODE -or $version -ne '6.12.1') { throw "Expected the Qt 6.12.1 release, found: $version" }
+if (-not (Test-Path -LiteralPath (Join-Path $QtRoot 'lib/cmake/Qt6WebEngineWidgets/Qt6WebEngineWidgetsConfig.cmake'))) {
+    throw 'Install the compatible Qt WebEngine extension and Qt WebChannel.'
+}
 $output = (New-Item -ItemType Directory -Path $BuildDirectory -Force).FullName
 $dependencies = (New-Item -ItemType Directory -Path (Join-Path $output 'dependencies') -Force).FullName
-
-function Get-VerifiedFile($Uri, $Path, $Sha256) {
-    if ((Test-Path -LiteralPath $Path) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Sha256) {
-        return
-    }
-    curl.exe --fail --silent --show-error --location --connect-timeout 10 --max-time 45 --retry 2 $Uri -o $Path
-    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $Path).Hash -ne $Sha256) {
-        throw "Dependency download or hash verification failed: $Uri"
+$json = Join-Path $dependencies 'json.hpp'
+$bundledJson = Join-Path $repository '3rdparty/nlohmann-json/json.hpp'
+if (Test-Path -LiteralPath $bundledJson) { Copy-Item -LiteralPath $bundledJson -Destination $json }
+$jsonHash = 'AAF127C04CB31C406E5B04A63F1AE89369FCCDE6D8FA7CDDA1ED4F32DFC5DE63'
+if (-not (Test-Path -LiteralPath $json) -or (Get-FileHash -LiteralPath $json).Hash -ne $jsonHash) {
+    foreach ($cache in @('build/muse-qt/dependencies/json.hpp', 'build/muse-app/dependencies/json.hpp')) {
+        $cached = Join-Path $repository $cache
+        if ((Test-Path -LiteralPath $cached) -and (Get-FileHash -LiteralPath $cached).Hash -eq $jsonHash) {
+            Copy-Item -LiteralPath $cached -Destination $json
+            break
+        }
     }
 }
-
-$webviewVersion = '1.0.3650.58'
-$package = "microsoft.web.webview2.$webviewVersion.nupkg"
-$archive = Join-Path $dependencies 'webview2.zip'
-$sdk = Join-Path $dependencies "webview2-$webviewVersion"
-$json = Join-Path $dependencies 'json.hpp'
+if (-not (Test-Path -LiteralPath $json) -or (Get-FileHash -LiteralPath $json).Hash -ne $jsonHash) {
+    $download = $json + '.download'
+    curl.exe --fail --silent --show-error --location --connect-timeout 10 --max-time 45 --retry 2 --retry-all-errors `
+        'https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp' -o $download
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $download).Hash -ne $jsonHash) { throw 'JSON download or hash verification failed.' }
+    Move-Item -LiteralPath $download -Destination $json -Force
+}
 $enableStems = 'OFF'
 if ($StemBundle) {
     $enableStems = 'ON'
 }
-Get-VerifiedFile "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webviewVersion/$package" $archive '911A472128C82AC8BAA0C486C23342CC9DD6E7DC50D754E676726642CA065C60'
-if (-not (Test-Path -LiteralPath (Join-Path $sdk 'build/native/include/WebView2.h'))) {
-    Expand-Archive -LiteralPath $archive -DestinationPath $sdk -Force
-}
-$bundledJson = Join-Path $repository '3rdparty/nlohmann-json/json.hpp'
-if (Test-Path -LiteralPath $bundledJson -PathType Leaf) {
-    Copy-Item -LiteralPath $bundledJson -Destination $json
-}
-Get-VerifiedFile 'https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp' $json 'AAF127C04CB31C406E5B04A63F1AE89369FCCDE6D8FA7CDDA1ED4F32DFC5DE63'
-
+$tests = if ($EnableTests) { 'ON' } else { 'OFF' }
 $configuration = @(
-    '-S', $repository, '-B', $output, '-G', 'Ninja',
-    '-DCMAKE_BUILD_TYPE=Release', '-DSPECTRUM_BUILD_DEMOS=OFF',
-    "-DSPECTRUM_BUILD_STEMS=$enableStems", '-DBUILD_TESTING=OFF', '-DMUSE_BUILD_APP=ON',
-    "-DMUSE_WEBVIEW2_SDK=$sdk", "-DMUSE_JSON_INCLUDE_DIR=$dependencies"
+    '-S', $repository, '-B', $output, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+    '-DSPECTRUM_BUILD_DEMOS=OFF', "-DSPECTRUM_BUILD_STEMS=$enableStems", "-DBUILD_TESTING=$tests",
+    '-DMUSE_BUILD_APP=ON', "-DCMAKE_PREFIX_PATH=$QtRoot", "-DQt6_DIR=$QtRoot/lib/cmake/Qt6",
+    "-DMUSE_JSON_INCLUDE_DIR=$dependencies"
 )
 if ($Ninja) { $configuration += "-DCMAKE_MAKE_PROGRAM=$Ninja" }
-cmake @configuration
-if ($LASTEXITCODE) { throw 'muse configure failed' }
-cmake --build $output --target museApp --parallel
-if ($LASTEXITCODE) { throw 'muse build failed' }
-if ($StemBundle) {
-    cmake -E copy_directory $StemBundle (Join-Path $output 'apps/muse/Release/stems')
-    if ($LASTEXITCODE) { throw 'Stem bundle copy failed' }
-}
-Write-Output (Join-Path $output 'apps/muse/Release/muse.exe')
+$originalPath = $env:PATH
+try {
+    $env:PATH = "$QtRoot/bin;$env:PATH"
+    cmake @configuration
+    if ($LASTEXITCODE) { throw 'muse configure failed' }
+    $targets = if ($EnableTests) { @() } else { @('--target', 'museApp') }
+    cmake --build $output @targets --parallel 12
+    if ($LASTEXITCODE) { throw 'muse build failed' }
+    $executable = Join-Path $output 'apps/muse/Release/muse.exe'
+    if (-not $SkipDeploy) {
+        & (Join-Path $PSScriptRoot 'deploy-qt.ps1') -Executable $executable -QtRoot $QtRoot `
+            -SkipPluginTypes 'generic,networkinformation,position,qmltooling' | Out-Host
+    }
+    if ($StemBundle) {
+        cmake -E copy_directory $StemBundle (Join-Path $output 'apps/muse/Release/stems')
+        if ($LASTEXITCODE) { throw 'Stem bundle copy failed' }
+    }
+    Write-Output $executable
+} finally { $env:PATH = $originalPath }

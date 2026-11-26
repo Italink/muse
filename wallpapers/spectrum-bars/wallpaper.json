@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "bridgeVersion": 1,
   "id": "io.muse.spectrum-bars",
-  "name": "Spectrum Bars",
+  "name": "壁纸示例",
   "version": "1.1.0",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",

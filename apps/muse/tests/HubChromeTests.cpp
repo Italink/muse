@@ -1,0 +1,264 @@
+#include "App.h"
+#include "WebSurface.h"
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QToolButton>
+#include <iostream>
+
+int main(int argc, char** argv)
+{
+    WebSurface::registerScheme();
+    QApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(false);
+    app.setStyle("Fusion");
+    QTemporaryDir data;
+    QFile settings(data.filePath("settings.json"));
+    if (!settings.open(QIODevice::WriteOnly)) return 1;
+    settings.write(R"({"lightTheme":true,"selected":"io.muse.spectrum-bars","values":{"io.muse.spectrum-bars":{"gain":1.25}},"widgetValues":{"io.muse.now-playing":{"padding":11}}})");
+    settings.close();
+    const auto output = app.arguments().at(2);
+    QDir().mkpath(output);
+    AppOptions options;
+    options.dataDirectory = data.path();
+    options.audioFile = app.arguments().at(1);
+    options.preview = true;
+    int failures = 0, phase = 0;
+    bool pending = false;
+    QPointer<WebSurface> hub;
+    QTimer timer;
+    QElapsedTimer elapsed;
+    elapsed.start();
+    const auto check = [&](bool condition, const char* label) {
+        std::cout << (condition ? "PASS " : "FAIL ") << label << '\n';
+        if (!condition) ++failures;
+    };
+    const auto button = [&](const char* name) { return hub->findChild<QToolButton*>(name); };
+    const auto capture = [&](const QString& name) { check(hub->grab().save(output + '/' + name + ".png"), "actual window screenshot saved"); };
+    const auto probe = [&](const QString& script, std::function<void(const QVariant&)> result) {
+        pending = true;
+        hub->evaluate(script, [&, result = std::move(result)](const QVariant& value) {
+            pending = false;
+            result(value);
+        });
+    };
+    QObject::connect(&timer, &QTimer::timeout, &app, [&] {
+        if (elapsed.elapsed() > 14000) { std::cout << "FAIL test timeout, phase=" << phase << '\n'; app.exit(1); return; }
+        if (pending) return;
+        if (!hub) {
+            for (auto* window : QApplication::topLevelWidgets())
+                if (window->objectName() == "muse-hub") hub = dynamic_cast<WebSurface*>(window);
+        }
+        if (!hub || elapsed.elapsed() < 1500) return;
+        if (phase == 0) {
+            probe(R"JS((() => {
+                if (!document.querySelector('.card-name strong')) return {};
+                return {font:getComputedStyle(document.documentElement).fontFamily,
+                    accent:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+                    columns:getComputedStyle(document.querySelector('.dashboard')).gridTemplateColumns,
+                    wallpaperName:document.querySelector('#current-card .card-name strong')?.textContent,
+                    imagesReady:[...document.images].every(image => image.complete && image.naturalWidth > 0)};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty() || !record.value("imagesReady").toBool()) return;
+                check(hub->windowFlags().testFlag(Qt::FramelessWindowHint), "single custom caption without native titlebar");
+                int iconOnly = 0;
+                for (const auto* control : hub->findChildren<QToolButton*>())
+                    if (control->text().isEmpty() && !control->accessibleName().isEmpty()) ++iconOnly;
+                check(iconOnly == 5, "five accessible icon-only caption controls");
+                const auto* caption = hub->findChild<QWidget*>("muse-titlebar");
+                check(caption && caption->height() == 36, "compact 36 logical pixel caption height");
+                check(record.value("font").toString().contains("Microsoft YaHei UI"), "explicit CJK sans-serif fallback");
+                check(record.value("accent").toString() == "#00abc7", "reference cyan accent in light theme");
+                check(record.value("columns").toString().split(' ').size() == 2, "reference two-pane layout");
+                check(record.value("wallpaperName").toString() == "壁纸示例", "Hub displays renamed wallpaper example");
+                capture("home-light");
+                std::cout << "DevicePixelRatio=" << hub->devicePixelRatioF() << '\n';
+                button("muse-nav-widgets")->click();
+                phase = 1;
+            });
+        } else if (phase == 1) {
+            probe(R"JS(({ready:document.querySelector('#page-title').textContent === '桌面挂件' && !!document.querySelector('#gallery [data-widget]'),
+                name:document.querySelector('#gallery [data-widget] .card-name strong')?.textContent}))JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (!record.value("ready").toBool()) return;
+                check(record.value("name").toString() == "挂件示例", "Hub displays renamed widget example");
+                check(button("muse-nav-widgets")->isChecked(), "native navigation and real gallery stay synchronized");
+                capture("widgets-light");
+                button("muse-settings")->click();
+                phase = 2;
+            });
+        } else if (phase == 2) {
+            probe(R"JS((() => {
+                if (document.querySelector('#app-settings').hidden) return {};
+                const visible = element => element.getClientRects().length > 0;
+                return {headings:[...document.querySelectorAll('h1')].filter(visible).length,
+                    browseHeading:visible(document.querySelector('.page-heading')),
+                    audioEntry:visible(document.querySelector('#quick-settings')),
+                    capture:visible(document.querySelector('#capture-mode')),
+                    back:visible(document.querySelector('#app-settings-back'))};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(true, "caption settings opens real application settings");
+                check(record.value("headings").toInt() == 1, "application settings has one visible page title");
+                check(!record.value("browseHeading").toBool(), "application settings omits duplicate browse header");
+                check(!record.value("audioEntry").toBool(), "application settings omits self-link audio entry");
+                check(record.value("capture").toBool() && record.value("back").toBool(), "application settings preserves capture control and back action");
+                capture("settings-light");
+                button("muse-theme")->click();
+                phase = 3;
+            });
+        } else if (phase == 3) {
+            probe("document.documentElement.dataset.theme === 'dark'", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                check(!hub->findChild<QWidget*>("muse-titlebar")->property("lightTheme").toBool(), "native and Web dark themes match");
+                capture("settings-dark");
+                button("muse-nav-wallpapers")->click();
+                phase = 4;
+            });
+        } else if (phase == 4) {
+            probe("!document.querySelector('#wallpapers').hidden && !!document.querySelector('#gallery [data-package]')", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                capture("home-dark");
+                button("muse-maximize")->click();
+                phase = 5;
+            });
+        } else if (phase == 5) {
+            check(hub->isMaximized() && hub->mask().isEmpty(), "maximize removes frame mask");
+            capture("home-dark-maximized");
+            button("muse-maximize")->click();
+            check(!hub->isMaximized(), "maximize control restores window");
+            button("muse-minimize")->click();
+            check(hub->isMinimized(), "caption minimizes window");
+            hub->showNormal();
+            button("muse-close")->click();
+            check(!hub->isVisible(), "caption close preserves hide-to-tray behavior");
+            hub->show();
+            button("muse-theme")->click();
+            hub->resize(440, 720);
+            phase = 6;
+        } else if (phase == 6) {
+            probe(R"JS(({light:document.documentElement.dataset.theme === 'light',
+                fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                columns:getComputedStyle(document.querySelector('.dashboard')).gridTemplateColumns}))JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (!record.value("light").toBool()) return;
+                check(record.value("fits").toBool(), "narrow viewport has no horizontal overflow");
+                check(record.value("columns").toString().split(' ').size() == 1, "narrow viewport stacks content panes");
+                check(!button("muse-nav-wallpapers")->isVisible(), "narrow caption keeps controls clear");
+                capture("home-light-narrow");
+                hub->resize(1100, 720);
+                hub->evaluate("document.querySelector('#current-card .card').click()");
+                phase = 7;
+            });
+        } else if (phase == 7 || phase == 12) {
+            probe(R"JS((() => {
+                if (document.querySelector('#settings').hidden) return {};
+                const visible = element => element.getClientRects().length > 0;
+                return {headings:[...document.querySelectorAll('h1')].filter(visible).length,
+                    browseHeading:visible(document.querySelector('.page-heading')),
+                    controls:document.querySelectorAll('#settings-content [data-setting]').length,
+                    title:document.querySelector('#settings-wallpaper-name').textContent,
+                    savedGain:document.querySelector('[data-setting="gain"]')?.value,
+                    savedPadding:document.querySelector('[data-setting="padding"]')?.value,
+                    reset:visible(document.querySelector('#reset-settings')),
+                    widgetToggle:visible(document.querySelector('#widget-toggle'))};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(record.value("headings").toInt() == 1 && !record.value("browseHeading").toBool(),
+                    phase == 7 ? "wallpaper settings has one header" : "widget settings has one header");
+                check(record.value("controls").toInt() >= (phase == 7 ? 25 : 34) && record.value("reset").toBool(),
+                    "package settings preserves real controls and reset action");
+                check(record.value("title").toString() == (phase == 7 ? "壁纸示例" : "挂件示例"), "settings header uses renamed example");
+                check(phase == 7 ? record.value("savedGain").toDouble() == 1.25 : record.value("savedPadding").toInt() == 11,
+                    "old package ID restores existing custom parameter value");
+                check(record.value("widgetToggle").toBool() == (phase == 12), "widget enable action remains contextual");
+                capture(phase == 7 ? "wallpaper-settings-light" : "widget-settings-light");
+                button("muse-settings")->click();
+                ++phase;
+            });
+        } else if (phase == 8 || phase == 13) {
+            probe("!document.querySelector('#app-settings').hidden", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                hub->evaluate("document.querySelector('#app-settings-back').click()");
+                ++phase;
+            });
+        } else if (phase == 9 || phase == 14) {
+            probe("!document.querySelector('#settings').hidden && !document.querySelector('.page-heading').getClientRects().length", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                check(true, phase == 9 ? "application settings returns to wallpaper settings" : "application settings returns to widget settings");
+                if (phase == 9) hub->evaluate("document.querySelector('#settings [data-back]').click()");
+                else hub->resize(440, 720);
+                ++phase;
+            });
+        } else if (phase == 10) {
+            probe("!document.querySelector('#wallpapers').hidden && !!document.querySelector('#quick-settings').getClientRects().length", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                check(true, "returning to library restores browse heading and audio entry");
+                button("muse-nav-widgets")->click();
+                phase = 11;
+            });
+        } else if (phase == 11) {
+            probe("!!document.querySelector('#gallery [data-widget]')", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                hub->evaluate("document.querySelector('#gallery [data-widget]').click()");
+                phase = 12;
+            });
+        } else if (phase == 15) {
+            probe("document.documentElement.scrollWidth <= document.documentElement.clientWidth", [&](const QVariant& value) {
+                check(value.toBool(), "narrow widget settings has no horizontal overflow");
+                capture("widget-settings-narrow");
+                hub->evaluate("document.querySelector('#settings [data-back]').click()");
+                phase = 16;
+            });
+        } else if (phase == 16 || phase == 19) {
+            probe("!document.querySelector('#wallpapers').hidden && document.querySelector('#library-widgets').getAttribute('aria-selected') === 'true'", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                check(button("muse-nav-widgets")->isChecked(), "settings back preserves widget library and native navigation");
+                if (phase == 16) {
+                    button("muse-settings")->click();
+                    phase = 17;
+                    return;
+                }
+                timer.stop();
+                app.exit(failures ? 1 : 0);
+            });
+        } else if (phase == 17) {
+            probe(R"JS((() => {
+                if (document.querySelector('#app-settings').hidden) return {};
+                const visible = element => element.getClientRects().length > 0;
+                return {headings:[...document.querySelectorAll('h1')].filter(visible).length,
+                    fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                    audioEntry:visible(document.querySelector('#quick-settings'))};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(record.value("headings").toInt() == 1 && !record.value("audioEntry").toBool(),
+                    "narrow application settings remains free of duplicate content");
+                check(record.value("fits").toBool(), "narrow application settings has no horizontal overflow");
+                capture("settings-light-narrow");
+                hub->evaluate("const capture = document.querySelector('#capture-mode'); capture.value = 'mixed'; capture.dispatchEvent(new Event('change'))");
+                phase = 18;
+            });
+        } else if (phase == 18) {
+            probe("!document.querySelector('#capture-mode').disabled && document.querySelector('#capture-mode').value === 'mixed'", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                QFile saved(data.filePath("settings.json"));
+                if (!saved.open(QIODevice::ReadOnly)) { check(false, "settings state readable"); app.exit(1); return; }
+                const auto state = QJsonDocument::fromJson(saved.readAll()).object();
+                check(state.value("captureMode").toString() == "mixed", "capture mode change reaches native persisted state");
+                hub->evaluate("document.querySelector('#app-settings-back').click()");
+                phase = 19;
+            });
+        }
+    });
+    timer.start(160);
+    return runMuse(options);
+}

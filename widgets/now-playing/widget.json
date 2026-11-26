@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "bridgeVersion": 1,
   "id": "io.muse.now-playing",
-  "name": "正在播放",
+  "name": "挂件示例",
   "version": "1.0.0",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",

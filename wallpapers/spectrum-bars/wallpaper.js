@@ -1,7 +1,7 @@
 const canvas = document.querySelector('canvas');
 const mediaOverlay = document.getElementById?.('media-overlay');
 const context = canvas.getContext('2d');
-const bridge = window.chrome?.webview;
+const bridge = window.muse ?? window.chrome?.webview;
 const query = new URLSearchParams(location.search);
 const preview = !bridge;
 const silent = query.get('silent') === '1';

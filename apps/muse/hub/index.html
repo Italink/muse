@@ -9,39 +9,66 @@
   <script defer src="hub.js"></script>
 </head>
 <body>
+  <svg class="icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="icon-wall" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 13l4-4 3 3 3-4"/></symbol>
+      <symbol id="icon-widget" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 9v12"/></symbol>
+      <symbol id="icon-audio" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24"><path d="m10 3-1 3-3 1-3 3 2 2-1 3 3 3 3-1 2 2 3-1 1-3 3-1 1-3-2-2 1-3-3-2-3 1Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+      <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></symbol>
+    </defs>
+  </svg>
   <main class="workspace">
-      <section id="wallpapers" aria-label="浏览">
-        <div class="current-area">
+      <header class="page-heading">
+        <div class="page-identity">
+          <span class="page-symbol"><svg class="icon" aria-hidden="true"><use href="#icon-wall"/></svg></span>
+          <div><h1 id="page-title">壁纸库</h1><p id="page-subtitle">让声音成为桌面的风景</p></div>
+        </div>
+        <div class="page-actions">
+          <span id="engine-state" class="engine-state" role="status"><i></i><span>正在连接音频</span></span>
+          <button id="quick-settings" class="quiet-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>音频设置</button>
+        </div>
+      </header>
+      <section id="wallpapers" class="dashboard" aria-label="浏览">
+        <aside class="current-area">
           <div id="current-wallpaper" hidden>
-            <div class="current-heading"><h1>当前壁纸</h1><span id="status" role="status"></span></div>
+            <div class="current-heading"><h2><svg class="icon" aria-hidden="true"><use href="#icon-wall"/></svg>当前壁纸</h2><span class="section-kicker">WALLPAPER</span></div>
             <div id="current-card"></div>
+            <div class="current-status"><span>运行状态</span><span id="status" role="status"></span></div>
           </div>
           <section id="widget-area" aria-labelledby="widget-heading" hidden>
             <div class="current-heading">
-              <h2 id="widget-heading">当前挂件 <span id="widget-count"></span></h2>
+              <h2 id="widget-heading"><svg class="icon" aria-hidden="true"><use href="#icon-widget"/></svg>桌面挂件</h2><span id="widget-count"></span>
             </div>
             <div id="widget-active" class="widget-list"></div>
             <p id="widget-home-status" class="widget-empty" role="status" hidden></p>
+            <button id="manage-widgets" class="text-action" type="button">管理桌面挂件<svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
           </section>
-        </div>
-        <div class="library-heading">
-          <h2>浏览</h2>
-          <div class="library-tabs" role="tablist" aria-label="浏览类别">
-            <button id="library-wallpapers" data-library="wallpapers" type="button" role="tab" aria-controls="library-panel" aria-selected="true">壁纸</button>
-            <button id="library-widgets" data-library="widgets" type="button" role="tab" aria-controls="library-panel" aria-selected="false" tabindex="-1">挂件</button>
+          <div class="sidebar-footer">
+            <div class="audio-card"><span class="audio-symbol"><svg class="icon" aria-hidden="true"><use href="#icon-audio"/></svg></span><div><strong>随音乐，一起律动</strong><p>实时响应系统声音</p></div></div>
+            <button id="audio-settings-link" class="sidebar-action" type="button"><span>调整音频采集</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+            <p class="local-note">本地内容 · 即时生效</p>
           </div>
-        </div>
-        <div id="library-panel" role="tabpanel" aria-labelledby="library-wallpapers">
-          <div class="browse-tools">
-            <select id="wallpaper-sort" aria-label="排序">
-              <option value="name">名称升序</option>
-              <option value="reverse">名称降序</option>
-            </select>
-            <input id="wallpaper-search" type="search" placeholder="搜索壁纸" aria-label="搜索壁纸">
-            <span id="package-count" role="status"></span>
+        </aside>
+        <section class="library-pane">
+          <div class="library-heading">
+            <h2><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg><span id="library-title">我的壁纸</span><span id="package-count" role="status"></span></h2>
+            <div class="library-tabs" role="tablist" aria-label="浏览类别">
+              <button id="library-wallpapers" data-library="wallpapers" type="button" role="tab" aria-controls="library-panel" aria-selected="true">壁纸</button>
+              <button id="library-widgets" data-library="widgets" type="button" role="tab" aria-controls="library-panel" aria-selected="false" tabindex="-1">挂件</button>
+            </div>
           </div>
-          <div id="gallery"></div>
-        </div>
+          <div id="library-panel" role="tabpanel" aria-labelledby="library-wallpapers">
+            <div class="browse-tools">
+              <label class="search-field"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="wallpaper-search" type="search" placeholder="搜索壁纸" aria-label="搜索壁纸"></label>
+              <select id="wallpaper-sort" aria-label="排序"><option value="name">名称升序</option><option value="reverse">名称降序</option></select>
+            </div>
+            <div id="gallery"></div>
+            <div class="library-hint"><svg class="icon" aria-hidden="true"><use href="#icon-audio"/></svg><strong>让桌面，拥有自己的节奏</strong><p>选择一款壁纸，或为桌面添一个小挂件</p></div>
+          </div>
+        </section>
       </section>
       <section id="details" aria-label="壁纸详情" hidden>
         <button class="back" data-back type="button">← 返回</button>

@@ -1,7 +1,9 @@
 #pragma once
 
-#include <windows.h>
-#include <wincrypt.h>
+#include "Paths.h"
+#include <QByteArray>
+#include <QFileInfo>
+#include <QSize>
 #include <json.hpp>
 #include <algorithm>
 #include <cmath>
@@ -17,13 +19,13 @@ struct Package {
     files::path directory;
     std::string entry;
     Json card;
-    SIZE widgetSize{};
+    QSize widgetSize;
 };
 
 inline bool plainPath(const files::path& path)
 {
-    const DWORD attributes = GetFileAttributesW(path.c_str());
-    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT);
+    const QFileInfo info(qpath(path));
+    return info.exists() && !info.isSymLink() && !info.isJunction();
 }
 
 inline bool portablePath(const std::string& value)
@@ -100,14 +102,7 @@ inline std::string coverImage(const files::path& directory, const Json& manifest
     std::ifstream stream(path, std::ios::binary);
     std::string bytes(static_cast<size_t>(size), '\0');
     if (!stream.read(bytes.data(), static_cast<std::streamsize>(size))) return {};
-    DWORD length = 0;
-    constexpr DWORD flags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
-    const auto data = reinterpret_cast<const BYTE*>(bytes.data());
-    const auto count = static_cast<DWORD>(bytes.size());
-    if (!CryptBinaryToStringA(data, count, flags, nullptr, &length)) return {};
-    std::string encoded(length, '\0');
-    if (!CryptBinaryToStringA(data, count, flags, encoded.data(), &length)) return {};
-    encoded.resize(length);
+    const auto encoded = QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size())).toBase64().toStdString();
     return std::string("data:") + mime + ";base64," + encoded;
 }
 
@@ -138,7 +133,7 @@ inline void scanPackages(const files::path& root, std::vector<Package>& packages
                                 [&](const Package& package) { return package.card.at("id") == id; })) continue;
                 Json card{{"id", id}, {"name", manifest.at("name")},
                           {"cover", coverImage(directory, manifest)}};
-                SIZE widgetSize{};
+                QSize widgetSize;
                 const auto settings = manifest.find("settings");
                 if (widgets) {
                     const auto& size = manifest.at("size");
@@ -147,7 +142,7 @@ inline void scanPackages(const files::path& root, std::vector<Package>& packages
                     if (!width.is_number_integer() || !height.is_number_integer()) continue;
                     const auto w = width.get<double>(), h = height.get<double>();
                     if (w < 180 || w > 640 || h < 64 || h > 360) continue;
-                    widgetSize = {static_cast<LONG>(w), static_cast<LONG>(h)};
+                    widgetSize = QSize(static_cast<int>(w), static_cast<int>(h));
                 }
                 if (settings == manifest.end()) {
                     if (!widgets) continue;

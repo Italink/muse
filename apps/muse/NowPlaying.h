@@ -1,6 +1,10 @@
 #pragma once
 
-#include "Packages.h"
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <thread>
 #include <atomic>
 #include <condition_variable>
 #include <memory>

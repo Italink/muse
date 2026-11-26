@@ -1,4 +1,11 @@
 #include "NowPlaying.h"
+#include <windows.h>
+#include <wincrypt.h>
+#include <json.hpp>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+#include <regex>
 #include <winhttp.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -8,6 +15,7 @@
 #include <string_view>
 
 namespace {
+using Json = nlohmann::json;
 using namespace std::chrono_literals;
 using winrt::Windows::Foundation::AsyncStatus;
 using namespace winrt::Windows::Media::Control;

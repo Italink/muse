@@ -1,6 +1,6 @@
 # muse
 
-muse 面向 Windows 桌面壁纸音频可视化。仓库提供 [Win32 + WebView2 基础样板](apps/muse/README.md)、C++17 Engine 和算法示例。Engine 支持 WASAPI Loopback、麦克风采集、两路混合采集，以及 Ogg Vorbis 和 Media Foundation 文件播放。壁纸使用普通 HTML、CSS 和 JS，可从 [Spectrum Bars](wallpapers/spectrum-bars/index.html) 直接开始。
+muse 面向 Windows 桌面壁纸音频可视化。仓库提供 [Qt 6.12.1 产品宿主](apps/muse/README.md)、C++17 Engine 和算法示例。产品使用 Qt Widgets / WebEngine / WebChannel，Windows 桌面挂载和媒体会话隔离为 Platform Adapter。Engine 支持 WASAPI Loopback、麦克风采集、两路混合采集，以及 Ogg Vorbis 和 Media Foundation 文件播放。壁纸使用普通 HTML、CSS 和 JS，可从 [壁纸示例](wallpapers/spectrum-bars/index.html) 直接开始。
 
 ## 工程目录
 

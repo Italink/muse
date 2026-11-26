@@ -1,68 +1,73 @@
-# muse Windows 应用
+# muse Qt 应用
 
-此目录提供 `muse.exe`，包含 Win32 托盘、WebView2 Hub、桌面壁纸和实时音频 Bridge。
+产品宿主使用 **Qt Framework 6.12.1**、Qt Widgets、Qt WebEngine 与 Qt WebChannel。Hub、壁纸与挂件保留 HTML/CSS/JS 内容；C++ Analysis Engine 和 Package v1 协议不变。任务为 [#19](https://github.com/Italink/muse/issues/19)，取舍见 [ADR 0006](../../docs/adr/0006-qt-desktop-host.md)。
 
-## 构建与运行
+## 构建
 
-在 Visual Studio Developer PowerShell x64 中运行，PATH 需包含 CMake 和 Ninja。构建脚本获取固定版本的 WebView2 SDK 和 nlohmann/json 头文件。运行端需要 Windows WebView2 Evergreen Runtime。
+安装 Qt 6.12.1 MSVC 2022 x64 正式版，包含 Widgets、Network、WebChannel、Positioning、Declarative，以及 Qt WebEngine 6.140.0 Extension。不要使用本机 6.13 dev kit 或混用 Qt DLL。Extension 的具体仓库、构建编号和 ABI 注意事项见 [依赖记录](../../3rdparty/qt-release/README.md)。
+
+在 Visual Studio Developer PowerShell x64 中运行，PATH 包含 CMake 和 Ninja：
 
 ```powershell
-.\tools\build-muse.ps1
-& .\build\muse-app\apps\muse\Release\muse.exe
+.\tools\build-muse.ps1 -QtRoot E:/Qt/6.12.1/msvc2022_64 -EnableTests
+ctest --test-dir build/muse-qt --output-on-failure
+& .\build\muse-qt\apps\muse\Release\muse.exe
 ```
 
-运行时保留 EXE 旁的 `hub/` 和 `wallpapers/`。系统需有 WebView2 Evergreen Runtime 和 Microsoft Visual C++ x64 Redistributable。内置 Spectrum Bars 的设置按音频、频谱、配色和布局分组，支持四种绘制类型和六种频谱源。设置保存在 `%LOCALAPPDATA%/muse/settings.json`。
+脚本校验 Qt 正式版本，下载并核对 nlohmann/json，通过 `windeployqt` 部署 Qt、WebEngine 子进程、资源和 MSVC Runtime。不再需要 WebView2 SDK 或 Evergreen Runtime。运行和分发时保留完整部署目录，不能只复制 EXE。
 
-点击 Hub 标题栏的齿轮，或在托盘菜单选择「muse 设置」，可以打开应用设置。在「音频采集」中，默认使用 Windows 默认输出设备。选择「混合采集（输出 + 输入）」可同时采集 Windows 默认输出和默认输入，供壁纸与挂件使用。采集模式会在重启后恢复。设备不可用时，设置页显示采集错误，Engine 会自动重连。
-
-Host 的 `StateStore` 在内存中维护设置和窗口状态，保存时在同一目录原子替换 `settings.json`。Hub 在重新打开时恢复位置、大小与最大化状态。挂件在拖动结束或关闭时按包 ID 记住坐标，重新启用时恢复到该位置。
-
-同时保留 `widgets/` 以加载内置「正在播放」挂件。在 Hub 首页的「浏览」切换到「挂件」，点击卡片进入设置，启用后拖动悬浮卡片可调整位置。双击任意挂件可打开边缘工具栏，切换置顶、打开该挂件的设置或关闭挂件。最多同时启用四个，启动时恢复启用状态、位置和置顶状态。创作说明见 [Widget Package](../../widgets/README.md)。
-
-使用 `./tools/build-muse.ps1 -StemBundle <模型包路径>` 构建可分轨版本。模型包需要带 `manifest.json`、模型文件和 `runtime/`，构建后与 EXE 同目录。默认混音无需加载模型，选择人声、鼓、贝斯、其他乐器或伴奏后才启动 Stems。分轨默认低延迟，可切换平衡和质量。没有模型的普通构建仍可使用混音。
+可选分轨构建传入 `-StemBundle <模型包路径>`；包内应包含 `manifest.json`、模型与权重、`runtime/onnxruntime.dll`、`runtime/DirectML.dll` 及相关许可。混音不加载模型，选择声部后按需启动 Stems，支持低延迟、平衡、质量预设。
 
 三个预设分别需要 `scnet-0.4875-fp16.onnx`、`scnet-0.975-fp16.onnx`、`scnet-1.95-fp16.onnx`，共用 `scnet-fp16.weights.bin`。构建与打包在开始前统一校验这些文件；仅含 0.5 s 图的旧精简包不能用于三档构建。运行时缺少所选图或权重会显示具体文件名，其他分离错误保留 Native 原因。
 
-「正在播放」优先显示 Windows 中实际播放且带曲名的 Media Session。Spectrum Bars 将曲目信息和歌词显示在壁纸频谱上方。同步歌词随播放器的播放位置更新，启用后由宿主用曲名和歌手作为关键词查询 LRCLIB、QQ 音乐和网易云音乐。候选曲名需命中至少一个曲名关键词，按曲长误差从小到大选择，接受 4 秒以内的误差。时长差相同或播放器暂未给出曲长时使用搜索顺序，曲长补齐后重新匹配。壁纸仅在当前时点有同步歌词时显示歌词行，查询状态放在设置页。曲目信息、封面和歌词可在壁纸设置中单独开关。设置按可折叠分类显示，选用声部时显示分轨性能。「恢复默认」还原当前壁纸的 Manifest 默认值。
+## 使用
 
-标题栏的太阳／月亮图标和 Hub 中的 Alt+T 快捷键可切换浅色、深色主题。主题和壁纸设置分别保存，标题栏与托盘菜单跟随 Hub 主题。
+- 首次启动显示 Hub 和托盘；关闭 Hub 仅隐藏，托盘「打开 muse」或再次启动可唤回；托盘「退出」释放采集、壁纸和挂件。
+- Hub 顶部「设置」或托盘「muse 设置」可切换系统输出采集、混合采集（输出 + 输入）；错误状态在设置页展示。
+- 点击当前壁纸进入设置；点击其他壁纸进入详情并应用。频谱、配色、布局、媒体信息与歌词按 Manifest 生成控件，实时推送并持久化。
+- 在「浏览」切换到「挂件」，打开设置并启用。支持最多四个挂件、拖动、尺寸调整、双击工具栏、置顶和关闭；位置与启用状态在重启后恢复。
+- 顶部主题图标、托盘或 Hub 内 Alt+T 切换主题。标题栏与 Web 内容同步；新用户默认浅色，已有主题选择保留。
+- Hub 使用单层紧凑标题栏，包含壁纸/挂件导航及设置、主题、最小化、最大化/还原、关闭图标；窄窗口隐藏居中导航，保留内容区切换。支持标题栏拖动、双击最大化和边缘缩放，均通过 Qt 的窗口能力实现。
+- 内容区采用青蓝点缀与浅灰白卡片，左侧展示当前壁纸、挂件和音频入口，右侧展示内容库。深色主题使用相同的布局与色彩层级。
+- 设置页仅保留自身的标题、返回和上下文操作，不叠加浏览页页头及音频设置入口；返回后恢复原浏览类别。
+- 挂件菜单采用紧凑圆角图标浮层，置顶状态以青蓝选中态展示，悬停显示操作说明；托盘菜单采用同色系圆角面板与线性图标。两者同步浅色/深色主题，保留原有动作和托盘菜单键盘操作。
+- 「正在播放」读取 Windows Media Session。曲目信息、封面与逐行同步歌词使用 Media Playback Position；系统混音频谱使用独立 Audio Stream 时钟。歌词按需查询 LRCLIB、QQ 音乐与网易云音乐。
 
-## 打包 Windows 预览版
+设置继续位于 `%LOCALAPPDATA%/muse/settings.json`，保留原有字段和旧挂件坐标记录。用户包位于该目录下的 `wallpapers/` 和 `widgets/`。迁移前请退出旧版进程，Win32 与 Qt 宿主不共享单实例 IPC；不同 Qt 构建则共享默认单实例 IPC，旧进程未退出时启动新版只会唤回旧窗口。请使用托盘「退出」，关闭按钮只会隐藏 Hub。不同 DPI 之间的旧坐标转换仍需人工检查；窗口会被约束到可用屏幕区域。
 
-在 Git 工作区和相同的 x64 构建环境下运行下面的命令。脚本复制产品构建源码，在临时目录构建，再将 ZIP 和 SHA256 写入 `build/dist/`。
+## 实现结构
+
+- `Main.cpp`：QApplication、命令行、QLockFile 与 QLocalServer 单实例。
+- `App.cpp`：Hub、QSystemTrayIcon、包选择、设置、挂件和应用运行状态。
+- `WebSurface.*`：每个视图独立的 off-the-record Profile、自定义本地 `muse://` origin、资源访问限制、WebChannel Bridge 与页面生命周期。拒绝外部资源、文件访问、子 frame 导航、新窗口、下载、权限和文件选择。
+- `AudioRuntime.*`：C++ Engine、可选 Stems、分析设置与最新音频快照；不依赖 WebEngine。
+- `StateStore.*`：保持 JSON 格式兼容，通过 QSaveFile 原子写入。
+- `WidgetToolbar.*`：Qt 工具窗口和按钮，不再手写 Win32 控件或 GDI 绘制。
+- `TrayMenu.*` / `PopupStyle.*`：Qt 托盘菜单及共享字体、线性图标和圆角面板样式，不依赖原生 Windows 菜单绘制。
+- `HubChrome.*`：Qt 自绘标题栏与图标、原生窗口动作及导航同步，不再叠加系统标题栏和额外工具栏。
+- `platform/windows/`：Explorer 桌面挂载与 Media Session；应用逻辑不接触 HWND、COM。其他平台暂只提供预览 Adapter，不能据此声称音频与桌面功能已经跨平台。
+
+Bridge 使用 `window.muse.addEventListener('message', handler)` 和 `window.muse.postMessage(message)`。继续提供 `window.chrome.webview` 兼容别名，现有外部内容包不必立即改写。只有 Hub 接受设置及包管理命令，内容包仅接受自身就绪握手。
+
+Engine 默认值仍来自 `spectrum::AnalysisConfig`；默认 256 个对数频带、40–12,000 Hz，分析依音频时钟推进，约每 16 ms 消费最新快照，不以 UI 帧率驱动分析。
+
+## 验证与预览
 
 ```powershell
-.\tools\package-muse.ps1
+& .\build\muse-qt\apps\muse\Release\muse.exe --smoke --preview `
+  --audio-file E:/Github/SpectrumEngine/tests/fixtures/tone.ogg `
+  --data-dir E:/Github/SpectrumEngine/build/manual-smoke `
+  --report E:/Github/SpectrumEngine/build/manual-smoke.json
 ```
 
-如需分轨版，可传 `-StemBundle <SCNet 模型包路径>`。该目录需包含三个性能档模型及其权重、模型许可、ONNX Runtime、DirectML 和 Runtime 许可。默认打包混音版。
+`--smoke` 操作真实 Hub 页面并检查设置、Engine 参数、频谱、挂件、主题、工具栏、置顶和隐藏行为；`--smoke-stems` 增加真实声部分离检查。`--preview` 禁止挂载桌面，`--audio-file` 使用无声循环文件输入，`--data-dir` 隔离测试设置；`--quit-after <毫秒>` 用于有界观察。报告与截图是本次运行的实际输出。
 
-接收者按 [预览版使用说明](../../docs/muse-preview-readme.md) 安装所需 Runtime 并解压使用。ZIP 内含对应构建源码、版本记录、第三方许可、Wallpaper Package 规范和作者 skill。
+Windows 桌面层暂时不可用时提供普通窗口预览，每五秒尝试恢复；已挂载时验证原生父窗口仍有效。Explorer 重启、睡眠、多屏与混合 DPI 的完整验收仍须逐项进行，参见 [#13](https://github.com/Italink/muse/issues/13)。
 
-## 应用结构
+## 打包
 
-- **App** 使用 Win32 消息循环管理窗口、系统托盘和单实例生命周期。首次启动显示 Hub 与系统托盘，再次启动唤回 Hub。关闭 Hub 只隐藏窗口，从托盘选择“退出”才结束进程并释放采集与壁纸资源。
-- **Hub** 在原生 Win32 窗口内嵌 WebView2，使用随应用分发的本地 HTML、CSS 和 JS。应用设置页管理全局采集模式。壁纸和挂件设置页按当前包的 Manifest 渲染控件，宿主校验并实时推送设置，按包 ID 持久化。窗口隐藏时保留当前页面和选项。
-- **网页浏览** 后续可在 Hub 加在线目录。外部网页使用独立的 WebView2 浏览上下文或系统浏览器。切换和设置 Bridge 仅接受产品自带的 Hub 页面。 [WebView2 安全指南](https://learn.microsoft.com/microsoft-edge/webview2/concepts/security)
-- **壁纸库** 首页在排序和搜索上方单独显示当前壁纸。浏览列表按名称排列全部壁纸，可按名称或 ID 搜索。点击顶部当前缩略图或浏览列表里的「使用中」卡片进入设置。点击其他缩略图打开详情，选择「应用壁纸」后切换桌面并返回首页。设置和详情左上角均可返回。Hub 各页使用同一套窗口内边距，宽窗口中的设置按分组排成两列。
-- **Wallpaper Host** 运行于主显示器，管理 WebView2 Controller、Explorer 桌面挂载和版本化 Bridge。找不到桌面层或桌面 Controller 创建失败时转为普通窗口预览。每个包使用独立的虚拟 HTTPS origin 访问本地资源。Host 拦截外部导航、外部资源请求、新窗口、下载及权限申请。包入口通过 Bridge 接收设置、分析帧和已启用的媒体数据。 [WebView2 安全指南](https://learn.microsoft.com/microsoft-edge/webview2/concepts/security)
-- **Audio Adapter** 从 `AudioSession` 或按需启动的 `muse::Stems` 消费 Analysis Frame，将当前频谱源的频谱和节奏映射到 Bridge。采集和分析按音频时钟推进，渲染消费最新快照。
+```powershell
+.\tools\package-muse.ps1 -QtRoot E:/Qt/6.12.1/msvc2022_64
+```
 
-### Engine 默认配置
-
-宿主与算法控制台统一使用 SDK 的 [AnalysisConfig 默认值](../../include/spectrum/Analysis.h)。
-
-| 参数 | 默认值 |
-| --- | --- |
-| 音源 | Windows 默认输出设备的系统混音，采样率与声道数取自 WASAPI mix format |
-| 频带布局 | 256 个对数频带，40–12,000 Hz，上限受 Nyquist 约束 |
-| 输入电平适应 | `adapt = true`，`gainDb = 0` |
-| 变窗带宽偏移 | `bandwidthOffset = 1` |
-| 显示曲线 | `peakWidth = 1.5`、`contrast = 1.2`、`valleyFloor = 0.02`、`toneWeight = 0.85` |
-| 分析时序 | 2,048 样本 FFT，256 样本 hop，变窗最长 8,192 样本 |
-
-壁纸设置的「响应强度」是渲染倍率。`Engine 分析` 分组的增益、电平适应、变窗响应、峰宽、幅度曲线、谷底阈值和原生谱体比例直接提交给 SDK，混音和分轨都使用这组设定。宿主的 Bridge 约每 16 ms 检查并发送新的分析快照。
-
-桌面挂载首轮验收目标为 Windows 11 x64 主显示器。Explorer 桌面层丢失时，Host 查找新桌面层，必要时进入窗口预览。预览状态下每隔数秒尝试挂载，收到任务栏重建或系统唤醒消息时提前尝试。恢复沿用当前 Wallpaper Package 与有效设置。桌面图标交互、Win+D、真实 Explorer 重启、睡眠恢复和 DPI 变化见 [桌面挂载与恢复验收](https://github.com/Italink/muse/issues/13)。
-
-早期 Release 样板在 Windows 11 25H2 x64 用 Spectrum Bars 的独立副本验证了切换、增益持久化和 WASAPI 频谱。当前预览版的验收记录见 [Windows 预览版规格与验收](https://github.com/Italink/muse/issues/15)。
+可传 `-StemBundle` 生成分轨版。ZIP 包含 Qt Runtime、WebEngine 子进程和资源、本地内容、构建源码、主要许可、实际 Qt SBOM 及对应 WebEngine 官方文档包中的第三方 Attributions。`build-info.json` 记录 Qt 版本和 WebEngine DLL SHA256，下载旁的 `.sha256` 校验整个 ZIP。

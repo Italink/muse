@@ -28,13 +28,13 @@
 
 `visibleWhen` 可将其他参数的 key 映射到一个值或一组允许值。所有条件满足时显示对应控件。隐藏控件保留其值，例如切回混音后仍记住分轨性能档。
 
-宿主还识别 Spectrum Bars Manifest 中的分析参数 `analysisAdapt`、`analysisGainDb`、`analysisResponse`、`analysisPeakWidth`、`analysisContrast`、`analysisValleyFloor` 和 `analysisToneWeight`。这些参数作用于 SDK 分析输出。页面自己的 `gain` 和 `releaseMs` 等参数用于绘制。
+宿主还识别「壁纸示例」Manifest 中的分析参数 `analysisAdapt`、`analysisGainDb`、`analysisResponse`、`analysisPeakWidth`、`analysisContrast`、`analysisValleyFloor` 和 `analysisToneWeight`。这些参数作用于 SDK 分析输出。页面自己的 `gain` 和 `releaseMs` 等参数用于绘制。
 
 入口与资源放在包目录内，`entry` 和 `thumbnail` 路径使用英文、数字、下划线或连字符命名，可包含用 `/` 分隔的子目录。Host 跳过格式或版本无效、入口缺失以及包含链接的包。同一 ID 优先使用内置包，分享副本要分配新 ID。发布时带齐本地资源，接收者可直接复制目录。
 
 ## Web Bridge v1
 
-页面通过 `window.chrome.webview.addEventListener('message', handler)` 注册接收器，再以 `window.chrome.webview.postMessage({type: 'ready', version: 1})` 发送就绪消息。Host 仅接受当前包主页面的 `ready`。收到后先发送完整 `settings`，随后持续发送 `audio` 快照。修改设置时重新发送完整 `settings`。切换页面后重新握手。
+页面通过 `window.muse.addEventListener('message', handler)` 注册接收器，再以 `window.muse.postMessage({type: 'ready', version: 1})` 发送就绪消息。Qt Host 同时保留 `window.chrome.webview` 兼容别名。Host 仅接受当前包主页面的 `ready`。收到后先发送完整 `settings`，随后持续发送 `audio` 快照。修改设置时重新发送完整 `settings`。切换页面后重新握手。
 
 ```json
 {"type":"settings","version":1,"values":{"accentColor":"#62D9FF","gain":1}}
@@ -56,6 +56,6 @@ Host 也可附带 `onsetPulse`，取值 `[0, 1]`，表示音头检测后随分�
 
 有封面时，建议从合成频谱预览中截取一帧，保存为约 640 × 360、至多 256 KiB 的静态图片，主体留在画面中央。缺少封面、路径校验失败或图片无法解码时，Hub 显示带壁纸名称的默认封面。封面随壁纸目录一起分享。
 
-[Spectrum Bars](spectrum-bars/) 是独立参考包。复制目录后即可用文本编辑器修改，直接双击 `index.html` 查看合成频谱。同一入口在 WebView2 中使用真实 Bridge。通过 `?silent=1` 检查静音表现，通过 `?gain=2&accentColor=%23FFCC00` 检查参数。浏览器要求 HTTP origin 的高级功能可通过任意静态服务器预览，基础模板只用经典脚本与本地资源。
+[壁纸示例](spectrum-bars/) 是独立参考包，保留音频、Engine 分析、频谱绘制、配色、布局和正在播放六组共 25 项可调参数。显示名改动不改变 `io.muse.spectrum-bars`、目录或设置 key，原有配置继续有效。复制目录后即可用文本编辑器修改，直接双击 `index.html` 查看合成频谱。同一入口在 Qt WebEngine 中使用真实 Bridge。通过 `?silent=1` 检查静音表现，通过 `?gain=2&accentColor=%23FFCC00` 检查参数。浏览器要求 HTTP origin 的高级功能可通过任意静态服务器预览，基础模板只用经典脚本与本地资源。
 
 低配置优先使用 Canvas 2D 和受限的渲染像素数。参考包将 DPR 上限设为 1.5，双击预览约 30 FPS，宿主模式在下一显示帧直接绘制频带柱高，谱形不变时跳过重复绘制。复杂效果可用 WebGL2，建议提供可调渲染分辨率及粒子或 pass 数，并在目标机器验证。首版常规包共享宿主的混音分析，分轨模型、独立浏览器和开发工具链均无需随包分发。
