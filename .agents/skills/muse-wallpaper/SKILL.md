@@ -5,6 +5,8 @@ description: 根据参考效果制作或修改 muse 音频可视化壁纸，交�
 
 # 制作 muse 壁纸
 
+需要在运行中的 muse 安装、应用或调试时，使用同发行包的 [muse-control](../muse-control/SKILL.md)，通过内置 MCP 操作并验证；无需重新编译或重启宿主。没有可调用宿主时继续离线包创作，并明确未验证 Host。
+
 1. 从参考提取构图、配色和运动规律。把视觉元素映射到频谱、重音或节拍，确定静音时的画面和需要在 Hub 暴露的参数。
 2. 阅读仓库根目录的 [Wallpaper Package v1](../../../wallpapers/README.md)，从 [参考包](../../../wallpapers/spectrum-bars/) 复制骨架到独立目录。分配唯一 `id`，在 `wallpaper.json` 声明入口、默认值和可调范围，资源使用包内相对路径。声明或修改参数时，阅读并执行[参数布局原则](../../../docs/agents/parameter-layout.md)，用 `parent` / `visibleWhen` 将条件参数嵌套在控制项下。
 3. 用 HTML/CSS 实现布局，Canvas 2D 适合柱线和纹理较少的效果，WebGL2 适合 Shader 和多层 GPU 效果。数据从 Bridge 读取，绘制使用 `requestAnimationFrame`，按实际时间做平滑并处理尺寸和 DPR 变化。

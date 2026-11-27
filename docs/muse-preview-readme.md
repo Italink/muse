@@ -20,6 +20,12 @@ Qt 6.12.1、Qt WebEngine 和 MSVC Runtime 已随包部署，无需安装 WebView
 
 ## 添加或制作壁纸
 
+### 让 Agent 直接调用 muse
+
+使用随包提供的 [.agents/skills/muse-control/SKILL.md](.agents/skills/muse-control/SKILL.md)。muse 运行时会开启仅本机可连接、带 token 认证的 MCP Server，Agent 可创建与安装壁纸包、应用、修改参数、重载、截图并读取运行错误，无需 muse 源码或 C++ 开发环境。连接信息位于 `%LOCALAPPDATA%/muse/mcp.json`，不要分享其中 token。安装后无需重启；应用与重载须等待页面就绪。详见 [Agent 控制说明](docs/muse-mcp.md)。
+
+### 手动复制目录
+
 把带 `wallpaper.json` 的完整壁纸目录复制到 `%LOCALAPPDATA%\muse\wallpapers\`，从托盘退出并重新启动 muse。壁纸及其设置按 Manifest ID 区分。
 
 双击 `wallpapers/spectrum-bars/index.html` 可以在浏览器中预览参考包。用文本编辑器即可改出自己的版本，完整格式见 [Wallpaper Package v1](wallpapers/README.md)。用 Agent 创作时，可以让它先读 [muse-wallpaper skill](.agents/skills/muse-wallpaper/SKILL.md)，再提供想要的效果参考。

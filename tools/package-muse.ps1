@@ -29,10 +29,10 @@ $changes = git -C $repository status --porcelain
 if ($LASTEXITCODE) { throw 'Could not read the working tree status.' }
 $sourcePaths = @(
     'CMakeLists.txt', 'LICENSE', 'README.md', 'AGENTS.md', 'CONTEXT.md', 'cmake', 'apps/muse', 'engine', 'include', 'tests',
-    'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper',
+    'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper', '.agents/skills/muse-control',
     'widgets/README.md', 'widgets/now-playing', '.agents/skills/muse-widget',
     '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT', '3rdparty/qt-release',
-    'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'tools/build-muse.ps1',
+    'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'docs/muse-mcp.md', 'tools/build-muse.ps1',
     'tools/package-muse.ps1', 'tools/StemBundle.ps1', 'tools/deploy-qt.ps1', 'tools/sync-widget-schema.py',
     '3rdparty/zstd-runtime/LICENSE', 'docs/agents', 'docs/adr'
 )
@@ -75,9 +75,14 @@ try {
 
     $package = (New-Item -ItemType Directory -Path (Join-Path $stage 'package')).FullName
     Get-ChildItem -LiteralPath $app | Copy-Item -Destination $package -Recurse
-    Copy-Item -LiteralPath (Join-Path $source '.agents') -Destination $package -Recurse
+    cmake -E copy_directory (Join-Path $source '.agents') (Join-Path $package '.agents')
+    if ($LASTEXITCODE) { throw 'Could not copy bundled Agent skills.' }
     $agentDocs = (New-Item -ItemType Directory -Path (Join-Path $package 'docs') -Force).FullName
-    Copy-Item -LiteralPath (Join-Path $source 'docs/agents') -Destination $agentDocs -Recurse
+    cmake -E copy_directory (Join-Path $source 'docs/agents') (Join-Path $agentDocs 'agents')
+    if ($LASTEXITCODE) { throw 'Could not copy Agent documentation.' }
+    Copy-Item -LiteralPath (Join-Path $source 'docs/muse-mcp.md') -Destination $agentDocs
+    cmake -E copy_directory (Join-Path $source 'docs/adr') (Join-Path $agentDocs 'adr')
+    if ($LASTEXITCODE) { throw 'Could not copy architecture decisions.' }
     Copy-Item -LiteralPath (Join-Path $source 'wallpapers/README.md') -Destination (Join-Path $package 'wallpapers')
     Copy-Item -LiteralPath (Join-Path $source 'widgets/README.md') -Destination (Join-Path $package 'widgets')
     Copy-Item -LiteralPath (Join-Path $source 'docs/muse-preview-readme.md') -Destination (Join-Path $package 'README.md')

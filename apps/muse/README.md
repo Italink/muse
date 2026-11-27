@@ -52,6 +52,10 @@ Bridge 使用 `window.muse.addEventListener('message', handler)` 和 `window.mus
 
 Engine 默认值仍来自 `spectrum::AnalysisConfig`；默认 256 个对数频带、40–12,000 Hz，分析依音频时钟推进，约每 16 ms 消费最新快照，不以 UI 帧率驱动分析。
 
+## Agent 控制
+
+运行中的 muse 内置本机 MCP Server，Agent 可直接校验/安装包、应用与重载壁纸、调整参数、管理挂件，并读取真实截图和页面错误。该入口与 Hub 共用状态，不另起一套业务进程。连接信息位于当前数据目录的 `mcp.json`，使用 owner-only Bearer token；仅监听 `127.0.0.1`。使用发行包的 `muse-control` skill，完整说明见 [muse Agent 控制](../../docs/muse-mcp.md)。
+
 ## 验证与预览
 
 ```powershell

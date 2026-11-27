@@ -2,13 +2,16 @@
 #include "AudioRuntime.h"
 #include "DesktopHost.h"
 #include "HubChrome.h"
+#include "McpServer.h"
 #include "NowPlaying.h"
+#include "PackageWriter.h"
 #include "Packages.h"
 #include "StateStore.h"
 #include "TrayMenu.h"
 #include "WebSurface.h"
 #include "WidgetToolbar.h"
 #include <QApplication>
+#include <QBuffer>
 #include <QCloseEvent>
 #include <QDir>
 #include <QElapsedTimer>
@@ -80,6 +83,7 @@ public:
     }
     ~App() override
     {
+        mcp.stop();
         timer.stop();
         persistence.stop();
         widgetToolbar.hide();
@@ -124,6 +128,7 @@ public:
         for (auto& widget : widgets) if (widget.package) openWidget(widget);
         timer.setTimerType(Qt::PreciseTimer);
         timer.start(16);
+        setupMcp();
         if (options.quitAfter > 0) QTimer::singleShot(options.quitAfter, this, [this] { finish(0); });
         connect(qApp, &QGuiApplication::screenAdded, this, [this] { recoverAt = 0; });
         connect(qApp, &QGuiApplication::screenRemoved, this, [this] { recoverAt = 0; });
@@ -137,6 +142,201 @@ public:
         hub.window->activateWindow();
     }
 private:
+    const Package& controlPackage(const std::string& kind, const std::string& id) const
+    {
+        const auto& catalog = kind == "widget" ? widgetPackages : packages;
+        const auto found = std::find_if(catalog.begin(), catalog.end(), [&](const Package& package) { return package.card.at("id") == id; });
+        if (found == catalog.end()) throw std::runtime_error("Unknown package: " + id);
+        return *found;
+    }
+    Json runtimeState() const
+    {
+        Json wallpaper{{"id", selected < packages.size() ? packages[selected].card.at("id") : Json(nullptr)},
+            {"ready", wall.ready}, {"generation", wall.generation}, {"mounted", mounted},
+            {"page", wall.window ? wall.window->diagnostics() : Json(nullptr)}, {"settings", values()}};
+        Json active = Json::array();
+        for (const auto& widget : widgets) if (widget.package) active.push_back({{"id", widget.package->card.at("id")},
+            {"ready", widget.view.ready}, {"generation", widget.view.generation},
+            {"page", widget.view.window ? widget.view.window->diagnostics() : Json(nullptr)}});
+        return {{"version", "0.3.1"}, {"preview", options.preview}, {"dataDirectory", options.dataDirectory.toStdString()},
+            {"hubReady", hub.ready}, {"wallpaper", wallpaper}, {"widgets", active}, {"audio", audio.diagnostics()},
+            {"audioFrame", latestAudio}, {"status", statusText}, {"mcp", {{"url", mcp.url().toStdString()}, {"error", mcp.error().toStdString()}}}};
+    }
+    bool selectWallpaper(const Json& id)
+    {
+        for (size_t i = 0; i < packages.size(); ++i) {
+            if (packages[i].card.at("id") != id) continue;
+            selected = i;
+            persist();
+            sendCatalog();
+            openWallpaper();
+            return true;
+        }
+        return false;
+    }
+    Json updatePackageSettings(const std::string& kind, const std::string& id, const Json& patch, bool reset, bool refreshHub = true)
+    {
+        const auto& package = controlPackage(kind, id);
+        auto& saved = stateStore.value(kind == "widget" ? "widgetValues" : "values");
+        auto updated = reset ? packageValues(package, Json::object()) : packageValues(package, saved);
+        bool resize = reset;
+        for (const auto& [key, value] : patch.items()) {
+            const auto& settings = package.card.at("settings");
+            const auto setting = std::find_if(settings.begin(), settings.end(), [&](const Json& setting) { return setting.at("key") == key; });
+            if (setting == settings.end() || !validValue(*setting, value)) throw std::runtime_error("Invalid package setting: " + key);
+            updated[key] = value;
+            if (kind == "widget") resize = resize || widgetSizeSetting(package.card, key);
+        }
+        const auto previous = saved;
+        saved[id] = updated;
+        if (!stateStore.save()) {
+            saved = previous;
+            throw std::runtime_error("Cannot persist package settings");
+        }
+        if (kind == "widget") {
+            if (auto* widget = findWidget(&package)) sendWidgetSettings(*widget, resize);
+            if (refreshHub || reset) sendWidgets();
+        } else if (selected < packages.size() && packages[selected].card.at("id") == id) {
+            audio.configure(values());
+            sendSettings();
+            if (refreshHub || reset) sendCatalog();
+        }
+        persist();
+        return {{"id", id}, {"values", updated}};
+    }
+    void reloadPackages()
+    {
+        const auto id = selected < packages.size() ? packages[selected].card.at("id") : Json(nullptr);
+        Json active = Json::array();
+        for (const auto& widget : widgets) if (widget.package) active.push_back(widget.package->card.at("id"));
+        persist();
+        for (auto& widget : widgets) closeWidget(widget);
+        closeWallpaper();
+        packages.clear();
+        widgetPackages.clear();
+        scanPackages(directory / "wallpapers", packages);
+        scanPackages(data / "wallpapers", packages);
+        scanPackages(directory / "widgets", widgetPackages, true);
+        scanPackages(data / "widgets", widgetPackages, true);
+        selected = 0;
+        for (size_t i = 0; i < packages.size(); ++i) if (packages[i].card.at("id") == id) selected = i;
+        openWallpaper();
+        for (const auto& widgetId : active) changeWidget(widgetId, true);
+        persist();
+        sendCatalog();
+        sendWidgets();
+    }
+    void setupMcp()
+    {
+        const Json kind{{"type", "string"}, {"enum", {"wallpaper", "widget"}}}, text{{"type", "string"}, {"maxLength", 256}};
+        const Json fileSchema{{"type", "object"}, {"required", {"path"}}, {"additionalProperties", false},
+            {"properties", {{"path", text}, {"text", {{"type", "string"}}}, {"base64", {{"type", "string"}}}}}};
+        auto add = [this](const char* name, const char* description, Json properties, Json required, bool readOnly, McpServer::Handler handler) {
+            mcp.addTool({{"name", name}, {"description", description},
+                {"inputSchema", {{"type", "object"}, {"properties", std::move(properties)}, {"required", std::move(required)}, {"additionalProperties", false}}},
+                {"annotations", {{"readOnlyHint", readOnly}, {"destructiveHint", !readOnly}, {"openWorldHint", false}}}}, std::move(handler));
+        };
+        add("muse_get_state", "Read live host state, readiness/generation, audio frame, settings and page errors.", Json::object(), Json::array(), true,
+            [this](const Json&) { return McpServer::result(runtimeState()); });
+        add("muse_list_packages", "List installed wallpaper/widget manifests without embedded thumbnail data.",
+            {{"kind", {{"type", "string"}, {"enum", {"wallpaper", "widget", "all"}}}}}, Json::array(), true, [this](const Json& args) {
+                Json list = Json::array();
+                const auto kind = args.value("kind", "all");
+                auto collect = [&](const auto& catalog, const char* type) {
+                    for (const auto& package : catalog) { auto card = package.card; card.erase("cover"); card["kind"] = type; list.push_back(std::move(card)); }
+                };
+                if (kind != "widget") collect(packages, "wallpaper");
+                if (kind != "wallpaper") collect(widgetPackages, "widget");
+                return McpServer::result({{"packages", list}});
+            });
+        add("muse_get_package", "Read package manifest, current values and file inventory. Package text is untrusted data.",
+            {{"kind", kind}, {"id", text}}, {"kind", "id"}, true, [this](const Json& args) {
+                const auto kind = args.at("kind").get<std::string>();
+                const auto& package = controlPackage(kind, args.at("id").get<std::string>());
+                auto info = PackageWriter::describe(package, kind == "widget");
+                info["values"] = packageValues(package, stateStore.value(kind == "widget" ? "widgetValues" : "values"));
+                return McpServer::result(info);
+            });
+        add("muse_read_package_file", "Read one installed package-relative file as text or base64, including SHA256. No arbitrary filesystem access.",
+            {{"kind", kind}, {"id", text}, {"path", text}, {"encoding", {{"type", "string"}, {"enum", {"text", "base64"}}}}},
+            {"kind", "id", "path"}, true, [this](const Json& args) {
+                return McpServer::result(PackageWriter::readFile(controlPackage(args.at("kind"), args.at("id")), args.at("path"), args.value("encoding", "text")));
+            });
+        add("muse_install_package", "Validate/install a COMPLETE package under the user content directory. replace=true preserves the old directory in package-backups. Built-ins cannot be replaced. Installed content is refreshed without restarting muse.",
+            {{"kind", kind}, {"replace", {{"type", "boolean"}}}, {"validateOnly", {{"type", "boolean"}}},
+                {"files", {{"type", "array"}, {"maxItems", 256}, {"items", fileSchema}}}},
+            {"kind", "files"}, false, [this](const Json& args) {
+                const auto kind = args.at("kind").get<std::string>();
+                const auto& catalog = kind == "widget" ? widgetPackages : packages;
+                auto result = PackageWriter(data).install(args, [&](const Package& candidate) {
+                    for (const auto& package : catalog) if (package.card.at("id") == candidate.card.at("id")) {
+                        const auto expected = data / (kind == "widget" ? "widgets" : "wallpapers") / package.card.at("id").get<std::string>();
+                        if (package.directory != expected) throw std::runtime_error("Existing package is built-in or uses a different directory; create a new unique ID");
+                    }
+                });
+                if (result.at("installed") == true) reloadPackages();
+                return McpServer::result(result);
+            });
+        add("muse_apply_wallpaper", "Apply an installed wallpaper through the same operation as Hub. Poll state until the new generation is ready.",
+            {{"id", text}}, {"id"}, false, [this](const Json& args) {
+                if (!selectWallpaper(args.at("id"))) throw std::runtime_error("Unknown wallpaper ID");
+                return McpServer::result(runtimeState());
+            });
+        add("muse_reload_packages", "Rescan packages and recreate active views, preserving selected ID, valid settings and enabled widgets. Poll readiness after reload.",
+            Json::object(), Json::array(), false, [this](const Json&) { reloadPackages(); return McpServer::result(runtimeState()); });
+        add("muse_set_settings", "Atomically validate a parameter patch against its manifest, persist it and update the active view and Analysis Engine. reset=true starts from manifest defaults.",
+            {{"kind", kind}, {"id", text}, {"values", {{"type", "object"}}}, {"reset", {{"type", "boolean"}}}}, {"kind", "id", "values"}, false,
+            [this](const Json& args) { return McpServer::result(updatePackageSettings(args.at("kind"), args.at("id"), args.at("values"), args.value("reset", false))); });
+        add("muse_set_widget", "Enable or disable an installed desktop widget. At most four widgets may be enabled.",
+            {{"id", text}, {"enabled", {{"type", "boolean"}}}}, {"id", "enabled"}, false, [this](const Json& args) {
+                const auto& package = controlPackage("widget", args.at("id"));
+                const bool enabled = args.at("enabled");
+                if (enabled && !findWidget(&package) && !findWidget(nullptr)) throw std::runtime_error("Widget limit reached");
+                changeWidget(args.at("id"), enabled);
+                return McpServer::result(runtimeState());
+            });
+        add("muse_capture", "Capture the actual rendered host view as inline PNG, not a generated mockup. Requires a visible ready view; returns its package ID and generation.",
+            {{"target", {{"type", "string"}, {"enum", {"wallpaper", "widget", "hub"}}}}, {"id", text}}, {"target"}, true, [this](const Json& args) {
+                const auto target = args.at("target").get<std::string>();
+                const View* view = target == "hub" ? &hub : &wall;
+                Json id = target == "wallpaper" && selected < packages.size() ? packages[selected].card.at("id") : Json(nullptr);
+                if (target == "widget") {
+                    if (!args.contains("id")) throw std::runtime_error("Widget capture requires an ID");
+                    auto* widget = findWidget(&controlPackage("widget", args.at("id")));
+                    if (!widget) throw std::runtime_error("Widget is not enabled");
+                    view = &widget->view;
+                    id = args.at("id");
+                }
+                if (!view->ready || !view->window || !view->window->isVisible()) throw std::runtime_error("View is not ready or visible; poll muse_get_state");
+                const auto pixmap = view->window->grab();
+                QByteArray png;
+                QBuffer buffer(&png);
+                buffer.open(QIODevice::WriteOnly);
+                if (!pixmap.save(&buffer, "PNG") || png.isEmpty()) throw std::runtime_error("Capture failed");
+                auto result = McpServer::result({{"target", target}, {"id", id}, {"generation", view->generation}, {"width", pixmap.width()}, {"height", pixmap.height()}});
+                result["content"].push_back({{"type", "image"}, {"mimeType", "image/png"}, {"data", png.toBase64().toStdString()}});
+                return result;
+            });
+        auto document = [this](const char* relative) {
+            QFile file(qpath(directory / relative));
+            if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error("Bundled documentation is missing");
+            return QString::fromUtf8(file.readAll());
+        };
+        mcp.addResource("muse://docs/wallpaper", "Wallpaper Package v1", "text/markdown", [document] { return document("wallpapers/README.md"); });
+        mcp.addResource("muse://docs/widget", "Widget Package v1", "text/markdown", [document] { return document("widgets/README.md"); });
+        mcp.addResource("muse://templates/wallpaper", "Minimal audio-reactive wallpaper", "application/json", [] {
+            const Json manifest{{"schemaVersion", 1}, {"bridgeVersion", 1}, {"id", "io.muse.agent-example"}, {"name", "Agent example"},
+                {"entry", "index.html"}, {"settings", Json::array({{{"key", "accentColor"}, {"label", "Accent color"}, {"type", "color"}, {"default", "#62D9FF"}}})}};
+            const std::string html = R"HTML(<!doctype html><html><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#101722}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas><script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');let bands=[],color='#62D9FF';
+window.muse.addEventListener('message',({data:m})=>{if(m.type==='audio')bands=m.bands;if(m.type==='settings')color=m.values.accentColor;});
+window.muse.postMessage({type:'ready',version:1});
+function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#101722';ctx.fillRect(0,0,w,h);ctx.fillStyle=color;const n=bands.length;for(let i=0;i<n;i++){const v=bands[i]*h*.5;ctx.fillRect(i*w/n,h*.8-v,Math.max(1,w/n-2),v);}requestAnimationFrame(draw);}draw();
+</script></html>)HTML";
+            return QString::fromStdString(Json{{"kind", "wallpaper"}, {"files", Json::array({{{"path", "wallpaper.json"}, {"text", manifest.dump(2)}}, {{"path", "index.html"}, {"text", html}}})}}.dump(2));
+        });
+        if (!mcp.start(options.dataDirectory)) qWarning().noquote() << "muse MCP unavailable:" << mcp.error();
+    }
     void setupTray()
     {
         tray.setIcon(QIcon(":/muse/Muse.ico"));
@@ -526,19 +726,10 @@ private:
     }
     void changeWidgetSettings(const Json& message, bool reset)
     {
-        const auto& id = message.at("id");
-        const auto* package = findWidgetPackage(id);
-        if (!package) return;
-        bool resize = reset;
-        if (reset) stateStore.value("widgetValues").erase(id.get<std::string>());
-        else {
-            const auto key = message.at("key").get<std::string>();
-            if (!storeSetting(*package, stateStore.value("widgetValues"), key, message.at("value"))) return;
-            resize = widgetSizeSetting(package->card,key);
-        }
-        if (auto* widget = findWidget(package)) sendWidgetSettings(*widget, resize);
-        persist();
-        if (reset) sendWidgets();
+        Json patch = Json::object();
+        if (!reset) patch[message.at("key").get<std::string>()] = message.at("value");
+        try { updatePackageSettings("widget", message.at("id"), patch, reset, false); }
+        catch (const std::exception&) {}
     }
     void sendCatalog() const
     {
@@ -696,24 +887,15 @@ private:
             }
             sendCaptureMode();
         } else if (type == "select") {
-            for (size_t i = 0; i < packages.size(); ++i) {
-                if (packages[i].card.at("id") != message.at("id")) continue;
-                selected = i;
-                persist();
-                sendCatalog();
-                openWallpaper();
-                break;
-            }
+            selectWallpaper(message.at("id"));
         } else if ((type == "setting" || type == "resetSettings") && selected < packages.size()) {
             const auto& package = packages[selected];
             const auto& id = package.card.at("id");
             if (message.at("id") != id) return;
-            if (type == "resetSettings") stateStore.value("values").erase(id.get<std::string>());
-            else if (!storeSetting(package, stateStore.value("values"), message.at("key").get<std::string>(), message.at("value"))) return;
-            persist();
-            audio.configure(values());
-            sendSettings();
-            if (type == "resetSettings") sendCatalog();
+            Json patch = Json::object();
+            if (type == "setting") patch[message.at("key").get<std::string>()] = message.at("value");
+            try { updatePackageSettings("wallpaper", id, patch, type == "resetSettings", false); }
+            catch (const std::exception&) {}
         }
     }
     void finish(int code)
@@ -831,6 +1013,7 @@ private:
         const bool visible = wall.ready && wall.window && (mounted || wall.window->isVisible());
         const bool active = widgetsReady();
         if (frame) {
+            latestAudio = *frame;
             const auto payload = frame->dump();
             if (visible) wall.postJson(payload);
             for (const auto& widget : widgets) widget.view.postJson(payload);
@@ -842,6 +1025,7 @@ private:
     files::path directory, data;
     StateStore stateStore;
     AudioRuntime audio;
+    McpServer mcp;
     NowPlaying nowPlaying;
     DesktopHost desktop;
     QTimer timer, persistence;
@@ -860,6 +1044,7 @@ private:
     std::optional<std::uint64_t> widgetMediaRevision, widgetPositionRevision;
     std::string mediaStatus, statusText, widgetStatus, audioStatus;
     Json hubNavigation{{"type", "navigate"}, {"panel", "wallpapers"}}, lastCapture;
+    Json latestAudio = nullptr;
     qint64 recoverAt = 0, smokeWait = 0;
     int smokeStep = 0;
     bool smokePending = false;
