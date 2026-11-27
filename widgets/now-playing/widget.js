@@ -1,269 +1,176 @@
 const bridge = window.muse ?? window.chrome?.webview;
-const title = document.querySelector('#title');
-const artist = document.querySelector('#artist');
-const cover = document.querySelector('#cover');
-const artwork = document.querySelector('.art');
-const player = document.querySelector('.player');
-const lyrics = document.querySelector('#lyrics');
-const lyric = document.querySelector('#lyric');
-const nextLyric = document.querySelector('#next-lyric');
-const canvas = document.querySelector('#spectrum');
-const context = canvas.getContext('2d');
+const query = new URLSearchParams(location.search);
+const preview = !bridge, silent = query.get('silent') === '1';
 const root = document.documentElement;
-
-const settings = {
-  padding: 7, trackGap: 8, rowGap: 4, textAlign: 'left',
-  showCover: true, coverSize: 44, coverRadius: 8, showArtist: true, showAlbum: false,
-  titleSize: 15, subtitleSize: 12, showLyrics: true, lyricLines: 'single', lyricSize: 12, lyricsOffsetMs: 0,
-  showSpectrum: true, spectrumMode: 'bars', barCount: 44, barWidth: 55, lineWidth: 1.5,
-  spectrumGain: 1, spectrumReleaseMs: 0, spectrumHeight: 100, spectrumOpacity: 92,
-  spectrumPalette: 'theme', spectrumColor: '#98AAFF', spectrumEndColor: '#7EE7D0',
-  theme: 'hub', customColors: false, backgroundColor: '#171C29', textColor: '#F1F4FF', mutedColor: '#AAB5CB',
-};
-const layoutProperties = {
-  padding: '--padding', trackGap: '--track-gap', rowGap: '--row-gap', coverSize: '--cover-size',
-  coverRadius: '--cover-radius', titleSize: '--title-size', subtitleSize: '--subtitle-size', lyricSize: '--lyric-size',
-};
-const sampleColors = {backgroundColor: '--surface', textColor: '--text', mutedColor: '--muted'};
-let track = {};
-let timeline;
-let cues = [];
-let lyricTimer;
-let bands = [];
-let levels = new Float32Array(settings.barCount);
-let streamId;
-let awaitingFrame = false;
-let lastPaint = -Infinity;
-let hubLight = false;
-let light = false;
-
-function renderTrack() {
-  title.textContent = track.title || '暂无曲目';
-  const byline = [settings.showArtist && track.artist, settings.showAlbum && track.album].filter(Boolean).join(' · ');
-  artist.textContent = byline;
-  artist.hidden = !byline;
-  artwork.hidden = !settings.showCover;
-  player.classList.toggle('without-cover', !settings.showCover);
-  const image = settings.showCover && /^data:image\/(png|jpeg);base64,/.test(track.cover ?? '') ? track.cover : '';
-  if (image) {
-    if (cover.getAttribute('src') !== image) {
-      cover.hidden = true;
-      cover.src = image;
-    }
-  } else {
-    cover.removeAttribute('src');
-    cover.hidden = true;
-  }
-}
-
-cover.addEventListener('load', () => { cover.hidden = false; });
-cover.addEventListener('error', () => { cover.hidden = true; });
-
-function parseLrc(body) {
-  const offset = Number(body.match(/\[offset\s*:\s*([+-]?\d+)\]/i)?.[1] ?? 0) / 1000;
-  const result = [];
-  for (const row of body.split(/\r?\n/)) {
-    const stamps = [...row.matchAll(/\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]/g)];
-    if (!stamps.length) continue;
-    const last = stamps.at(-1);
-    const words = row.slice(last.index + last[0].length).trim();
-    for (const [, minute, second, fraction] of stamps) {
-      const time = Number(minute) * 60 + Number(second) + Number('0.' + (fraction || '0')) + offset;
-      result.push({time, words});
-    }
-  }
-  return result.sort((a, b) => a.time - b.time);
-}
-
-function setLyricText(current, next = '') {
-  if (lyric.textContent !== current) lyric.textContent = current;
-  if (nextLyric.textContent !== next) nextLyric.textContent = next;
-  lyrics.hidden = !current;
-  nextLyric.hidden = !next;
-}
-
-function renderLyrics() {
-  clearTimeout(lyricTimer);
-  if (!settings.showLyrics || !cues.length || !Number.isFinite(timeline?.position)) {
-    setLyricText('');
-    return;
-  }
-  const rate = timeline.playing && Number.isFinite(timeline.rate) ? timeline.rate : 0;
-  const duration = timeline.duration > 0 ? timeline.duration : Infinity;
-  const now = Math.min(duration, Math.max(0, timeline.position + (performance.now() - timeline.received) * rate / 1000));
-  const advance = settings.lyricsOffsetMs / 1000;
-  const position = now + advance;
-  let start = 0;
-  let end = cues.length;
-  while (start < end) {
-    const middle = (start + end) >>> 1;
-    if (cues[middle].time <= position) start = middle + 1;
-    else end = middle;
-  }
-  const current = cues[start - 1]?.words ?? '';
-  const upcoming = cues[start];
-  setLyricText(current, current && settings.lyricLines === 'next' ? upcoming?.words ?? '' : '');
-  if (rate > 0 && upcoming && upcoming.time <= duration + advance) {
-    const timeout = Math.max(16, Math.min(2147483647, (upcoming.time - position) * 1000 / rate));
-    lyricTimer = setTimeout(renderLyrics, timeout);
-  }
-}
-
+const canvas = document.querySelector('#spectrum');
+const settings = {...window.museWidgetDefaults};
+const stats = window.museWidgetStats = {frames:0, drawMs:0, maxDrawMs:0};
+let bands = [], streamId = '', levels = new Float64Array(settings.barCount);
+let hubLight = false, frame = 0, watchdog = 0, dirty = true, lastPaint = -Infinity, receivedAt = -Infinity;
+let width = 0, height = 0, ratio = 1, settingsSignature = '';
+let renderPadding = 0, requestedPadding = -1, hostViewport = false;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const tau = Math.PI * 2;
+const gpu = window.museWidgetRenderer = new window.MuseSpectrumGpu(canvas,() => {dirty=true; invalidate();});
+stats.renderer = gpu.info;
+if (preview) root.dataset.preview = '';
 function invalidate() {
-  if (awaitingFrame || !settings.showSpectrum) return;
-  awaitingFrame = true;
-  requestAnimationFrame(draw);
+  if (!frame && !document.hidden) frame = requestAnimationFrame(render);
 }
-
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const nextRatio = Math.min(devicePixelRatio || 1, settings.pixelRatio);
+  const changed = width !== rect.width || height !== rect.height || ratio !== nextRatio;
+  width = rect.width; height = rect.height; ratio = nextRatio;
+  const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+  }
+  if (changed) { dirty = true; invalidate(); }
+}
 function applyTheme() {
-  light = settings.theme === 'hub' ? hubLight : settings.theme === 'light';
+  const light = settings.theme === 'hub' ? hubLight : settings.theme === 'light';
   root.dataset.theme = light ? 'light' : 'dark';
-  for (const [key, property] of Object.entries(sampleColors)) {
-    root.style.setProperty(property, settings.customColors ? settings[key] : '');
-  }
-  invalidate();
+  if (settings.spectrumPalette === 'theme') { dirty = true; invalidate(); }
 }
-
+function updateRenderPadding() {
+  const padding = settings.showSpectrum && settings.bloomStrength > 0
+    ? Math.ceil(16 + 3 * settings.bloomRadius + 12 * Math.sqrt(settings.bloomStrength / 100)) : 0;
+  if (preview) renderPadding = padding;
+  else if (requestedPadding !== padding) {
+    requestedPadding = padding;
+    bridge.postMessage({type:'renderPadding',version:1,padding});
+  }
+  const radial = settings.spectrumLayout === 'radial';
+  root.style.setProperty('--preview-width', ((radial ? settings.ringWindowWidth : settings.windowWidth) + 2 * renderPadding) + 'px');
+  root.style.setProperty('--preview-height', ((radial ? settings.ringWindowHeight : settings.windowHeight) + 2 * renderPadding) + 'px');
+}
 function applySettings(values) {
-  Object.assign(settings, values);
-  for (const [key, property] of Object.entries(layoutProperties)) {
-    root.style.setProperty(property, settings[key] + 'px');
+  for (const item of window.museWidgetSchema) {
+    const value = values[item.key];
+    if (item.type === 'number' && Number.isFinite(value)) settings[item.key] = clamp(value,item.min,item.max);
+    else if (item.type === 'boolean' && typeof value === 'boolean') settings[item.key] = value;
+    else if (item.type === 'color' && /^#[a-f0-9]{6}$/i.test(value)) settings[item.key] = value;
+    else if (item.type === 'select' && item.options.some(option => option.value === value)) settings[item.key] = value;
   }
-  root.style.setProperty('--text-align', settings.textAlign);
-  canvas.hidden = !settings.showSpectrum;
+  const signature = JSON.stringify(settings);
+  if (signature === settingsSignature) return;
+  settingsSignature = signature;
   const count = Math.round(settings.barCount);
-  if (levels.length !== count) levels = new Float32Array(count);
-  applyTheme();
-  renderTrack();
-  renderLyrics();
+  if (levels.length !== count) levels = new Float64Array(count);
+  updateRenderPadding();
+  applyTheme(); resize(); dirty = true; invalidate();
 }
-
-function spectrumBrush(width, height) {
-  if (settings.spectrumPalette === 'solid') return settings.spectrumColor;
-  const gradient = context.createLinearGradient(0, height, width, 0);
-  if (settings.spectrumPalette === 'theme') {
-    gradient.addColorStop(0, light ? '#445eb3' : '#98aaff');
-    gradient.addColorStop(1, light ? '#067d82' : '#7ee7d0');
-  } else {
-    gradient.addColorStop(0, settings.spectrumColor);
-    gradient.addColorStop(1, settings.spectrumEndColor);
-  }
-  return gradient;
+function receiveAudio(data) {
+  const changed = streamId !== data.streamId || bands.length !== data.bands.length || data.bands.some((v,i) => v !== bands[i]);
+  if (streamId !== data.streamId) { levels.fill(0); dirty = true; }
+  streamId = data.streamId; bands = data.bands; receivedAt = performance.now();
+  if (changed && settings.showSpectrum) invalidate();
+  if (!watchdog && bands.length) watchdog = setTimeout(expireAudio,510);
 }
-
-function updateLevels(elapsed) {
+function expireAudio() {
+  watchdog = 0;
+  const remaining = 505 - (performance.now() - receivedAt);
+  if (remaining > 0 && bands.length) watchdog = setTimeout(expireAudio,remaining);
+  else if (bands.length || levels.some(value => value !== 0)) { bands = []; dirty = true; invalidate(); }
+}
+function frequencyIndex(index) {
+  const count = levels.length;
+  const unique = settings.spectrumMirror ? Math.ceil(count / 2) : count;
+  let group = !settings.spectrumMirror ? index : settings.spectrumLayout === 'radial'
+    ? Math.min(index,count - 1 - index) : Math.floor(Math.abs(index - (count - 1) / 2));
+  if (settings.frequencyReverse) group = unique - 1 - group;
+  return {group,unique};
+}
+function updateLevels(elapsed, active) {
+  const decay = active && settings.spectrumReleaseMs > 0 ? Math.exp(-Math.min(elapsed,1000) / settings.spectrumReleaseMs) : 0;
   let falling = false;
-  const decay = settings.spectrumReleaseMs > 0 ? Math.exp(-elapsed / settings.spectrumReleaseMs) : 0;
-  for (let i = 0; i < levels.length; ++i) {
-    const low = Math.floor(i * bands.length / levels.length);
-    const high = Math.ceil((i + 1) * bands.length / levels.length);
-    let target = 0;
-    for (let bin = low; bin < high; ++bin) target = Math.max(target, Number(bands[bin]) || 0);
-    target = Math.pow(Math.min(target * settings.spectrumGain, 1), 0.65);
-    const distance = Math.max(0, levels[i] - target) * decay;
-    if (distance > 0.002) falling = true;
-    levels[i] = distance > 0.002 ? target + distance : target;
+  for (let i = 0; i < levels.length; i++) {
+    const {group,unique} = frequencyIndex(i);
+    const low = Math.floor(group * bands.length / unique), high = Math.max(low + 1,Math.floor((group + 1) * bands.length / unique));
+    let peak = 0;
+    if (active && settings.showSpectrum) for (let j = low; j < high; j++) peak = Math.max(peak,Number(bands[j]) || 0);
+    const target = Math.pow(clamp(peak * settings.spectrumGain,0,1),settings.amplitudeCurve);
+    let value = Math.max(target,levels[i] * decay);
+    if (Math.abs(value - target) < .0001) value = target;
+    falling ||= value > target;
+    if (levels[i] !== value) {levels[i] = value; dirty = true;}
   }
   return falling;
 }
-
-function drawBars(width, height, plotHeight) {
-  const step = width / levels.length;
-  const span = Math.max(1, Math.floor(step * settings.barWidth / 100));
-  for (let i = 0; i < levels.length; ++i) {
-    const bar = Math.round(1 + levels[i] * plotHeight);
-    context.fillRect(Math.round(i * step + (step - span) / 2), height - bar, span, bar);
+function geometry() {
+  const contentWidth = Math.max(1,width - 2 * renderPadding), contentHeight = Math.max(1,height - 2 * renderPadding);
+  const guard = settings.padding + Math.max(settings.lineWidth,settings.baselineWidth);
+  const padding = Math.min(guard,Math.min(contentWidth,contentHeight) / 2 - .5);
+  const left = renderPadding + padding, top = renderPadding + padding;
+  const w = Math.max(1,contentWidth - padding * 2), h = Math.max(1,contentHeight - padding * 2);
+  if (settings.spectrumLayout === 'radial') {
+    const cx = left + w * settings.ringX / 100, cy = top + h * settings.ringY / 100;
+    const outer = Math.max(.5,Math.min(cx - left,width - left - cx,cy - top,height - top - cy));
+    const radius = outer * settings.ringRadius / 100;
+    const direction = settings.ringDirection;
+    const inward = Math.max(0,radius - Math.max(2,settings.lineWidth/2+1)), outward = outer-radius;
+    const amplitude = (direction==='both' ? Math.min(inward,outward) : direction==='in' ? inward : outward) * settings.spectrumHeight/100;
+    return {layout:'radial',cx,cy,radius,outer,direction,amplitude,hole:direction==='out' ? radius : radius-amplitude,
+      rotation:settings.ringRotation * Math.PI / 180 - Math.PI / 2,padding,width,height};
   }
+  const direction = settings.linearDirection;
+  const span = w * settings.plotWidth / 100, base = top + h * (direction==='both' ? settings.bidirectionalBaseline : settings.baseline) / 100;
+  const up = base-top, down = height-top-base;
+  const amplitude = (direction==='both' ? Math.min(up,down) : direction==='up' ? up : down) * settings.spectrumHeight/100;
+  return {layout:'linear',x:(width - span) / 2,span,base,direction,amplitude,padding,width,height};
 }
-
-function drawLine(width, height, plotHeight, scale, opacity) {
-  context.beginPath();
-  context.moveTo(0, height - 1 - levels[0] * plotHeight);
-  for (let i = 1; i < levels.length; ++i) {
-    context.lineTo(i * (width - 1) / (levels.length - 1), height - 1 - levels[i] * plotHeight);
-  }
-  context.lineWidth = settings.lineWidth * scale;
-  context.lineJoin = 'round';
-  context.stroke();
-  if (settings.spectrumMode === 'area') {
-    context.lineTo(width - 1, height);
-    context.lineTo(0, height);
-    context.closePath();
-    context.globalAlpha = opacity * 0.28;
-    context.fill();
-  }
+function palette() {
+  const light = root.dataset.theme === 'light';
+  let colors = settings.spectrumPalette === 'theme' ? light ? ['#445EB3','#067D82'] : ['#98AAFF','#7EE7D0'] : [settings.spectrumColor,settings.spectrumEndColor];
+  if (settings.spectrumPalette === 'solid') colors[1]=colors[0];
+  return settings.frequencyReverse ? colors.reverse() : colors;
 }
-
-function draw(now) {
-  if (!settings.showSpectrum) {
-    awaitingFrame = false;
-    return;
-  }
-  const elapsed = now - lastPaint;
-  if (elapsed < 27) {
-    requestAnimationFrame(draw);
-    return;
-  }
-  awaitingFrame = false;
-  lastPaint = now;
-  const scale = Math.min(devicePixelRatio, 1.5);
-  const width = Math.round(canvas.clientWidth * scale);
-  const height = Math.round(canvas.clientHeight * scale);
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
-  if (!width || !height) return;
-  const falling = updateLevels(elapsed);
-  const opacity = settings.spectrumOpacity / 100;
-  const plotHeight = (height - 1) * settings.spectrumHeight / 100;
-  context.clearRect(0, 0, width, height);
-  context.fillStyle = context.strokeStyle = spectrumBrush(width, height);
-  context.globalAlpha = opacity;
-  if (settings.spectrumMode === 'bars') drawBars(width, height, plotHeight);
-  else drawLine(width, height, plotHeight, scale, opacity);
-  context.globalAlpha = 1;
-  if (falling) invalidate();
+function paint() {
+  const began=performance.now(), g=geometry();
+  window.museWidgetGeometry=g;
+  if (!gpu.draw(g,levels,settings,palette())) return;
+  stats.frames++;
+  const cost=performance.now()-began;
+  stats.drawMs+=cost; stats.maxDrawMs=Math.max(stats.maxDrawMs,cost);
 }
-
-new ResizeObserver(invalidate).observe(canvas);
+function render(time) {
+  frame = 0;
+  const elapsed = time - lastPaint;
+  if (elapsed < 1000 / Number(settings.frameRate) - .5) {invalidate(); return;}
+  lastPaint = time;
+  if (preview && !silent && settings.showSpectrum) {
+    bands = Array.from({length:256},(_,i) => (.08 + .7 * Math.pow(Math.max(0,Math.sin(i / 255 * 13 - time / 850)),6)) * (1 - .65 * i / 255));
+  }
+  const active = (preview && !silent) || (bands.length > 0 && time - receivedAt < 505);
+  const falling = updateLevels(elapsed,active);
+  if (dirty) {dirty = false; paint();}
+  if ((preview && !silent && settings.showSpectrum) || falling) invalidate();
+}
+new ResizeObserver(resize).observe(canvas);
+window.addEventListener('resize',resize);
+window.addEventListener('visibilitychange',() => {if (!document.hidden) {dirty = true; invalidate();}});
 if (bridge) {
-  bridge.addEventListener('message', ({data}) => {
-    if (data?.type === 'theme') {
-      hubLight = data.light;
-      applyTheme();
-      return;
-    }
+  bridge.addEventListener('message',({data}) => {
+    if (data?.type === 'theme') {hubLight = Boolean(data.light); applyTheme(); return;}
     if (data?.version !== 1) return;
-    if (data.type === 'settings') {
-      applySettings(data.values);
-    } else if (data.type === 'media') {
-      track = data;
-      cues = parseLrc(data.lyrics ?? '');
-      timeline = undefined;
-      renderTrack();
-      renderLyrics();
-    } else if (data.type === 'mediaPosition') {
-      timeline = {...data, received: performance.now()};
-      renderLyrics();
-    } else if (data.type === 'audio' && Array.isArray(data.bands)) {
-      if (data.streamId !== streamId) {
-        streamId = data.streamId;
-        levels.fill(0);
-      }
-      if (bands.length || data.bands.length) invalidate();
-      bands = data.bands;
-    }
+    if (data.type === 'viewport' && Number.isInteger(data.renderPadding) && data.renderPadding >= 0 && data.renderPadding <= 256) {
+      const changed = !hostViewport || renderPadding !== data.renderPadding;
+      if (!hostViewport) { hostViewport = true; requestedPadding = -1; }
+      renderPadding = data.renderPadding;
+      updateRenderPadding();
+      if (changed) { resize(); dirty = true; invalidate(); }
+    } else if (data.type === 'settings' && data.values) applySettings(data.values);
+    else if (data.type === 'audio' && Array.isArray(data.bands)) receiveAudio(data);
   });
-  bridge.postMessage({type: 'ready', version: 1});
+  bridge.postMessage({type:'ready',version:1});
 } else {
-  track = {title: '挂件示例预览', artist: 'muse'};
-  cues = parseLrc('[00:00.00]让光和声音在这里重合\n[00:05.00]下一段旋律正在展开');
-  timeline = {position: 0, duration: 0, playing: true, rate: 1, received: performance.now()};
-  applySettings({});
-  const animate = now => {
-    bands = Array.from({length: 64}, (_, i) =>
-      Math.pow(0.5 + 0.5 * Math.sin(i * 0.22 - now / 190), 2) * (0.9 - 0.65 * i / 64));
-    invalidate();
-    requestAnimationFrame(animate);
-  };
-  requestAnimationFrame(animate);
+  const values = {};
+  for (const item of window.museWidgetSchema) {
+    if (!query.has(item.key)) continue;
+    const value = query.get(item.key);
+    values[item.key] = item.type === 'number' ? Number(value) : item.type === 'boolean' ? value === 'true' || value === '1' : value;
+  }
+  applySettings(values);
 }
+applySettings({});

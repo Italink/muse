@@ -14,3 +14,7 @@
 - **Zippy Zaps Shader**：`examples/wallpaper/zippy-zaps.frag` 基于 SnoopethDuckDuck 的 [Shadertoy 原作](https://www.shadertoy.com/view/XXyGzh)及明确署名的 [MisterRooster OpenGL 移植](https://github.com/MisterRooster/ogl-gui-starter/blob/ec0160506ce5330dc2a9f106f6a55648dd696ed3/src/shaders/lightningStorm.frag)。原移植声明“All rights belong to SnoopethDuckDuck”，本地 Demo 保留作者及来源，增加 WebGL2 与音频响应适配，不对原 Shader 另行授予许可。范围与改动见 [Demo 说明](../examples/wallpaper/README.md)。
 
 Windows 预览 ZIP 包内的第三方授权位于 `licenses/`，对应构建源码位于 `muse-source.zip`。Stems 版本的模型和 Runtime 授权位于 `stems/`。
+
+## 挂件多尺度辉光滤波核
+
+`widgets/now-playing/spectrum-gpu.js` 的降采样 / 上采样滤波核参考并修改自 pmndrs/postprocessing（zlib 许可）。上游固定 revision、修改说明与完整原始许可保存在 `widgets/now-playing/THIRD_PARTY_NOTICES.md`，随 Widget Package 和应用资源一起分发。不直接复制 Froyok 文章或 LearnOpenGL 中未确认适用许可的源码。

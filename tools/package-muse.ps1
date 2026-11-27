@@ -33,7 +33,8 @@ $sourcePaths = @(
     'widgets/README.md', 'widgets/now-playing', '.agents/skills/muse-widget',
     '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT', '3rdparty/qt-release',
     'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'tools/build-muse.ps1',
-    'tools/package-muse.ps1', 'tools/StemBundle.ps1', 'tools/deploy-qt.ps1', '3rdparty/zstd-runtime/LICENSE', 'docs/agents', 'docs/adr'
+    'tools/package-muse.ps1', 'tools/StemBundle.ps1', 'tools/deploy-qt.ps1', 'tools/sync-widget-schema.py',
+    '3rdparty/zstd-runtime/LICENSE', 'docs/agents', 'docs/adr'
 )
 $sourceFiles = git -C $repository -c core.quotepath=false ls-files --cached --others --exclude-standard -- @sourcePaths
 if ($LASTEXITCODE) { throw 'Could not list the application source files.' }
@@ -75,6 +76,8 @@ try {
     $package = (New-Item -ItemType Directory -Path (Join-Path $stage 'package')).FullName
     Get-ChildItem -LiteralPath $app | Copy-Item -Destination $package -Recurse
     Copy-Item -LiteralPath (Join-Path $source '.agents') -Destination $package -Recurse
+    $agentDocs = (New-Item -ItemType Directory -Path (Join-Path $package 'docs') -Force).FullName
+    Copy-Item -LiteralPath (Join-Path $source 'docs/agents') -Destination $agentDocs -Recurse
     Copy-Item -LiteralPath (Join-Path $source 'wallpapers/README.md') -Destination (Join-Path $package 'wallpapers')
     Copy-Item -LiteralPath (Join-Path $source 'widgets/README.md') -Destination (Join-Path $package 'widgets')
     Copy-Item -LiteralPath (Join-Path $source 'docs/muse-preview-readme.md') -Destination (Join-Path $package 'README.md')

@@ -36,6 +36,7 @@ function measureMedia() {
   if (Math.abs(bottom - mediaBottom) > .25) { mediaBottom = bottom; dirty = true; invalidate(); }
 }
 function updateSettings(values) {
+  const mirrored = settings.spectrumMirror;
   for (const item of window.museWallpaperSchema) {
     const value = values[item.key];
     if (item.type === 'number' && Number.isFinite(value)) settings[item.key] = clamp(value, item.min, item.max);
@@ -48,6 +49,7 @@ function updateSettings(values) {
   settingsSignature = signature;
   const count = clamp(Math.round(settings.barCount), 16, 256);
   if (count !== barCount) { barCount = count; heights = new Float64Array(count); }
+  if (mirrored !== settings.spectrumMirror) heights.fill(0);
   const style = document.documentElement.style;
   for (const key of ['coverSize','coverRadius','coverGap','mediaGap','titleSize','subtitleSize','lyricSize','titleColor','subtitleColor','lyricColor']) {
     style.setProperty('--' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), settings[key]);
@@ -118,7 +120,9 @@ function render(time) {
   const decay = settings.releaseMs > 0 && active ? Math.exp(-Math.min(elapsed, 1000) / settings.releaseMs) : 0;
   let falling = false;
   for (let i = 0; i < barCount; i++) {
-    const low = Math.floor(i * bands.length / barCount), high = Math.max(low + 1, Math.floor((i + 1) * bands.length / barCount));
+    const unique = settings.spectrumMirror ? Math.ceil(barCount / 2) : barCount;
+    const group = settings.spectrumMirror ? Math.floor(Math.abs(i - (barCount - 1) / 2)) : i;
+    const low = Math.floor(group * bands.length / unique), high = Math.max(low + 1, Math.floor((group + 1) * bands.length / unique));
     let peak = 0;
     if (active) for (let j = low; j < high; j++) peak = Math.max(peak, Number(bands[j]) || 0);
     const target = clamp(peak * settings.gain, 0, 1);
@@ -142,7 +146,9 @@ function render(time) {
     ink.clearRect(0, 0, w, h);
     const colors = settings.spectrumPalette === 'artwork' ? tones : [settings.accentColor, settings.spectrumPalette === 'solid' ? settings.accentColor : settings.spectrumEndColor];
     const brush = ink.createLinearGradient(pad, 0, pad + width, 0);
-    brush.addColorStop(0, colors[0]); brush.addColorStop(1, colors[1]);
+    if (settings.spectrumMirror) {
+      brush.addColorStop(0,colors[1]); brush.addColorStop(.5,colors[0]); brush.addColorStop(1,colors[1]);
+    } else {brush.addColorStop(0, colors[0]); brush.addColorStop(1, colors[1]);}
     ink.fillStyle = ink.strokeStyle = brush; ink.globalAlpha = settings.opacity / 100;
     const localBase = pad + topHeight;
     if (settings.showBaseline) { ink.globalAlpha *= .2; ink.fillRect(pad, localBase, width, pixelRatio); ink.globalAlpha = settings.opacity / 100; }
@@ -155,6 +161,13 @@ function render(time) {
       context.drawImage(layer, x, y); context.filter = 'none'; context.globalAlpha = 1;
     }
     context.drawImage(layer, x, y);
+    if (settings.spectrumMirror) {
+      const half = Math.floor(canvas.width / 2);
+      context.clearRect(canvas.width-half,0,half,canvas.height);
+      context.save(); context.translate(canvas.width,0); context.scale(-1,1);
+      context.drawImage(canvas,0,0,half,canvas.height,0,0,half,canvas.height);
+      context.restore();
+    }
     stats.spectrumFrames++; const cost = performance.now() - startTime;
     stats.drawMs += cost; stats.maxDrawMs = Math.max(stats.maxDrawMs, cost);
   }

@@ -1,4 +1,6 @@
 #include "WidgetToolbar.h"
+#include "WebSurface.h"
+#include <QHideEvent>
 #include "PopupStyle.h"
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -48,6 +50,7 @@ void WidgetToolbar::showFor(QWidget* target, bool useLight, bool pinned)
     adjustSize();
     reposition();
     show();
+    if (auto* view = dynamic_cast<WebSurface*>(target)) view->setWidgetEditing(true);
 }
 void WidgetToolbar::setTheme(bool useLight)
 {
@@ -74,10 +77,17 @@ void WidgetToolbar::paintEvent(QPaintEvent*)
     QPainter painter(this);
     PopupStyle::paintPanel(painter, rect(), light);
 }
+void WidgetToolbar::hideEvent(QHideEvent* event)
+{
+    if (auto* view = dynamic_cast<WebSurface*>(widget.data())) view->setWidgetEditing(false);
+    QWidget::hideEvent(event);
+}
 void WidgetToolbar::reposition()
 {
     if (!widget) return;
-    const auto bounds = widget->frameGeometry();
+    auto bounds = widget->frameGeometry();
+    if (auto* view = dynamic_cast<WebSurface*>(widget.data()))
+        bounds = QRect(view->mapToGlobal(view->widgetContentRect().topLeft()),view->widgetContentRect().size());
     auto* screen = QGuiApplication::screenAt(bounds.center());
     if (!screen) screen = QGuiApplication::primaryScreen();
     const auto area = screen->availableGeometry();

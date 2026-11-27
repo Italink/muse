@@ -17,3 +17,7 @@
 ### Domain docs
 
 采用 single-context；探索代码、澄清术语或记录架构决策前，读取 [domain.md](docs/agents/domain.md)。
+
+### 参数布局
+
+修改 Hub、Wallpaper 或 Widget 的参数与条件显示时，读取[参数布局原则](docs/agents/parameter-layout.md)。

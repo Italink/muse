@@ -210,7 +210,7 @@ function renderDetail() {
 }
 
 function renderSettingColumns() {
-  const rows = settingGroups.map(({controls}) => controls.childElementCount + 1);
+  const rows = settingGroups.map(({controls}) => controls.querySelectorAll('.field').length + 1);
   const midpoint = rows.reduce((sum, count) => sum + count, 0) / 2;
   let split = 1;
   let count = rows[0];
@@ -260,7 +260,29 @@ function renderSettings() {
     settings.append(element('p', 'empty', widget ? '此挂件没有可调设置。' : '此壁纸没有可调设置。'));
   } else {
     const sections = new Map();
-    for (const setting of viewed.settings) {
+    const tree = window.museSettingsTree.plan(viewed.settings);
+    function renderNode(node) {
+      const {setting,children} = node;
+      const row = element('div','setting-node');
+      row.dataset.settingKey = setting.key;
+      if (node.parent) row.dataset.settingParent = node.parent;
+      row.append(createSetting(setting,viewed,values,widget));
+      let branch;
+      if (children.length) {
+        row.classList.add('has-children');
+        branch = element('div','setting-children');
+        branch.id = 'setting-children-' + setting.key;
+        branch.setAttribute('role','group');
+        branch.setAttribute('aria-label',setting.label + '的相关参数');
+        row.querySelector('[data-setting]').setAttribute('aria-controls',branch.id);
+        for (const child of children) branch.append(renderNode(child));
+        row.append(branch);
+      }
+      conditionalRows.push({row,conditions:setting.visibleWhen || {},branch});
+      return row;
+    }
+    for (const node of tree.roots) {
+      const setting = node.setting;
       const group = typeof setting.group === 'string' ? setting.group : '';
       if (!sections.has(group)) {
         const section = element(group ? 'details' : 'section', 'settings-section');
@@ -278,11 +300,7 @@ function renderSettings() {
         settingGroups.push({section, controls});
         section.append(controls);
       }
-      const row = createSetting(setting, viewed, values, widget);
-      sections.get(group).append(row);
-      if (setting.visibleWhen && typeof setting.visibleWhen === 'object') {
-        conditionalRows.push({row, conditions: setting.visibleWhen});
-      }
+      sections.get(group).append(renderNode(node));
     }
     renderSettingColumns();
     updateVisibility(viewed, values);
@@ -303,6 +321,9 @@ function updateVisibility(item, values) {
   for (const {row, conditions} of conditionalRows) {
     row.hidden = !Object.entries(conditions).every(([key, allowed]) =>
       Array.isArray(allowed) ? allowed.includes(values[key]) : values[key] === allowed);
+  }
+  for (const {branch} of conditionalRows) {
+    if (branch) branch.hidden = [...branch.children].every(row => row.hidden);
   }
   for (const {section, controls} of settingGroups) {
     section.hidden = [...controls.children].every(row => row.hidden);

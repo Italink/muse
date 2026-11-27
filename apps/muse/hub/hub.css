@@ -133,6 +133,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   padding: 3px 0;
 }
 .field:not([hidden]) ~ .field { border-top: 1px solid var(--property-divider); }
+.setting-node + .setting-node > .field { border-top: 1px solid var(--property-divider); }
+.setting-children { margin: 0 0 9px 8px; padding-left: 14px; border-left: 2px solid color-mix(in srgb, var(--accent) 24%, var(--line)); }
+.setting-children .field { grid-template-columns: clamp(98px, 28%, 170px) minmax(0, 1fr); }
+.setting-children .setting-children { margin-left: 4px; padding-left: 10px; }
+#settings-content:has(> .settings-column:only-child) { grid-template-columns: minmax(0, 1fr); }
 .field, .settings-section summary { scroll-margin-top: 62px; }
 .field-label { color: var(--text); overflow-wrap: anywhere; }
 .control { display: flex; align-items: center; gap: 10px; min-width: 0; }

@@ -28,6 +28,8 @@
 
 `visibleWhen` 可将其他参数的 key 映射到一个值或一组允许值。所有条件满足时显示对应控件。隐藏控件保留其值，例如切回混音后仍记住分轨性能档。
 
+可选 `parent` 引用同包另一个参数 key，将当前控件嵌套在该控制项下面；禁止未知引用、自引用和环。省略时 Hub 从 `visibleWhen` 推断最深控制项。父子归属优先于 `group`，整个子树保持同组同列；隐藏与切换不重置值。具体规则与验收见[参数布局原则](../docs/agents/parameter-layout.md)。
+
 宿主还识别「壁纸示例」Manifest 中的分析参数 `analysisAdapt`、`analysisGainDb`、`analysisResponse`、`analysisPeakWidth`、`analysisContrast`、`analysisValleyFloor` 和 `analysisToneWeight`。这些参数作用于 SDK 分析输出。页面自己的 `gain` 和 `releaseMs` 等参数用于绘制。
 
 入口与资源放在包目录内，`entry` 和 `thumbnail` 路径使用英文、数字、下划线或连字符命名，可包含用 `/` 分隔的子目录。Host 跳过格式或版本无效、入口缺失以及包含链接的包。同一 ID 优先使用内置包，分享副本要分配新 ID。发布时带齐本地资源，接收者可直接复制目录。
@@ -56,6 +58,6 @@ Host 也可附带 `onsetPulse`，取值 `[0, 1]`，表示音头检测后随分�
 
 有封面时，建议从合成频谱预览中截取一帧，保存为约 640 × 360、至多 256 KiB 的静态图片，主体留在画面中央。缺少封面、路径校验失败或图片无法解码时，Hub 显示带壁纸名称的默认封面。封面随壁纸目录一起分享。
 
-[壁纸示例](spectrum-bars/) 是独立参考包，以封面衍生配色、柔光、颗粒与暗角形成静态电影氛围，媒体信息与频谱集中在下方，上方保留桌面留白。原有音频、Engine 分析、频谱绘制、配色、布局和正在播放 25 项参数完整保留，新增背景、排版、光效和性能 35 项，共 60 项。稳定 ID `io.muse.spectrum-bars`、目录和已有设置 key 不变，原有配置继续有效。复制目录后即可用文本编辑器修改，直接双击 `index.html` 查看带合成曲目/封面/歌词的离线预览。同一入口在 Qt WebEngine 中使用真实 Bridge。通过 `?silent=1&empty=1` 检查无媒体静音画面，通过 `?gain=2&accentColor=%23FFCC00` 检查参数；Manifest 中的参数均可通过查询字符串传给独立预览。细节见包内 [README](spectrum-bars/README.md)。
+[壁纸示例](spectrum-bars/) 是独立参考包，以封面衍生配色、柔光、颗粒与暗角形成静态电影氛围，媒体信息与频谱集中在下方，上方保留桌面留白。原有音频、Engine 分析、频谱绘制、配色、布局和正在播放 25 项参数完整保留，新增背景、排版、光效和性能 35 项，以及默认开启的频带镜像，共 61 项。左右频带镜像与上下生长方向互相独立。稳定 ID `io.muse.spectrum-bars`、目录和已有设置 key 不变，原有配置继续有效。复制目录后即可用文本编辑器修改，直接双击 `index.html` 查看带合成曲目/封面/歌词的离线预览。同一入口在 Qt WebEngine 中使用真实 Bridge。通过 `?silent=1&empty=1` 检查无媒体静音画面，通过 `?gain=2&accentColor=%23FFCC00` 检查参数；Manifest 中的参数均可通过查询字符串传给独立预览。细节见包内 [README](spectrum-bars/README.md)。
 
 低配置优先使用 Canvas 2D 和受限的渲染像素数。参考包默认 DPR 上限 1.5、频谱帧率上限 60 FPS，可切换 30 FPS 和像素倍率。背景只在封面或设置变化时更新，谱形不变或静音后停止实际重绘；歌词按下一行时间调度，不用常驻轮询刷新。复杂效果可用 WebGL2，建议提供可调渲染分辨率并实测，不将帧率上限等同于全机型满帧保证。分轨模型、独立浏览器和开发工具链无需随 Wallpaper Package 分发。

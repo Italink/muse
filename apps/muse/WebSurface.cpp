@@ -1,4 +1,6 @@
 #include "WebSurface.h"
+#include "WidgetEditFrame.h"
+#include <QPainter>
 
 #include <QApplication>
 #include <QBuffer>
@@ -24,6 +26,7 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 #include <QWindow>
+#include <algorithm>
 
 namespace {
 class PackageFiles final : public QWebEngineUrlSchemeHandler {
@@ -80,8 +83,9 @@ private:
 
 class PackagePage final : public QWebEnginePage {
 public:
-    PackagePage(QWebEngineProfile* profile, QUrl entry, QObject* parent)
-        : QWebEnginePage(profile, parent), entry(std::move(entry)) {}
+    PackagePage(QWebEngineProfile* profile, QUrl entry, QObject* parent,
+                std::function<void(const QString&, int, const QString&)> report)
+        : QWebEnginePage(profile, parent), entry(std::move(entry)), report(std::move(report)) {}
 protected:
     bool acceptNavigationRequest(const QUrl& url, NavigationType, bool mainFrame) override
     {
@@ -92,10 +96,14 @@ protected:
     void javaScriptConsoleMessage(JavaScriptConsoleMessageLevel level, const QString& message,
                                   int line, const QString& source) override
     {
-        if (level == ErrorMessageLevel) qWarning().noquote() << source << line << message;
+        if (level == ErrorMessageLevel) {
+            qWarning().noquote() << source << line << message;
+            report(message, line, source);
+        }
     }
 private:
     QUrl entry;
+    std::function<void(const QString&, int, const QString&)> report;
 };
 
 QString bridgeSource(bool widget)
@@ -170,6 +178,10 @@ WebSurface::WebSurface(const QString& root, const QString& host, const QString& 
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(view);
+    if (role == Role::Widget) {
+        editFrame = new WidgetEditFrame(this);
+        editFrame->finished = [this] { if (!retired && resizedByUser) resizedByUser(); };
+    }
     QUrl url;
     url.setScheme("muse");
     url.setHost(host);
@@ -179,7 +191,10 @@ WebSurface::WebSurface(const QString& root, const QString& host, const QString& 
     profile->installUrlSchemeHandler("muse", new PackageFiles(root, host, profile));
     profile->setUrlRequestInterceptor(new LocalRequests(host, profile));
     connect(profile, &QWebEngineProfile::downloadRequested, this, [](QWebEngineDownloadRequest* download) { download->cancel(); });
-    auto* page = new PackagePage(profile, url, view);
+    auto* page = new PackagePage(profile, url, view, [this](const QString& message, int line, const QString& source) {
+        if (pageErrors.size() >= 64) pageErrors.erase(pageErrors.begin());
+        pageErrors.push_back({{"message", message.left(2048).toStdString()}, {"line", line}, {"source", source.left(1024).toStdString()}});
+    });
     view->setPage(page);
     page->setAudioMuted(true);
     page->setBackgroundColor(role == Role::Widget ? Qt::transparent : QColor("#181b24"));
@@ -225,6 +240,10 @@ WebSurface::~WebSurface()
 }
 
 void WebSurface::post(const nlohmann::json& message) { postJson(message.dump()); }
+nlohmann::json WebSurface::diagnostics() const
+{
+    return {{"loaded", loaded}, {"errors", pageErrors}, {"width", width()}, {"height", height()}};
+}
 void WebSurface::postJson(const std::string& text) { emit bridge->message(QString::fromStdString(text)); }
 void WebSurface::evaluate(const QString& script, std::function<void(const QVariant&)> result)
 {
@@ -236,9 +255,10 @@ void WebSurface::evaluate(const QString& script, std::function<void(const QVaria
 }
 void WebSurface::retire()
 {
+    setWidgetEditing(false);
     retired = true;
     receive = {};
-    failed = closing = geometryChanged = toolbarRequested = {};
+    failed = closing = geometryChanged = toolbarRequested = resizedByUser = {};
     bridge->receive = {};
     bridge->drag = bridge->toolbar = {};
 }
@@ -256,7 +276,37 @@ void WebSurface::moveEvent(QMoveEvent* event)
 void WebSurface::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    if (editFrame) { editFrame->setGeometry(widgetContentRect()); if (editing) editFrame->raise(); }
     if (geometryChanged) geometryChanged();
+}
+QRect WebSurface::widgetContentRect() const
+{
+    return rect().adjusted(renderPadding,renderPadding,-renderPadding,-renderPadding);
+}
+void WebSurface::setWidgetRenderPadding(int padding)
+{
+    renderPadding = std::clamp(padding,0,256);
+    if (editFrame) editFrame->setGeometry(widgetContentRect());
+    update();
+}
+void WebSurface::setWidgetEditing(bool enabled)
+{
+    if (role != Role::Widget || !editFrame) return;
+    editing = enabled;
+    setProperty("museEditing",editing);
+    editFrame->setGeometry(widgetContentRect());
+    editFrame->setVisible(editing);
+    if (editing) editFrame->raise();
+    update();
+}
+void WebSurface::paintEvent(QPaintEvent* event)
+{
+    QWidget::paintEvent(event);
+    if (role != Role::Widget) return;
+    QPainter painter(this);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.fillRect(rect(),Qt::transparent);
+    if (editing) WidgetEditFrame::paintBackground(painter,widgetContentRect());
 }
 bool WebSurface::eventFilter(QObject* target, QEvent* event)
 {

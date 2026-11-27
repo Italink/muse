@@ -8,6 +8,7 @@
 
 class QWebEngineView;
 class QWebEngineProfile;
+class WidgetEditFrame;
 
 class WebBridge final : public QObject {
     Q_OBJECT
@@ -32,18 +33,28 @@ public:
     void postJson(const std::string& text);
     void evaluate(const QString& script, std::function<void(const QVariant&)> result = {});
     void retire();
+    void setWidgetEditing(bool enabled);
+    bool widgetEditing() const { return editing; }
+    void setWidgetRenderPadding(int padding);
+    QRect widgetContentRect() const;
     QWebEngineView* browser() const { return view; }
+    nlohmann::json diagnostics() const;
     std::function<void(const nlohmann::json&)> receive;
-    std::function<void()> failed, closing, geometryChanged, toolbarRequested;
+    std::function<void()> failed, closing, geometryChanged, toolbarRequested, resizedByUser;
 protected:
+    void paintEvent(QPaintEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void moveEvent(QMoveEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* target, QEvent* event) override;
 private:
+    nlohmann::json pageErrors = nlohmann::json::array();
     QWebEngineProfile* profile;
     QWebEngineView* view;
     WebBridge* bridge;
     Role role;
+    WidgetEditFrame* editFrame = nullptr;
+    bool editing = false;
+    int renderPadding = 0;
     bool retired = false, loaded = false;
 };

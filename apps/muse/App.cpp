@@ -50,9 +50,11 @@ struct Widget {
     View view;
     qint64 readyDeadline = 0;
     bool showLyrics = false;
+    int renderPadding = 0;
+    int requestedRenderPadding = 0;
 };
 
-void placeWidget(QWidget* window, QRect bounds)
+void placeHubWindow(QWidget* window, QRect bounds)
 {
     auto* screen = QGuiApplication::screenAt(bounds.center());
     if (!screen) screen = QGuiApplication::primaryScreen();
@@ -101,7 +103,7 @@ public:
         hub.window->resize(1100, 720);
         hub.window->setMinimumSize(390, 310);
         if (const auto saved = stateStore.window("hub"); saved && saved->size) {
-            placeWidget(hub.window, QRect(saved->position, *saved->size));
+            placeHubWindow(hub.window, QRect(saved->position, *saved->size));
             if (saved->maximized) hub.window->setWindowState(Qt::WindowMaximized);
         }
         hub.window->closing = [this] { persist(); hub.window->hide(); };
@@ -199,7 +201,10 @@ private:
                 else { closeWallpaper(); recoverAt = clock.elapsed() + 5000; status(L"无法启动壁纸 · 等待恢复"); }
             });
         };
-        view.window->geometryChanged = [this] { persistence.start(); widgetToolbar.reposition(); };
+        view.window->geometryChanged = [this, widget] {
+            persistence.start(); widgetToolbar.reposition();
+            if (widget) sendWidgetViewport(*widget);
+        };
     }
     void closeWallpaper()
     {
@@ -243,7 +248,8 @@ private:
             desktop.fit(*wall.window);
             status(L"桌面壁纸");
         }
-        for (auto& widget : widgets) if (widget.view.window) placeWidget(widget.view.window, widget.view.window->geometry());
+        for (auto& widget : widgets) if (widget.view.window)
+            placeWidgetContent(widget,widgetContentBounds(widget.view.window->geometry(),widget.renderPadding));
     }
     const Package* findWidgetPackage(const Json& id) const
     {
@@ -283,32 +289,74 @@ private:
             showHubPanel("settings", widget.package->card.at("id"));
         } else { closeWidget(widget); saveWidgets(); }
     }
-    static QSize widgetBoundsSize(const Widget& widget, const Json& settings)
+    QSize widgetBoundsSize(const Widget& widget, const Json& settings) const
     {
-        const auto dimension = [&](const char* key, int fallback, int lo, int hi) {
-            const auto value = settings.find(key);
-            return value != settings.end() && value->is_number()
-                ? static_cast<int>(std::lround(std::clamp(value->get<double>(), double(lo), double(hi)))) : fallback;
-        };
-        return {dimension("windowWidth", widget.package->widgetSize.width(), 180, 640),
-                dimension("windowHeight", widget.package->widgetSize.height(), 64, 360)};
+        const auto saved = stateStore.window(widget.package->card.at("id").get<std::string>());
+        const auto fallback = saved && saved->size ? *saved->size : widget.package->widgetSize;
+        return widgetSizeFromSettings(widget.package->card,fallback,settings);
+    }
+    void configureWidgetSize(Widget& widget, const Json& current)
+    {
+        const auto limits = widgetSizeLimits(widget.package->card,current);
+        const QSize overflow(widget.renderPadding*2,widget.renderPadding*2);
+        widget.view.window->setMinimumSize(limits.minimum+overflow);
+        widget.view.window->setMaximumSize(limits.maximum+overflow);
+        widget.view.window->setSizeIncrement(limits.step);
+    }
+    void sendWidgetViewport(Widget& widget)
+    {
+        widget.view.post({{"type","viewport"},{"version",1},{"renderPadding",widget.renderPadding}});
+    }
+    void placeWidgetContent(Widget& widget, QRect content)
+    {
+        std::vector<WidgetScreenArea> screens;
+        for (auto* screen : QGuiApplication::screens()) screens.push_back({screen->geometry(),screen->availableGeometry()});
+        content = widgetRecoveredContentBounds(content,screens);
+        widget.renderPadding = std::clamp(widget.requestedRenderPadding,0,256);
+        configureWidgetSize(widget,packageValues(*widget.package,stateStore.value("widgetValues")));
+        widget.view.window->setGeometry(widgetRenderBounds(content,widget.renderPadding));
+        widget.view.window->setWidgetRenderPadding(widget.renderPadding);
+        sendWidgetViewport(widget);
+    }
+    void updateWidgetRenderPadding(Widget& widget, int padding)
+    {
+        if (!widget.view.window || !widget.view.ready) return;
+        widget.requestedRenderPadding = padding;
+        placeWidgetContent(widget,widgetContentBounds(widget.view.window->geometry(),widget.renderPadding));
+    }
+    void saveResizedWidget(Widget& widget)
+    {
+        if (!widget.package || !widget.view.window || !widget.view.ready) return;
+        const auto current = packageValues(*widget.package,stateStore.value("widgetValues"));
+        const auto [width,height] = widgetDimensionKeys(widget.package->card,current);
+        const auto content = widgetContentBounds(widget.view.window->geometry(),widget.renderPadding);
+        storeSetting(*widget.package,stateStore.value("widgetValues"),width,content.width());
+        storeSetting(*widget.package,stateStore.value("widgetValues"),height,content.height());
+        rememberWidgetWindow(widget);
+        sendWidgetSettings(widget);
+        persist(); sendWidgets();
     }
     void openWidget(Widget& widget)
     {
+        widget.renderPadding = 0;
+        widget.requestedRenderPadding = 0;
         createView(widget.view, widget.package, &widget);
         widget.view.window->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus
             | (pinned(widget) ? Qt::WindowStaysOnTopHint : Qt::WindowFlags()));
         widget.view.window->setAttribute(Qt::WA_ShowWithoutActivating);
         widget.view.window->setAttribute(Qt::WA_TranslucentBackground);
         widget.view.window->setWindowTitle(QString::fromStdString(widget.package->card.at("name").get<std::string>()));
-        const auto size = widgetBoundsSize(widget, packageValues(*widget.package, stateStore.value("widgetValues")));
+        const auto current = packageValues(*widget.package,stateStore.value("widgetValues"));
+        configureWidgetSize(widget,current);
+        const auto size = widgetBoundsSize(widget,current);
         const auto saved = stateStore.window(widget.package->card.at("id").get<std::string>());
         const auto area = QGuiApplication::primaryScreen()->availableGeometry();
         const auto point = saved ? saved->position : QPoint(area.right() - size.width() - 22,
             area.top() + 28 + static_cast<int>(&widget - widgets.data()) * (size.height() + 12));
-        placeWidget(widget.view.window, QRect(point, size));
+        placeWidgetContent(widget,QRect(point,size));
         widget.readyDeadline = clock.elapsed() + 12000;
         widget.view.window->toolbarRequested = [this, &widget] { toggleWidgetToolbar(widget); };
+        widget.view.window->resizedByUser = [this, &widget] { saveResizedWidget(widget); };
         widget.view.window->closing = [this, &widget] { closeWidget(widget); saveWidgets(); };
         widget.view.window->show();
     }
@@ -356,9 +404,14 @@ private:
     }
     void handleWidgetReady(Widget& widget, const Json& message)
     {
+        if (widget.view.ready) {
+            if (const auto padding = widgetRenderPaddingRequest(message)) updateWidgetRenderPadding(widget,*padding);
+            return;
+        }
         if (widget.view.ready || message.value("type", "") != "ready" || message.value("version", 0) != 1) return;
         widget.view.ready = true;
         widget.readyDeadline = 0;
+        sendWidgetViewport(widget);
         widget.view.post({{"type", "theme"}, {"light", lightTheme}});
         sendWidgetSettings(widget);
         audio.invalidate();
@@ -388,7 +441,8 @@ private:
     {
         if (!widget.package || !widget.view.ready || !widget.view.window) return;
         stateStore.rememberWindow(widget.package->card.at("id").get<std::string>(),
-                                  {widget.view.window->pos(), std::nullopt, false});
+                                  {widgetContentBounds(widget.view.window->geometry(),widget.renderPadding).topLeft(),
+                                   widgetContentBounds(widget.view.window->geometry(),widget.renderPadding).size(), false});
     }
     void persist()
     {
@@ -450,10 +504,18 @@ private:
     void sendWidgetSettings(Widget& widget, bool resize = false)
     {
         const auto current = packageValues(*widget.package, stateStore.value("widgetValues"));
-        if (resize && widget.view.window)
-            placeWidget(widget.view.window, QRect(widget.view.window->pos(), widgetBoundsSize(widget, current)));
+        if (widget.view.window) {
+            auto content = widgetContentBounds(widget.view.window->geometry(),widget.renderPadding);
+            if (resize) {
+                const auto size = widgetBoundsSize(widget,current), oldSize = content.size();
+                content = QRect(content.topLeft() + QPoint((oldSize.width()-size.width())/2,(oldSize.height()-size.height())/2),size);
+            }
+            placeWidgetContent(widget,content);
+            rememberWidgetWindow(widget);
+            if (widgetToolbar.target() == widget.view.window) widgetToolbar.reposition();
+        }
         if (!widget.view.ready) return;
-        const bool lyrics = settingEnabled(current, "showLyrics");
+        const bool lyrics = widget.package->card.value("media",true) && settingEnabled(current, "showLyrics");
         if (widget.showLyrics != lyrics) {
             widget.showLyrics = lyrics;
             widgetMediaRevision.reset();
@@ -472,7 +534,7 @@ private:
         else {
             const auto key = message.at("key").get<std::string>();
             if (!storeSetting(*package, stateStore.value("widgetValues"), key, message.at("value"))) return;
-            resize = key == "windowWidth" || key == "windowHeight";
+            resize = widgetSizeSetting(package->card,key);
         }
         if (auto* widget = findWidget(package)) sendWidgetSettings(*widget, resize);
         persist();
@@ -524,9 +586,16 @@ private:
                            [](const Widget& widget) { return widget.view.ready && widget.showLyrics; });
     }
 
+    bool widgetMediaNeeded() const
+    {
+        return std::any_of(widgets.begin(),widgets.end(),[](const Widget& widget) {
+            return widget.view.ready && widget.package && widget.package->card.value("media",true);
+        });
+    }
+
     void updateMediaDemand()
     {
-        nowPlaying.enable(mediaEnabled || widgetsReady(), (mediaEnabled && mediaLyricsEnabled) || widgetLyricsNeeded());
+        nowPlaying.enable(mediaEnabled || widgetMediaNeeded(), (mediaEnabled && mediaLyricsEnabled) || widgetLyricsNeeded());
     }
 
     static Json mediaDetails(const MediaFrame& frame, bool lyrics)
@@ -552,7 +621,7 @@ private:
             widgetMediaRevision = frame.detailsRevision;
             std::string tracks, syncedLyrics;
             for (const auto& widget : widgets) {
-                if (!widget.view.ready) continue;
+                if (!widget.view.ready || !widget.package->card.value("media",true)) continue;
                 auto& payload = widget.showLyrics ? syncedLyrics : tracks;
                 if (payload.empty()) payload = mediaDetails(frame, widget.showLyrics).dump();
                 widget.view.postJson(payload);
@@ -568,7 +637,7 @@ private:
 
     void sendMedia(bool wallpaperVisible, bool activeWidgets)
     {
-        if (!mediaEnabled && !activeWidgets) return;
+        if (!mediaEnabled && !widgetMediaNeeded()) return;
         const auto frame = nowPlaying.snapshot();
         if (!frame) return;
         if (activeWidgets) sendWidgetMedia(*frame);
@@ -719,9 +788,11 @@ private:
             invokeWidgetToolbar(*widget, WidgetToolbarAction::Topmost);
             checks["widgetTopmost"] = pinned(*widget) != wasPinned;
             widgetToolbar.hide();
-            placeWidget(widget->view.window, QRect(QPoint(120, 140), widget->view.window->size()));
+            const auto content = widgetContentBounds(widget->view.window->geometry(),widget->renderPadding);
+            placeWidgetContent(*widget,QRect(QPoint(120,140),content.size()));
             persist();
-            checks["widgetPositionSaved"] = stateStore.window("io.muse.now-playing")->position == widget->view.window->pos();
+            checks["widgetPositionSaved"] = stateStore.window("io.muse.now-playing")->position
+                == widgetContentBounds(widget->view.window->geometry(),widget->renderPadding).topLeft();
             hub.window->close();
             checks["hubCloseHides"] = !hub.window->isVisible() && widget->view.window->isVisible();
             showHub();

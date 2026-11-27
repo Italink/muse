@@ -6,22 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'">
   <title>挂件示例</title>
   <link rel="stylesheet" href="widget.css">
+  <script src="widget-settings.js" defer></script>
+  <script src="spectrum-gpu.js" defer></script>
   <script src="widget.js" defer></script>
 </head>
 <body>
-  <main class="player" aria-label="挂件示例">
-    <div class="track">
-      <div class="art" aria-hidden="true"><span>♫</span><img id="cover" alt="" hidden></div>
-      <div class="metadata">
-        <p id="title" class="title" aria-live="polite">暂无曲目</p>
-        <p id="artist" class="artist" hidden></p>
-      </div>
-    </div>
-    <div id="lyrics" class="lyrics" aria-label="同步歌词" hidden>
-      <p id="lyric"></p>
-      <p id="next-lyric" class="next-lyric" hidden></p>
-    </div>
-    <canvas id="spectrum" aria-label="实时频谱"></canvas>
-  </main>
+  <canvas id="spectrum" aria-label="实时频谱挂件"></canvas>
 </body>
 </html>

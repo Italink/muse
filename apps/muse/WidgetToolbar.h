@@ -18,6 +18,7 @@ public:
     std::function<void(WidgetToolbarAction)> invoked;
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 private:
     QPointer<QWidget> widget;
     QToolButton* pin = nullptr;

@@ -2,7 +2,7 @@
 
 桌面挂件是独立于 Hub 的可拖拽悬浮窗口。Hub 首页的「挂件」Tab 展示已安装的包，点击卡片可调整设置、启用或关闭挂件。顶部「当前挂件」也可直接进入设置。每个包启用一个实例，最多同时启用四个。muse 按包 ID 保存屏幕位置和设置，挂件关闭后再次启用时会回到记住的位置。
 
-双击任意挂件，Host 会沿挂件边缘显示置顶、设置和关闭按钮。再次双击可收起。设置按钮打开该挂件在 Hub 中的参数页。挂件默认置顶，muse 按包保存置顶状态。这些操作由 Host 提供，每个 Widget Package 自动获得同一套工具栏。
+双击任意挂件，Host 会显示置顶、设置和关闭按钮，并叠加浅色半透明背景与边框，进入编辑态。拖动四边或角落可调整尺寸，松开后保存当前布局尺寸；再次双击收起并恢复透明展示。设置按钮打开该挂件在 Hub 中的参数页。挂件默认置顶，muse 按包保存置顶状态。这些操作由 Host 提供，每个 Widget Package 自动获得。
 
 ## 制作与预览
 
@@ -10,22 +10,38 @@
 
 用 Agent 创作时，在 muse 项目中指定 [muse-widget skill](../.agents/skills/muse-widget/SKILL.md)，说明想要的挂件效果和可调参数。
 
-`widget.json` 使用 UTF-8。`schemaVersion` 和 `bridgeVersion` 均为整数 `1`，`id` 采用小写反向域名，`name` 是显示名，`entry` 是包内相对 HTML 路径。`size.width` 为 180–640 的整数，`size.height` 为 64–360 的整数，按 96 DPI 下的逻辑像素声明。可选 `version` 与 Wallpaper Package 一致。
+`widget.json` 使用 UTF-8。`schemaVersion` 和 `bridgeVersion` 均为整数 `1`，`id` 采用小写反向域名，`name` 是显示名，`entry` 是包内相对 HTML 路径。`size.width` 为 180–640 的整数，`size.height` 为 64–600 的整数，按 96 DPI 下的逻辑像素声明。可选 `version` 与 Wallpaper Package 一致。
 
 用 `thumbnail` 声明包内 PNG、JPEG 或 WebP 缩略图，建议用 640 × 360、至多 256 KiB 的预览截图。Hub 在「挂件」Tab 和顶部当前挂件区显示同一张图。省略或读图失败时使用默认封面。
 
 在可拖拽的区域使用 CSS `app-region: drag`。窗口层级和位置由 Host 管理。页面与资源放在包内，使用本地 HTML、CSS、JavaScript。
 
-可选 `settings` 数组采用 [Wallpaper Package 的参数声明](../wallpapers/README.md#manifest)，由 Hub 生成控件。「恢复默认」按 Manifest 还原参数。挂件关闭期间也可编辑设置，再次启用时应用最近保存的值。
+可选 `settings` 数组采用 [Wallpaper Package 的参数声明](../wallpapers/README.md#manifest)，由 Hub 生成控件。条件参数可通过 `parent` 明确归属于控制项，遵循[参数布局原则](../docs/agents/parameter-layout.md)。「恢复默认」按 Manifest 还原参数。挂件关闭期间也可编辑设置，再次启用时应用最近保存的值。
 
-Host 识别数值设置 `windowWidth` 和 `windowHeight`。声明后可以修改原生窗口尺寸，范围与 `size` 一致。内置「挂件示例」的默认尺寸为 332 × 96，保留布局、曲目信息、歌词、频谱和外观五组共 34 项可调参数。显示名改动不改变 `io.muse.now-playing`、目录或设置 key，原有位置、置顶状态和参数继续按原 ID 保存。
+Host 识别数值设置 `windowWidth` 和 `windowHeight`。声明后可以修改原生窗口尺寸，范围与 `size` 一致。
+
+需要按布局分别记住尺寸的包可声明可选 `sizeProfiles`：`selector` 引用一个 select 设置，`profiles` 按该设置的每个选项指定宽高参数 key。例如 `{"selector":"spectrumLayout","profiles":{"linear":{"width":"windowWidth","height":"windowHeight"},"radial":{"width":"ringWindowWidth","height":"ringWindowHeight"}}}`。每个尺寸字段必须引用已声明的 number 设置，其范围符合窗口宽高约束，所有 selector 选项都必须有完整映射。Host 在布局或尺寸参数变化时调整真实 Qt 窗口，允许部分位于屏幕外，并按下文的离屏阈值恢复位置；其他参数不会触发内容尺寸变化。不声明该字段时保持原有宽高规则。
+
+内置 [挂件示例](now-playing/README.md) 现在仅显示透明频谱，默认横向 480×120、环形 300×300 logical px，两种布局各自记住尺寸。它有 39 项真实可调参数，使用 WebGL2 GPU 绘制与全频谱辉光，移除旧微光；支持柱、线、面积、点及默认开启的频带镜像。横向支持向上、向下、双向，环形支持向外、向内、双向；环形柱为沿半径生长的扇形柱段。保留 `io.muse.now-playing`、目录、启用状态、位置、置顶和有效旧参数；媒体与卡片专属参数不再使用。
 
 ## Web Bridge
 
-注册 `window.muse` 的 `message` 监听后发送 `{type: 'ready', version: 1}`。Host 使用同一个 C++ Engine 和 Media Session 读取给挂件和壁纸提供数据。
+注册 `window.muse` 的 `message` 监听后发送 `{type: 'ready', version: 1}`。Host 使用同一个 C++ Engine 为挂件和壁纸提供音频数据，媒体数据按需求提供。
+
+Manifest 可声明 `media: false`，表示纯音频可视化内容不消费媒体/歌词，此时不计入媒体订阅需求，也不接收媒体消息。省略时保持旧包的媒体行为。该字段必须是 boolean；不会影响壁纸或其他包自己的媒体订阅。
 
 - `audio` v1 的 `bands`、`streamId` 和 `source` 继承 [Wallpaper Web Bridge](../wallpapers/README.md) 契约，随当前频谱源更新。
 - `settings` v1 在就绪、编辑或恢复默认后提供完整 `values`。
 - `media` v1 提供 `title`、`artist`、`album` 和封面 `cover`。封面可用时为 `data:` URL。
-- 声明并启用布尔设置 `showLyrics` 后，Host 为挂件提供 LRC `lyrics`、查询完成状态 `lyricsResolved` 和 `mediaPosition` v1。歌词与壁纸共享已有查询，按 Media Playback Position 选取当前行。样例在有对应行时展示歌词，并提供行数、字号和提前量。
+- 消费媒体且声明并启用布尔设置 `showLyrics` 后，Host 为挂件提供 LRC `lyrics`、查询完成状态 `lyricsResolved` 和 `mediaPosition` v1。歌词与壁纸共享已有查询，按 Media Playback Position 选取当前行；纯频谱示例不请求这些内容。
 - `theme` 的 `light` 布尔值与 Hub 主题同步。
+
+## 可选渲染扩展（Bridge v1）
+
+新 Host 向就绪挂件发送 `{type:"viewport",version:1,renderPadding:0}`，并在窗口几何或扩展变化时重发。挂件可发送 `{type:"renderPadding",version:1,padding:55}`，请求四周等量的透明渲染扩展（logical px）。Host 只接受有限数值 0–256，小数向上取整，通过 `viewport.renderPadding` 回执实际值。允许透明扩展超出屏幕，不再为贴合工作区而压缩外扩。包必须使用回执中的实际值，不能假定请求总会完整满足。
+
+宽高设置、`sizeProfiles`、拖拽缩放及 `windows` 中保存的位置与尺寸仍表示内容区；原生窗口为内容区加四周扩展。频谱不因扩展重新缩放，编辑框和工具栏围绕内容区，不覆盖光晕。旧包不发请求时扩展为 0，旧 Host 忽略未知消息时包保留旧尺寸作为兼容回退；不要在每帧根据瞬时音频重复改变窗口。
+
+## 离屏位置恢复
+
+挂件可以部分位于屏幕外。只有逻辑内容区面积严格超过 90% 位于全部已连接显示器之外时，Host 才自动将其恢复到重叠最多或最近屏幕的工作区；恰好 90% 越界不触发。可见面积按显示器几何并集计算，支持负坐标与跨屏，不重复计算镜像/重叠屏幕。透明辉光扩展不参与阈值判断，任务栏占用的工作区差异也不等于屏幕外。恢复只调整位置，不缩小内容尺寸；当屏幕小于内容区时保留部分越界。启动恢复、参数修改、辉光扩展和周期检查使用同一规则。

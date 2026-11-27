@@ -161,9 +161,14 @@ int main(int argc, char** argv)
             probe(R"JS((() => {
                 if (document.querySelector('#settings').hidden) return {};
                 const visible = element => element.getClientRects().length > 0;
+                const schema = settingsWidgetId ? widgetCatalog.packages.find(item => item.id === settingsWidgetId).settings
+                    : state.packages.find(item => item.id === state.selected).settings;
+                const node = key => document.querySelector('[data-setting-key="'+key+'"]');
                 return {headings:[...document.querySelectorAll('h1')].filter(visible).length,
                     browseHeading:visible(document.querySelector('.page-heading')),
                     controls:document.querySelectorAll('#settings-content [data-setting]').length,
+                    nested:schema.every(item => Object.keys(item.visibleWhen || {}).every(key => node(key).contains(node(item.key))
+                        && node(key).closest('.settings-column') === node(item.key).closest('.settings-column'))),
                     title:document.querySelector('#settings-wallpaper-name').textContent,
                     savedGain:document.querySelector('[data-setting="gain"]')?.value,
                     savedPadding:document.querySelector('[data-setting="padding"]')?.value,
@@ -174,8 +179,9 @@ int main(int argc, char** argv)
                 if (record.isEmpty()) return;
                 check(record.value("headings").toInt() == 1 && !record.value("browseHeading").toBool(),
                     phase == 7 ? "wallpaper settings has one header" : "widget settings has one header");
-                check(record.value("controls").toInt() >= (phase == 7 ? 25 : 34) && record.value("reset").toBool(),
+                check(record.value("controls").toInt() >= (phase == 7 ? 61 : 39) && record.value("reset").toBool(),
                     "package settings preserves real controls and reset action");
+                check(record.value("nested").toBool(),"conditional controls stay under their owners in the same column");
                 check(record.value("title").toString() == (phase == 7 ? "壁纸示例" : "挂件示例"), "settings header uses renamed example");
                 check(phase == 7 ? record.value("savedGain").toDouble() == 1.25 : record.value("savedPadding").toInt() == 11,
                     "old package ID restores existing custom parameter value");

@@ -58,7 +58,7 @@ int main(int argc, char** argv)
     for (const auto& setting : manifest.at("settings")) values[setting.at("key").get<std::string>()] = setting.at("default");
     auto surface = std::make_unique<WebSurface>(root, "scene-test", "index.html", WebSurface::Role::Wallpaper);
     auto& view = *surface;
-    view.resize(1600, 900);
+    view.resize(args.contains("--mirror-probe") ? QSize(640,360) : QSize(1600,900));
     view.setWindowTitle("muse Wallpaper QA");
     view.show();
     QTimer audio;
@@ -148,10 +148,28 @@ int main(int argc, char** argv)
             pending = true;
             if (phase == 0) view.evaluate(R"(({ambient:!!window.museAmbient, active:Math.max(...heights)>0,
                 lower:document.querySelector('#media-overlay').getBoundingClientRect().top > innerHeight * .5,
-                palette:window.museAmbient?.source === 'artwork'}))", [&](const QVariant& value) {
+                palette:window.museAmbient?.source === 'artwork',
+                mirror:settings.spectrumMirror && heights.every((v,i)=>Math.abs(v-heights[heights.length-1-i])<1e-8)}))", [&](const QVariant& value) {
                 const auto record = value.toMap();
+                check(record.value("mirror").toBool(),"wallpaper frequency mirror defaults to symmetric bands");
                 check(record.value("ambient").toBool() && record.value("lower").toBool(), "cinematic background and lower composition");
                 check(record.value("active").toBool() && record.value("palette").toBool(), "real Bridge drives spectrum and artwork palette");
+                const auto probeIndex=args.indexOf("--mirror-probe");
+                if (probeIndex>=0 && probeIndex+1<args.size()) {
+                    QFile probe(args.at(probeIndex+1));
+                    if (!probe.open(QIODevice::ReadOnly)) {check(false,"mirror probe readable"); app.exit(1); return;}
+                    view.evaluate(QString::fromUtf8(probe.readAll()),[&](const QVariant& value) {
+                        const auto results=value.toList();
+                        check(results.size()==49,"all wallpaper mirror probes measured");
+                        for (const auto& result : results) {
+                            const auto row=result.toMap();
+                            const auto label=row.value("label").toString().toStdString();
+                            check(row.value("passed").toBool(),label.c_str());
+                        }
+                        app.exit(failures ? 1 : 0);
+                    });
+                    return;
+                }
                 live = false;
                 view.post({{"type","audio"},{"version",1},{"streamId","qa:1"},{"bands",nlohmann::json::array()}});
                 media("no-cover");

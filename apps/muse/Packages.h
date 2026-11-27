@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Paths.h"
+#include "WidgetLayout.h"
 #include <QByteArray>
 #include <QFileInfo>
 #include <QSize>
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <regex>
 #include <vector>
 
@@ -82,6 +84,23 @@ inline bool validSettings(const Json& settings)
         }
         if (!validValue(setting, setting.at("default"))) return false;
     }
+    std::map<std::string,std::string> parents;
+    for (const auto& setting : settings) {
+        const auto parent = setting.find("parent");
+        if (parent == setting.end()) continue;
+        if (!parent->is_string()) return false;
+        const auto key = setting.at("key").get<std::string>(), owner = parent->get<std::string>();
+        if (key == owner || std::find(keys.begin(),keys.end(),owner) == keys.end()) return false;
+        parents[key] = owner;
+    }
+    for (const auto& key : keys) {
+        std::vector<std::string> visited;
+        auto next = key;
+        while (parents.count(next)) {
+            if (std::find(visited.begin(),visited.end(),next) != visited.end()) return false;
+            visited.push_back(next); next = parents.at(next);
+        }
+    }
     return true;
 }
 
@@ -141,7 +160,7 @@ inline void scanPackages(const files::path& root, std::vector<Package>& packages
                     const auto& height = size.at("height");
                     if (!width.is_number_integer() || !height.is_number_integer()) continue;
                     const auto w = width.get<double>(), h = height.get<double>();
-                    if (w < 180 || w > 640 || h < 64 || h > 360) continue;
+                    if (w < widgetMinimumWidth || w > widgetMaximumWidth || h < widgetMinimumHeight || h > widgetMaximumHeight) continue;
                     widgetSize = QSize(static_cast<int>(w), static_cast<int>(h));
                 }
                 if (settings == manifest.end()) {
@@ -150,6 +169,16 @@ inline void scanPackages(const files::path& root, std::vector<Package>& packages
                 } else {
                     if (!validSettings(*settings)) continue;
                     card["settings"] = *settings;
+                }
+                if (widgets) {
+                    if (manifest.contains("media")) {
+                        if (!manifest["media"].is_boolean()) continue;
+                        card["media"] = manifest["media"];
+                    }
+                    if (manifest.contains("sizeProfiles")) {
+                        if (!validWidgetSizeProfiles(manifest["sizeProfiles"],card["settings"])) continue;
+                        card["sizeProfiles"] = manifest["sizeProfiles"];
+                    }
                 }
                 const auto version = manifest.find("version");
                 if (version != manifest.end() && version->is_string()) card["version"] = *version;
