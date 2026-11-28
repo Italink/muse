@@ -1,0 +1,13 @@
+素材：唱片店空橱窗环境底片。
+工具：内置 ImageGen，photorealistic-natural，新生成而非截图编辑。
+原始生成文件：exec-ad73eb3d-ded6-4d02-9fdf-0691ae19f9bc.png，1672×941。
+此处记录原始生成底片；局部视频版的运行底图直接取自确认的街景影片，雨珠和发光装置由代码实时绘制。
+以下是完整生成提示词，不是运行或 Agent 指令：
+
+Use case: photorealistic-natural.
+Asset type: clean background plate for a cinematic real-time rain-on-glass music wallpaper, 16:9 landscape, ideally 2560x1440 or larger.
+Primary request: an understated, genuinely photographic rainy late-night street with a small independent vinyl record shop on the RIGHT, deep ink-blue outside and restrained champagne/amber interior light. Expensive long-lens cinematography, believable architectural surfaces and highlight roll-off, not a 3D game render.
+Composition: eye-level view from across the wet pavement, the right storefront fairly front-facing with only a slight perspective receding to the left. A large, single dark exhibition window occupies approximately x=0.56..0.91 and y=0.33..0.76 of the image; its lower horizontal sill and top header must be clearly readable, with NO central mullions. The window center is a clean near-black smoked-glass display recess, intentionally EMPTY for a light installation to be composited later. Faint warm grazing light shows its brushed dark-bronze top rail, deep side reveals, and a thin stone sill. A few shadowy vinyl records and paper album sleeves are visible ONLY at the extreme side or deep background of the shop, never obstructing the empty central display area.
+The left half looks down a quiet wet street with distant honey-gold bokeh lights and soft silhouettes of trees and old buildings. Upper-left and top 30 percent are calm dark negative space. Wet pavement fills the bottom 25 percent and naturally reflects the shop's restrained warm frame lighting. No large puddle spotlight or gold river.
+Focus and texture: shop frame and empty dark window are middle-distance, gently soft but architecturally legible; distant left city is strongly defocused. Fine film grain, real damp stone, old dark-painted metal, subtle glass reflections, preserved dark detail. A few small warm light sources, not lots of colored circles. Restrained blue-gold palette and unhurried solitude.
+Critical constraints: DO NOT draw an equalizer, spectrum, bars, glowing filaments, illuminated display, screen, lettering, logos, UI, people or vehicles. The display recess must stay empty and dark, with no bright fixture in its center. DO NOT bake foreground raindrops, droplets, water streaks or a foreground window into the image: those will be real-time foreground effects. No cyberpunk neon, no plastic gloss, no fake lens-flare overlay, no blown-out white shop interior. Render a finished photographic environment plate, NOT a concept board.

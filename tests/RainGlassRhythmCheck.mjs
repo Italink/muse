@@ -1,0 +1,81 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const output=path.join(root,'build/rain-glass-verification');
+const target=path.resolve(process.env.RAIN_PACKAGE||path.join(root,'wallpapers/rain-glass'));
+const version=JSON.parse(fs.readFileSync(path.join(target,'wallpaper.json'))).version;
+const label=process.env.RAIN_LABEL||version;
+const profile=fs.mkdtempSync(path.join(output,'edge-rhythm-'));
+const child=spawn(process.env.EDGE_BINARY||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new','--no-first-run','--no-default-browser-check','--remote-debugging-port=0',`--user-data-dir=${profile}`,'--window-size=1200,675','about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
+let stderr='',socket;
+child.stderr.on('data',chunk=>stderr+=chunk);
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const wait=async test=>{for(let i=0;i<120;i++){const v=await test();if(v)return v;await sleep(100);}throw new Error('Timeout '+stderr.slice(-300));};
+const report={version,target,checks:[],ok:false};
+try{
+  await wait(()=>fs.existsSync(path.join(profile,'DevToolsActivePort')));
+  const port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split(/\r?\n/)[0];
+  const pages=await(await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  socket=new WebSocket(pages.find(page=>page.type==='page').webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
+  let id=0;const pending=new Map();
+  socket.onmessage=e=>{const msg=JSON.parse(e.data);if(msg.id){const p=pending.get(msg.id);pending.delete(msg.id);msg.error?p.reject(new Error(JSON.stringify(msg.error))):p.resolve(msg.result);}};
+  const send=(method,params={})=>new Promise((resolve,reject)=>{const request=++id;pending.set(request,{resolve,reject});socket.send(JSON.stringify({id:request,method,params}));});
+  const evaluate=async expression=>{const v=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(v.exceptionDetails)throw new Error(JSON.stringify(v.exceptionDetails));return v.result.value;};
+  const shot=async name=>{const r=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});fs.writeFileSync(path.join(output,`${label}-${name}.png`),Buffer.from(r.data,'base64'));};
+  await send('Runtime.enable');await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride',{width:1200,height:675,deviceScaleFactor:1,mobile:false});
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:"window.__listeners=[];window.muse={addEventListener:(t,f)=>window.__listeners.push(f),postMessage:()=>{}};window.__settings=values=>window.__listeners.forEach(f=>f({data:{type:'settings',version:1,values}}));window.__audio=(bands,pulse=0)=>window.__listeners.forEach(f=>f({data:{type:'audio',version:1,streamId:window.__stream||'rhythm-test',timeSeconds:0,bands,beatPulse:pulse,onsetPulse:pulse}}));"});
+  await send('Page.navigate',{url:pathToFileURL(path.join(target,'index.html')).href+'?time=2.7&capture=1&rainAmount=0&sceneMotion=false&musicReactive=false'});
+  await wait(()=>evaluate("!!window.museRain&&window.museRain.snapshot().frames>12&&window.museRain.snapshot().background==='static-plate-with-street-patch'"));
+  await evaluate("window.__settings({rainAmount:0,sceneMotion:false,musicReactive:false});");
+  await sleep(150);
+  const showroom=await evaluate("window.museRain.snapshot().exhibit==='record-shop-light-curtain'");
+  report.exhibit=showroom?'record-shop-light-curtain':'legacy-city-lighting';
+  const region=showroom?await evaluate('(()=>{const b=window.rainShowroom.bounds,f=window.rainShowroom.frame(1200/675);return[(b[0]-f[0])/f[2],(b[1]-f[1])/f[3],(b[0]+b[2]-f[0])/f[2],(b[1]+b[3]-f[1])/f[3]];})()'):[.3,.69,.98,.98];
+  report.responseRegion=region;
+  await evaluate("window.__pixels=()=>{const c=document.querySelector('canvas'),p=document.createElement('canvas');p.width=c.width;p.height=c.height;const x=p.getContext('2d');x.drawImage(c,0,0);return x.getImageData(0,0,p.width,p.height).data;};window.__quiet=window.__pixels();");
+  await evaluate(`window.__region=${JSON.stringify(region)};window.__measure=(a,b,r)=>{const w=1200,h=675;let sum=0,changed=0,n=0,weight=0,cx=0,cy=0,top=1;for(let y=Math.round(r[1]*h);y<r[3]*h;y++)for(let x=Math.round(r[0]*w);x<r[2]*w;x++){const k=4*(y*w+x);const d=.2126*(b[k]-a[k])+.7152*(b[k+1]-a[k+1])+.0722*(b[k+2]-a[k+2]);const positive=Math.max(0,d);sum+=Math.abs(d);changed+=Math.abs(d)>6;weight+=positive;cx+=positive*x/w;cy+=positive*y/h;if(d>12)top=Math.min(top,y/h);n++;}return{meanLumaDelta:sum/n,changedFraction:changed/n,centroidX:weight?cx/weight:0,centroidY:weight?cy/weight:0,top};};`);
+  await shot('quiet');
+  await evaluate('window.__audio(Array(256).fill(.25),0)');await sleep(240);
+  await evaluate('window.__steady=window.__pixels()');
+  await shot('sustain');
+  await evaluate('window.__audio(Array(256).fill(.25),1)');await sleep(140);
+  report.input=await evaluate('window.museRain.snapshot()');
+  await shot('accent');
+  report.metrics=await evaluate(`(()=>{const b=window.__pixels();return{carrier:window.__measure(window.__quiet,b,window.__region),sky:window.__measure(window.__quiet,b,[.05,.05,.5,.3]),accent:window.__measure(window.__steady,b,window.__region)};})()`);
+  console.log(JSON.stringify({version,metrics:report.metrics},null,2));
+  report.geometry=await evaluate(fs.readFileSync(path.join(root,'tests/RainGlassGeometryProbe.js'),'utf8'));
+  console.log(JSON.stringify({geometry:report.geometry},null,2));
+  if(showroom){
+    await evaluate('window.__settings({spectrumMirror:false})');
+    report.profiles={};
+    for(const [name,bands] of [['short',Array(256).fill(.08)],['long',Array(256).fill(.45)],['bass',Array.from({length:256},(_,i)=>i<128?.35:0)],['treble',Array.from({length:256},(_,i)=>i>=128?.35:0)]]){
+      await evaluate(`window.__stream=${JSON.stringify(name)};window.__audio(${JSON.stringify(bands)},0)`);await sleep(440);
+      report.profiles[name]=await evaluate('window.__measure(window.__quiet,window.__pixels(),window.__region)');
+      await shot('profile-'+name);
+    }
+    console.log(JSON.stringify({profiles:report.profiles},null,2));
+    assert(report.profiles.short.top-report.profiles.long.top>.10,'Audio level must change the visible illuminated length, not only whole-window brightness');
+    assert(report.profiles.treble.centroidX-report.profiles.bass.centroidX>.09,'Equal-energy bass/treble profiles must illuminate different portions of the installation');
+  }
+  await evaluate('window.__audio([],0)');await sleep(2400);
+  report.silencePeak=await evaluate('window.museRain.snapshot().peak');
+  report.silencePixelDelta=await evaluate('(()=>{const b=window.__pixels();return b.reduce((sum,v,i)=>sum+Math.abs(v-window.__quiet[i]),0)/b.length;})()');
+  assert.equal(report.silencePeak,0);
+  assert(report.geometry.maxAudioDrivenCoordinateDelta<1e-7,'Audio must not move or inflate photographic light geometry');
+  assert.equal(report.geometry.photographLookups,1,'Scene lighting must use the original photograph sample, not an audio-stretched resample');
+  assert(report.silencePixelDelta<.01,'Silence must restore the actual ambient image, not leave light or reflection pumping');
+  assert(report.metrics.sky.meanLumaDelta<2,'Rhythm must not flash the sky or whole screen');
+  assert(report.metrics.carrier.meanLumaDelta>=4,'Moderate audio must visibly affect its scene carrier');
+  assert(report.metrics.carrier.changedFraction>=(showroom?.1:.18),'The response must occupy a readable portion of its scene carrier');
+  if(!showroom)assert(report.metrics.accent.meanLumaDelta>=1.8,'An accent over a sustained spectrum must create a visible localized pulse rather than being ignored');
+  assert.equal(report.input.settings.rainAmount,0);
+  assert.equal(report.input.settings.musicReactive,false);
+  assert.equal(report.input.settings.sceneMotion,false);
+  report.ok=true;console.log('PASS localized moderate-level rhythm visibility and silence release');
+}catch(e){report.failure=String(e.stack);console.error(e.message);process.exitCode=1;}
+finally{fs.writeFileSync(path.join(output,`rhythm-report-${label}.json`),JSON.stringify(report,null,2));socket?.close();child.kill();}
