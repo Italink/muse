@@ -344,6 +344,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         menu.openRequested = [this] { showHub(); };
         menu.settingsRequested = [this] { showHubPanel("app-settings"); };
         menu.themeRequested = [this] { changeTheme(!lightTheme); };
+        menu.pauseRequested = [this] { playback.toggle(); applyPlayback(); };
         menu.exitRequested = [this] { finish(0); };
         tray.setContextMenu(&menu);
         connect(&tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
@@ -410,6 +411,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     {
         mediaEnabled = false;
         wall.close();
+        wallPaused = false;
         mounted = false;
         desktop = DesktopHost();
         updateMediaDemand();
@@ -625,6 +627,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         const auto& theme = saved.value("lightTheme");
         lightTheme = !theme.is_boolean() || theme.get<bool>();
         mixedCapture = saved.value("captureMode") == "mixed";
+        playback.automatic = saved.value("pauseOnFullscreen") != false;
         const auto& id = saved.value("selected");
         for (size_t i = 0; i < packages.size(); ++i) if (packages[i].card.at("id") == id) selected = i;
         const auto& active = saved.value("widgets");
@@ -659,6 +662,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         stateStore.value("selected") = selected < packages.size() ? packages[selected].card.at("id") : Json("");
         stateStore.value("lightTheme") = lightTheme;
         stateStore.value("captureMode") = mixedCapture ? "mixed" : "output";
+        stateStore.value("pauseOnFullscreen") = playback.automatic;
         stateStore.value("widgets") = std::move(active);
         if (!stateStore.save()) status(L"无法保存设置");
     }
@@ -749,7 +753,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
                                       current.value("ambientPalette", std::string()) == "artwork");
         updateMediaDemand();
         updateMediaStatus(nowPlaying.snapshot());
-        wall.post({{"type", "settings"}, {"version", 1}, {"values", current}});
+        if (!wallPaused) wall.post({{"type", "settings"}, {"version", 1}, {"values", current}});
     }
 
     void updateMediaStatus(const std::shared_ptr<const MediaFrame>& frame)
@@ -849,6 +853,31 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         hub.post({{"type", "status"}, {"text", statusText}});
     }
     void sendCaptureMode() { hub.post(audio.captureState()); }
+    void sendPlaybackPreference() const
+    {
+        hub.post({{"type", "pauseOnFullscreen"}, {"enabled", playback.automatic}});
+    }
+    void applyPlayback()
+    {
+        const auto reason = playback.reason();
+        menu.setPauseReason(reason);
+        const bool paused = reason != WallpaperPlayback::Pause::None;
+        if (!wall.ready || !wall.window || paused == wallPaused) return;
+        wallPaused = paused;
+        wall.window->setWallpaperPaused(paused);
+        if (!paused) {
+            mediaRevision = mediaDetailsRevision = 0;
+            audio.invalidate();
+            sendSettings();
+        }
+    }
+    void observeFullscreen()
+    {
+        if (!wall.window || menu.isVisible()) return;
+        if (const auto foreground = DesktopHost::fullscreenForeground(*wall.window, options.foregroundWindow()))
+            playback.observe(*foreground);
+        applyPlayback();
+    }
     void handleMessage(bool isHub, const Json& message)
     {
         const auto type = message.value("type", "");
@@ -862,12 +891,14 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
                 hub.post({{"type", "mediaStatus"}, {"text", mediaStatus}});
                 hub.post({{"type", "theme"}, {"light", lightTheme}});
                 sendCaptureMode();
+                sendPlaybackPreference();
                 hub.post(hubNavigation);
             } else if (message.value("version", 0) == 1) {
                 wall.ready = true;
                 audio.invalidate();
                 mediaRevision = mediaDetailsRevision = 0;
                 sendSettings();
+                applyPlayback();
             }
             return;
         }
@@ -877,7 +908,13 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             changeWidget(message.at("id"), message["enabled"].get<bool>());
         else if (type == "widgetSetting" || type == "resetWidgetSettings") changeWidgetSettings(message, type == "resetWidgetSettings");
         else if (type == "theme" && message.contains("light") && message["light"].is_boolean()) changeTheme(message["light"].get<bool>());
-        else if (type == "captureMode" && message.contains("mode")) {
+        else if (type == "pauseOnFullscreen" && message.contains("enabled") && message["enabled"].is_boolean()) {
+            playback.automatic = message["enabled"].get<bool>();
+            observeFullscreen();
+            applyPlayback();
+            persist();
+            sendPlaybackPreference();
+        } else if (type == "captureMode" && message.contains("mode")) {
             const auto& mode = message["mode"];
             if (mode != "mixed" && mode != "output") return;
             const bool mixed = mode == "mixed";
@@ -997,6 +1034,10 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     {
         if (finished) return;
         recoverDesktop();
+        if (clock.elapsed() >= nextFullscreenCheck) {
+            nextFullscreenCheck = clock.elapsed() + 200;
+            observeFullscreen();
+        }
         for (auto& widget : widgets) {
             if (widget.readyDeadline && clock.elapsed() >= widget.readyDeadline) {
                 closeWidget(widget);
@@ -1010,7 +1051,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             audioStatus = audio.status();
             hub.post({{"type", "audioStatus"}, {"text", audioStatus}});
         }
-        const bool visible = wall.ready && wall.window && (mounted || wall.window->isVisible());
+        const bool visible = !wallPaused && wall.ready && wall.window && (mounted || wall.window->isVisible());
         const bool active = widgetsReady();
         if (frame) {
             latestAudio = *frame;
@@ -1029,6 +1070,9 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     NowPlaying nowPlaying;
     DesktopHost desktop;
     QTimer timer, persistence;
+    WallpaperPlayback playback;
+    bool wallPaused = false;
+    qint64 nextFullscreenCheck = 0;
     QElapsedTimer clock;
     QSystemTrayIcon tray;
     TrayMenu menu;

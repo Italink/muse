@@ -73,6 +73,10 @@ QIcon PopupStyle::icon(Symbol symbol, bool light)
                     path.cubicTo(9.1, 10, 6.5, 6.4, 8.5, 2);
                     path.closeSubpath();
                     painter.drawPath(path);
+                } else if (symbol == Symbol::Pause) {
+                    line(5, 3, 5, 13); line(11, 3, 11, 13);
+                } else if (symbol == Symbol::Play) {
+                    painter.drawPolygon(QPolygonF{QPointF(4, 2.5), QPointF(13, 8), QPointF(4, 13.5)});
                 } else if (symbol == Symbol::Exit) {
                     painter.drawArc(QRectF(2.5, 2.5, 11, 11), 135 * 16, 270 * 16);
                     line(8, 1.8, 8, 7.5);

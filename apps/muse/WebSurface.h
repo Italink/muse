@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPointer>
+#include <QPixmap>
 #include <QUrl>
 #include <QWidget>
 #include <functional>
@@ -33,6 +34,7 @@ public:
     void postJson(const std::string& text);
     void evaluate(const QString& script, std::function<void(const QVariant&)> result = {});
     void retire();
+    void setWallpaperPaused(bool paused);
     void setWidgetEditing(bool enabled);
     bool widgetEditing() const { return editing; }
     void setWidgetRenderPadding(int padding);
@@ -53,6 +55,7 @@ private:
     QWebEngineView* view;
     WebBridge* bridge;
     Role role;
+    QPixmap pausedFrame;
     WidgetEditFrame* editFrame = nullptr;
     bool editing = false;
     int renderPadding = 0;

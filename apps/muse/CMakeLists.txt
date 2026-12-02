@@ -172,7 +172,7 @@ if(BUILD_TESTING)
     set_tests_properties(muse.app.chrome.hidpi PROPERTIES TIMEOUT 20 RUN_SERIAL TRUE
         ENVIRONMENT "QT_SCREEN_SCALE_FACTORS=1;QT_SCALE_FACTOR=1.5"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
-    add_executable(museMenuTests tests/MenuTests.cpp App.cpp AudioRuntime.cpp WidgetToolbar.cpp HubChrome.cpp PopupStyle.cpp TrayMenu.cpp)
+    add_executable(museMenuTests tests/MenuTests.cpp tests/WallpaperPlaybackTest.cpp App.cpp AudioRuntime.cpp WidgetToolbar.cpp HubChrome.cpp PopupStyle.cpp TrayMenu.cpp)
     if(WIN32)
         target_sources(museMenuTests PRIVATE platform/windows/DesktopHost.cpp platform/windows/NowPlaying.cpp)
         target_compile_definitions(museMenuTests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -187,6 +187,9 @@ if(BUILD_TESTING)
     target_link_libraries(museMenuTests PRIVATE muse::muse museAppModel museWebSurface museAgentControl Qt6::Network)
     qt_add_resources(museMenuTests menuTestIcons PREFIX "/muse" FILES Muse.ico)
     add_dependencies(museMenuTests museAppAssets)
+    add_test(NAME muse.wallpaper.playback COMMAND museMenuTests --playback "${PROJECT_SOURCE_DIR}/tests/fixtures/tone.ogg")
+    set_tests_properties(muse.wallpaper.playback PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     foreach(scale IN ITEMS 1 1.5)
         add_test(NAME muse.app.menus.${scale} COMMAND museMenuTests "${PROJECT_SOURCE_DIR}/tests/fixtures/tone.ogg"
             "${CMAKE_CURRENT_BINARY_DIR}/menu-check-${scale}")

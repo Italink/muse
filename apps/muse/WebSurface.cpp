@@ -245,6 +245,22 @@ nlohmann::json WebSurface::diagnostics() const
     return {{"loaded", loaded}, {"errors", pageErrors}, {"width", width()}, {"height", height()}};
 }
 void WebSurface::postJson(const std::string& text) { emit bridge->message(QString::fromStdString(text)); }
+void WebSurface::setWallpaperPaused(bool paused)
+{
+    if (role != Role::Wallpaper || paused == view->isHidden()) return;
+    if (paused) {
+        pausedFrame = view->grab();
+        view->hide();
+        view->page()->setVisible(false);
+        view->page()->setLifecycleState(QWebEnginePage::LifecycleState::Frozen);
+    } else {
+        view->page()->setLifecycleState(QWebEnginePage::LifecycleState::Active);
+        view->show();
+        pausedFrame = {};
+    }
+    update();
+}
+
 void WebSurface::evaluate(const QString& script, std::function<void(const QVariant&)> result)
 {
     if (retired) return;
@@ -302,6 +318,11 @@ void WebSurface::setWidgetEditing(bool enabled)
 void WebSurface::paintEvent(QPaintEvent* event)
 {
     QWidget::paintEvent(event);
+    if (!pausedFrame.isNull()) {
+        QPainter painter(this);
+        painter.drawPixmap(rect(), pausedFrame);
+        return;
+    }
     if (role != Role::Widget) return;
     QPainter painter(this);
     painter.setCompositionMode(QPainter::CompositionMode_Source);

@@ -1,7 +1,7 @@
 #include "DesktopHost.h"
-#include "DesktopHost.h"
 #include <QWidget>
 #include <windows.h>
+#include <string_view>
 
 namespace {
 HWND desktopLayer()
@@ -56,4 +56,32 @@ void DesktopHost::fit(QWidget& surface) const
     ScreenToClient(desktop, &origin);
     SetWindowPos(reinterpret_cast<HWND>(surface.winId()), HWND_BOTTOM, origin.x, origin.y,
                  GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_NOACTIVATE);
+}
+
+quintptr DesktopHost::foregroundWindow() { return reinterpret_cast<quintptr>(GetForegroundWindow()); }
+
+std::optional<quintptr> DesktopHost::fullscreenForeground(const QWidget& surface, quintptr foregroundWindow)
+{
+    const auto foreground = reinterpret_cast<HWND>(foregroundWindow);
+    if (!foreground) return std::nullopt;
+    wchar_t name[128]{};
+    GetClassNameW(foreground, name, 128);
+    const std::wstring_view kind(name);
+    if (kind == L"Shell_TrayWnd" || kind == L"Shell_SecondaryTrayWnd" ||
+        kind == L"NotifyIconOverflowWindow" || kind == L"TopLevelWindowForOverflowXamlIsland" ||
+        kind == L"#32768") return std::nullopt;
+    DWORD process = 0;
+    GetWindowThreadProcessId(foreground, &process);
+    if (process == GetCurrentProcessId() || kind == L"Progman" || kind == L"WorkerW" ||
+        !IsWindowVisible(foreground) || IsIconic(foreground)) return 0;
+    const auto monitor = MonitorFromWindow(reinterpret_cast<HWND>(surface.effectiveWinId()), MONITOR_DEFAULTTONEAREST);
+    if (MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL) != monitor) return 0;
+    MONITORINFO info{sizeof(MONITORINFO)};
+    RECT client{};
+    if (!GetMonitorInfoW(monitor, &info) || !GetClientRect(foreground, &client)) return 0;
+    if (IsZoomed(foreground) && (GetWindowLongPtrW(foreground, GWL_STYLE) & WS_CAPTION)) return 0;
+    MapWindowPoints(foreground, nullptr, reinterpret_cast<POINT*>(&client), 2);
+    const auto& screen = info.rcMonitor;
+    return client.left <= screen.left && client.top <= screen.top && client.right >= screen.right &&
+        client.bottom >= screen.bottom ? reinterpret_cast<quintptr>(foreground) : 0;
 }

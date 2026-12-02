@@ -19,12 +19,16 @@
 #include <algorithm>
 #include <iostream>
 
+int runWallpaperPlaybackTest(QApplication& app);
+
 int main(int argc, char** argv)
 {
     WebSurface::registerScheme();
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     app.setStyle("Fusion");
+    if (app.arguments().contains("--playback") || app.arguments().contains("--foreground-probe"))
+        return runWallpaperPlaybackTest(app);
     QTemporaryDir data;
     QFile settings(data.filePath("settings.json"));
     if (!settings.open(QIODevice::WriteOnly)) return 1;
@@ -86,7 +90,9 @@ int main(int argc, char** argv)
             if (toolbar->target() != widget && widget->toolbarRequested) widget->toolbarRequested();
             if (toolbar->target() != widget) return;
             for (auto* action : menu->actions()) if (!action->isSeparator()) actions.append(action);
-            if (actions.size() != 4) { check(false, "four real tray actions found"); app.exit(1); return; }
+            if (actions.size() != 5 || !menu->findChild<QAction*>("muse-tray-pause")) {
+                check(false, "tray offers a wallpaper pause action"); app.exit(1); return;
+            }
             check(std::all_of(actions.begin(), actions.end(), [](auto* action) { return !action->icon().isNull(); }), "tray actions have line icons");
             check(menu->font().pixelSize() == 13, "tray uses compact explicit UI font");
             check(menu->testAttribute(Qt::WA_TranslucentBackground) && menu->property("lightTheme").toBool(), "tray has themed rounded translucent surface");
@@ -160,7 +166,7 @@ int main(int argc, char** argv)
                 phase = 6;
             });
         } else if (phase == 6) {
-            menu->setActiveAction(actions[3]);
+            menu->setActiveAction(actions.last());
             capture(menu, "tray-dark-selected");
             key(Qt::Key_Escape);
             toolbar->findChildren<QToolButton*>().at(2)->click();
@@ -170,7 +176,7 @@ int main(int argc, char** argv)
             check(!toolbar->isVisible() && state().value("widgets").toArray().isEmpty(), "close action removes real widget and persists disabled state");
             std::cout << "DevicePixelRatio=" << hub->devicePixelRatioF() << '\n';
             timer.stop();
-            actions[3]->trigger();
+            actions.last()->trigger();
         }
     });
     timer.start(180);

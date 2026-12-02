@@ -8,6 +8,7 @@ const settingsPanel = document.querySelector('#settings');
 const status = document.querySelector('#status');
 const appSettingsBack = document.querySelector('#app-settings-back');
 const captureMode = document.querySelector('#capture-mode');
+const pauseOnFullscreen = document.querySelector('#pause-on-fullscreen');
 const captureStatus = document.querySelector('#capture-status');
 const audioStatus = document.querySelector('#audio-status');
 const mediaStatus = document.querySelector('#media-status');
@@ -414,6 +415,9 @@ appSettingsBack.addEventListener('click', () => {
 captureMode.addEventListener('change', () => {
   bridge.postMessage({type: 'captureMode', mode: captureMode.value});
 });
+pauseOnFullscreen.addEventListener('change', () => {
+  bridge.postMessage({type: 'pauseOnFullscreen', enabled: pauseOnFullscreen.checked});
+});
 for (const [index, tab] of libraryTabs.entries()) {
   tab.addEventListener('click', () => selectLibrary(tab.dataset.library));
   tab.addEventListener('keydown', event => {
@@ -465,6 +469,9 @@ bridge.addEventListener('message', ({data}) => {
     renderWidgets(data);
   } else if (data.type === 'status') {
     status.textContent = data.text;
+  } else if (data.type === 'pauseOnFullscreen') {
+    pauseOnFullscreen.checked = data.enabled;
+    pauseOnFullscreen.disabled = false;
   } else if (data.type === 'captureMode') {
     captureMode.value = data.mode;
     captureMode.disabled = false;
