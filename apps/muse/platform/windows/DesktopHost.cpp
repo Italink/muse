@@ -60,7 +60,7 @@ void DesktopHost::fit(QWidget& surface) const
 }
 
 namespace {
-std::optional<bool> coversWallpaper(const QWidget& surface, HWND foreground)
+std::optional<bool> coversWallpaper(const QWidget& surface, HWND foreground, HWND& framedMaximized)
 {
     if (!foreground) return std::nullopt;
     wchar_t name[128]{};
@@ -72,12 +72,20 @@ std::optional<bool> coversWallpaper(const QWidget& surface, HWND foreground)
     DWORD process = 0;
     GetWindowThreadProcessId(foreground, &process);
     if (process == GetCurrentProcessId() || kind == L"Progman" || kind == L"WorkerW" ||
-        !IsWindowVisible(foreground) || IsIconic(foreground) || IsZoomed(foreground)) return false;
+        !IsWindowVisible(foreground) || IsIconic(foreground)) return false;
+    const bool maximized = IsZoomed(foreground);
+    if (!maximized || foreground != framedMaximized) framedMaximized = nullptr;
+    if (maximized && (GetWindowLongPtrW(foreground, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME))) {
+        framedMaximized = foreground;
+        return false;
+    }
     const auto monitor = MonitorFromWindow(reinterpret_cast<HWND>(surface.effectiveWinId()), MONITOR_DEFAULTTONEAREST);
     if (MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL) != monitor) return false;
     MONITORINFO info{sizeof(MONITORINFO)};
     RECT client{};
     if (!GetMonitorInfoW(monitor, &info) || !GetClientRect(foreground, &client)) return false;
+    // With no reserved work area, an already-borderless maximized window can look identical to fullscreen.
+    if (maximized && EqualRect(&info.rcMonitor, &info.rcWork) && !framedMaximized) return false;
     MapWindowPoints(foreground, nullptr, reinterpret_cast<POINT*>(&client), 2);
     const auto& screen = info.rcMonitor;
     return client.left <= screen.left && client.top <= screen.top && client.right >= screen.right &&
@@ -87,9 +95,10 @@ std::optional<bool> coversWallpaper(const QWidget& surface, HWND foreground)
 
 FullscreenObserver windowsFullscreenObserver(std::function<HWND()> foreground)
 {
-    return [read = std::move(foreground), last = HWND{}, episode = quint64{}](const QWidget& surface) mutable -> std::optional<quint64> {
+    return [read = std::move(foreground), last = HWND{}, framedMaximized = HWND{}, episode = quint64{}]
+        (const QWidget& surface) mutable -> std::optional<quint64> {
         const auto window = read();
-        const auto fullscreen = coversWallpaper(surface, window);
+        const auto fullscreen = coversWallpaper(surface, window, framedMaximized);
         if (!fullscreen) return std::nullopt;
         if (!*fullscreen) { last = nullptr; return 0; }
         if (last != window) { last = window; ++episode; }

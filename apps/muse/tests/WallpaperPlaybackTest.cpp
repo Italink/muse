@@ -67,6 +67,18 @@ int foregroundProbe(QApplication& app, const QString& control)
         const auto command = file.read(1);
         if (command.isEmpty() || command[0] == previous) return;
         previous = command[0];
+#ifdef Q_OS_WIN
+        if (previous == 'C') {
+            window.showMaximized();
+            const auto handle = reinterpret_cast<HWND>(window.winId());
+            MONITORINFO monitor{sizeof(MONITORINFO)};
+            GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor);
+            const auto& rect = monitor.rcMonitor;
+            SetWindowLongPtrW(handle, GWL_STYLE, GetWindowLongPtrW(handle, GWL_STYLE) & ~(WS_CAPTION | WS_THICKFRAME));
+            SetWindowPos(handle, nullptr, rect.left, rect.top, rect.right-rect.left, rect.bottom-rect.top,
+                         SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER);
+        } else
+#endif
         if (previous == 'F' || previous == 'S') {
             window.showNormal();
             window.setScreen(previous == 'S' ? app.screens().last() : app.primaryScreen());
@@ -201,6 +213,10 @@ int runWallpaperPlaybackTest(QApplication& app)
             write(control, "M"); until([] { return false; }, 450);
             check(toggle->text().contains("手动暂停"), "leaving fullscreen preserves a manual pause");
             toggle->trigger();
+            write(control, "C");
+            check(until([&] { return toggle->text().contains("全屏自动暂停"); }),
+                  "maximized browser entering borderless fullscreen can retain its native maximize flag");
+            check(IsZoomed(reinterpret_cast<HWND>(foregroundId)), "browser fixture retained the maximize flag");
 #endif
             evaluate(hub, "document.querySelector('#pause-on-fullscreen').click()");
             check(until([&] {
