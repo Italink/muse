@@ -17,7 +17,7 @@
 #include <optional>
 #include <stdexcept>
 #ifdef Q_OS_WIN
-#include <windows.h>
+#include "platform/windows/FullscreenObserverPrivate.h"
 #endif
 
 namespace {
@@ -90,8 +90,10 @@ int runWallpaperPlaybackTest(QApplication& app)
     options.preview = true;
     options.dataDirectory = data.path();
     options.audioFile = app.arguments().last();
+#ifdef Q_OS_WIN
     quintptr foregroundId = 0;
-    options.foregroundWindow = [&] { return foregroundId; };
+    options.fullscreen = windowsFullscreenObserver([&] { return reinterpret_cast<HWND>(foregroundId); });
+#endif
     QTimer::singleShot(0, &app, [&] {
         QProcess foreground;
         int code = 0;
@@ -114,10 +116,10 @@ int runWallpaperPlaybackTest(QApplication& app)
                 canvas.style.cssText='position:fixed;z-index:9999;inset:0';
                 document.body.append(canvas);
                 const ctx=canvas.getContext('2d');
-                window.draws=[]; window.soundFrames=0; window.audioPaints=0;
+                window.draws=[]; window.audioFrames=[]; window.audioPaints=0;
                 muse.addEventListener('message', ({data}) => {
                     if(data.type==='audio' && data.bands.some(x=>x>0)) {
-                        ++window.soundFrames;
+                        audioFrames.push([Date.now(), Number(data.streamId.split(':').pop()), data.timeSeconds]);
                         ctx.fillStyle='rgb(0,'+Math.round(Math.max(...data.bands)*255)+',0)';
                         ctx.fillRect(100,0,50,50); ++window.audioPaints;
                     }
@@ -131,7 +133,7 @@ int runWallpaperPlaybackTest(QApplication& app)
             evaluate(wall, probe);
             evaluate(widget, probe);
             check(until([&] { return evaluate(wall, "draws.length").toInt() > 4 &&
-                                    evaluate(widget, "soundFrames").toInt() > 2; }), "wallpaper draws and widget receives live signal");
+                                    evaluate(widget, "audioFrames.length").toInt() > 2; }), "wallpaper draws and widget receives live signal");
             toggle->trigger();
             check(toggle->text().contains("手动暂停"), "tray reports manual pause");
             until([] { return false; }, 150);
@@ -143,12 +145,16 @@ int runWallpaperPlaybackTest(QApplication& app)
             check(frozen == wall->grab().toImage(), "wallpaper presents the same snapshot throughout pause");
             const auto newPaints = evaluate(widget, "audioPaints").toInt() - paints;
             check(newPaints > 0, "visible widget continues painting from nonzero audio while wallpaper is paused");
+            const auto currentAudio = evaluate(widget, "JSON.stringify(audioFrames.at(-1))").toString();
             toggle->trigger();
             check(until([&] { return evaluate(wall, QString("draws.some(t=>t>%1)").arg(ended)).toBool(); }), "wallpaper resumes drawing");
             const auto count = evaluate(wall, QString("draws.filter(t=>t>=%1 && t<=%2).length").arg(began).arg(ended)).toInt();
             std::cout << "pausedCanvasDraws=" << count << " widgetAudioPaints=" << newPaints
                       << " observationMs=" << ended-began << std::endl;
             check(count == 0, "continuous canvas issued no draws during pause");
+            const auto current = QString("(() => { const a=audioFrames.find(f=>f[0]>=%1), b=%2;"
+                "return a && (a[1]>b[1] || (a[1]===b[1] && a[2]>=b[2])); })()").arg(ended).arg(currentAudio);
+            check(until([&] { return evaluate(wall, current).toBool(); }), "first resumed audio is current, not buffered history");
 #ifdef Q_OS_WIN
             const auto control = data.filePath("foreground");
             write(control, "M");

@@ -45,8 +45,10 @@ int main(int argc, char** argv)
 #ifdef Q_OS_WIN
     const auto temporaryKey = "muse-login-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     QSettings userSoftware("HKEY_CURRENT_USER\\Software", QSettings::NativeFormat);
-    options.loginRunKey = userSoftware.fileName().replace('/', '\\') + '\\' + temporaryKey;
-    QSettings startup(options.loginRunKey, QSettings::NativeFormat);
+    options.loginRegistryRoot = "HKEY_CURRENT_USER\\Software\\" + temporaryKey;
+    options.loginProfile = data.path();
+    QSettings startup(options.loginRegistryRoot + "\\Microsoft\\Windows\\CurrentVersion\\Run", QSettings::NativeFormat);
+    QSettings approval(options.loginRegistryRoot + "\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", QSettings::NativeFormat);
     startup.setValue("Unrelated", "leave this entry alone");
 #endif
     QPointer<WebSurface> hub, widget;
@@ -177,15 +179,24 @@ int main(int argc, char** argv)
         } else if (phase == 9) {
             probe("!document.querySelector('#login-startup').disabled && document.querySelector('#login-startup').checked", [&](bool ready) {
                 if (!ready) return;
-                const auto expected = '\"' + QDir::toNativeSeparators(app.applicationFilePath()) + "\" --login-start";
+                const auto expected = '\"' + QDir::toNativeSeparators(app.applicationFilePath()) + "\" --login-start --data-dir \"" + data.path() + '"';
                 check(startup.value("Italink.muse") == expected, "Hub registers the quoted login command in the isolated current-user registry key");
+                approval.setValue("Italink.muse", QByteArray::fromHex("030000000000000000000000"));
+                actions[1]->trigger();
+                phase = 11;
+            });
+        } else if (phase == 11) {
+            probe("document.querySelector('#login-startup-status').textContent.includes('Windows 禁用')", [&](bool ready) {
+                if (!ready) return;
+                check(true, "Hub distinguishes registration from Windows disabling startup");
                 hub->evaluate("document.querySelector('#login-startup').click()");
                 phase = 10;
             });
         } else if (phase == 10) {
             probe("!document.querySelector('#login-startup').disabled && !document.querySelector('#login-startup').checked", [&](bool ready) {
                 if (!ready) return;
-                check(!startup.contains("Italink.muse") && startup.value("Unrelated") == "leave this entry alone",
+                check(!startup.contains("Italink.muse") && startup.value("Unrelated") == "leave this entry alone" &&
+                      approval.value("Italink.muse").toByteArray().startsWith(char(3)),
                       "turning login off removes only the muse registration");
                 actions[2]->trigger();
                 phase = 5;

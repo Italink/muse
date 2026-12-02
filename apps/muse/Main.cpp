@@ -46,6 +46,7 @@ int main(int argc, char** argv)
         + (options.smoke ? "/muse-smoke-qt" : "/muse");
     if (!QDir().mkpath(options.dataDirectory)) return 1;
     options.dataDirectory = QFileInfo(options.dataDirectory).canonicalFilePath();
+    if (parser.isSet("data-dir")) options.loginProfile = options.dataDirectory;
     const auto key = QCryptographicHash::hash(options.dataDirectory.toUtf8(), QCryptographicHash::Sha256).toHex().left(24);
     const QString serverName = "muse-" + QString::fromLatin1(key);
     QLockFile lock(options.dataDirectory + "/instance.lock");

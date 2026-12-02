@@ -16,13 +16,13 @@ public:
         manual = !resume;
         overridden = resume && fullscreen;
     }
-    void observe(quintptr foreground)
+    void observe(quint64 episode)
     {
-        if (fullscreen != foreground) overridden = false;
-        fullscreen = foreground;
+        if (fullscreen != episode) overridden = false;
+        fullscreen = episode;
     }
     bool automatic = true;
 private:
-    quintptr fullscreen = 0;
+    quint64 fullscreen = 0;
     bool manual = false, overridden = false;
 };

@@ -1,6 +1,6 @@
 #pragma once
 #include <QMenu>
-#include "WallpaperPlayback.h"
+#include "WallpaperPlaybackPrivate.h"
 #include <array>
 #include <functional>
 
@@ -13,6 +13,7 @@ public:
 protected:
     void paintEvent(QPaintEvent* event) override;
 private:
+    QIcon playbackIcon() const;
     std::array<QAction*, 5> entries{};
     WallpaperPlayback::Pause pause = WallpaperPlayback::Pause::None;
     bool light = true;

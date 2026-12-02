@@ -2,7 +2,7 @@
 #include "AudioRuntime.h"
 #include "DesktopHost.h"
 #include "HubChrome.h"
-#include "LoginStartup.h"
+#include "LoginStartupPrivate.h"
 #include "McpServer.h"
 #include "NowPlaying.h"
 #include "PackageWriter.h"
@@ -74,7 +74,7 @@ public:
     explicit App(AppOptions options)
         : options(std::move(options)), directory(nativePath(QCoreApplication::applicationDirPath())),
           data(nativePath(this->options.dataDirectory)), stateStore(data / "settings.json"), audio(directory),
-          loginStartup(this->options.loginRunKey)
+          loginStartup(this->options.loginRegistryRoot, this->options.loginProfile)
     {
         clock.start();
         persistence.setSingleShot(true);
@@ -861,8 +861,10 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     }
     void sendLoginPreference(const QString& error = {}) const
     {
+        const QString notice = error.isEmpty() && loginStartup.disabledByWindows() ?
+            QStringLiteral("已登记，但被 Windows 禁用。请在系统「启动应用」中启用 muse。") : error;
         hub.post({{"type", "loginStartup"}, {"enabled", loginStartup.enabled()},
-                  {"supported", LoginStartup::supported()}, {"error", error.toStdString()}});
+                  {"supported", LoginStartup::supported()}, {"notice", notice.toStdString()}});
     }
     void applyPlayback()
     {
@@ -881,8 +883,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     void observeFullscreen()
     {
         if (!wall.window || menu.isVisible()) return;
-        if (const auto foreground = DesktopHost::fullscreenForeground(*wall.window, options.foregroundWindow()))
-            playback.observe(*foreground);
+        if (const auto episode = options.fullscreen(*wall.window)) playback.observe(*episode);
         applyPlayback();
     }
     void handleMessage(bool isHub, const Json& message)
@@ -916,6 +917,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             changeWidget(message.at("id"), message["enabled"].get<bool>());
         else if (type == "widgetSetting" || type == "resetWidgetSettings") changeWidgetSettings(message, type == "resetWidgetSettings");
         else if (type == "theme" && message.contains("light") && message["light"].is_boolean()) changeTheme(message["light"].get<bool>());
+        else if (type == "getLoginStartup") sendLoginPreference();
         else if (type == "loginStartup" && message.contains("enabled") && message["enabled"].is_boolean()) {
             sendLoginPreference(loginStartup.setEnabled(message["enabled"].get<bool>()));
         } else if (type == "pauseOnFullscreen" && message.contains("enabled") && message["enabled"].is_boolean()) {

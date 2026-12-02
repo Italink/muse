@@ -131,6 +131,7 @@ function openSettings(widgetId = '', launcher) {
 function openAppSettings() {
   if (currentPanel !== 'app-settings') appSettingsReturnPanel = currentPanel;
   showPanel('app-settings');
+  bridge.postMessage({type: 'getLoginStartup'});
   appSettingsBack.focus();
 }
 
@@ -478,8 +479,8 @@ bridge.addEventListener('message', ({data}) => {
   } else if (data.type === 'loginStartup') {
     loginStartup.checked = data.enabled;
     loginStartup.disabled = !data.supported;
-    loginStartupStatus.textContent = data.error;
-    loginStartupStatus.hidden = !data.error;
+    loginStartupStatus.textContent = data.notice;
+    loginStartupStatus.hidden = !data.notice;
   } else if (data.type === 'pauseOnFullscreen') {
     pauseOnFullscreen.checked = data.enabled;
     pauseOnFullscreen.disabled = false;

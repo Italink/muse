@@ -7,8 +7,8 @@ struct AppOptions {
     QString dataDirectory, audioFile, report;
     bool smoke = false, smokeStems = false, preview = false;
     int quitAfter = 0;
-    std::function<quintptr()> foregroundWindow = DesktopHost::foregroundWindow;
+    FullscreenObserver fullscreen = DesktopHost::fullscreenObserver();
     bool loginStart = false;
-    QString loginRunKey = QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    QString loginRegistryRoot = QStringLiteral("HKEY_CURRENT_USER\\Software"), loginProfile;
 };
 int runMuse(const AppOptions& options);

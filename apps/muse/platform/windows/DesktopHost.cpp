@@ -1,4 +1,5 @@
 #include "DesktopHost.h"
+#include "FullscreenObserverPrivate.h"
 #include <QWidget>
 #include <windows.h>
 #include <string_view>
@@ -58,11 +59,9 @@ void DesktopHost::fit(QWidget& surface) const
                  GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_NOACTIVATE);
 }
 
-quintptr DesktopHost::foregroundWindow() { return reinterpret_cast<quintptr>(GetForegroundWindow()); }
-
-std::optional<quintptr> DesktopHost::fullscreenForeground(const QWidget& surface, quintptr foregroundWindow)
+namespace {
+std::optional<bool> coversWallpaper(const QWidget& surface, HWND foreground)
 {
-    const auto foreground = reinterpret_cast<HWND>(foregroundWindow);
     if (!foreground) return std::nullopt;
     wchar_t name[128]{};
     GetClassNameW(foreground, name, 128);
@@ -73,15 +72,32 @@ std::optional<quintptr> DesktopHost::fullscreenForeground(const QWidget& surface
     DWORD process = 0;
     GetWindowThreadProcessId(foreground, &process);
     if (process == GetCurrentProcessId() || kind == L"Progman" || kind == L"WorkerW" ||
-        !IsWindowVisible(foreground) || IsIconic(foreground)) return 0;
+        !IsWindowVisible(foreground) || IsIconic(foreground) || IsZoomed(foreground)) return false;
     const auto monitor = MonitorFromWindow(reinterpret_cast<HWND>(surface.effectiveWinId()), MONITOR_DEFAULTTONEAREST);
-    if (MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL) != monitor) return 0;
+    if (MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL) != monitor) return false;
     MONITORINFO info{sizeof(MONITORINFO)};
     RECT client{};
-    if (!GetMonitorInfoW(monitor, &info) || !GetClientRect(foreground, &client)) return 0;
-    if (IsZoomed(foreground) && (GetWindowLongPtrW(foreground, GWL_STYLE) & WS_CAPTION)) return 0;
+    if (!GetMonitorInfoW(monitor, &info) || !GetClientRect(foreground, &client)) return false;
     MapWindowPoints(foreground, nullptr, reinterpret_cast<POINT*>(&client), 2);
     const auto& screen = info.rcMonitor;
     return client.left <= screen.left && client.top <= screen.top && client.right >= screen.right &&
-        client.bottom >= screen.bottom ? reinterpret_cast<quintptr>(foreground) : 0;
+        client.bottom >= screen.bottom;
+}
+}
+
+FullscreenObserver windowsFullscreenObserver(std::function<HWND()> foreground)
+{
+    return [read = std::move(foreground), last = HWND{}, episode = quint64{}](const QWidget& surface) mutable -> std::optional<quint64> {
+        const auto window = read();
+        const auto fullscreen = coversWallpaper(surface, window);
+        if (!fullscreen) return std::nullopt;
+        if (!*fullscreen) { last = nullptr; return 0; }
+        if (last != window) { last = window; ++episode; }
+        return episode;
+    };
+}
+
+FullscreenObserver DesktopHost::fullscreenObserver()
+{
+    return windowsFullscreenObserver(GetForegroundWindow);
 }

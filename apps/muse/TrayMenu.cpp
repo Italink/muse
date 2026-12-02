@@ -29,8 +29,9 @@ void TrayMenu::setTheme(bool useLight)
     setProperty("lightTheme", light);
     const std::array symbols{PopupStyle::Symbol::Open, PopupStyle::Symbol::Settings,
         light ? PopupStyle::Symbol::Moon : PopupStyle::Symbol::Sun,
-        pause == WallpaperPlayback::Pause::None ? PopupStyle::Symbol::Pause : PopupStyle::Symbol::Play, PopupStyle::Symbol::Exit};
-    for (size_t i = 0; i < entries.size(); ++i) entries[i]->setIcon(PopupStyle::icon(symbols[i], light));
+        PopupStyle::Symbol::Pause, PopupStyle::Symbol::Exit};
+    for (size_t i = 0; i < entries.size(); ++i)
+        entries[i]->setIcon(i == 3 ? playbackIcon() : PopupStyle::icon(symbols[i], light));
     entries[2]->setText(light ? "深色主题" : "浅色主题");
     setStyleSheet(QString(
         "QMenu#muse-tray-menu { background:transparent; border:none; padding:9px; color:%1; }"
@@ -49,8 +50,13 @@ void TrayMenu::setPauseReason(WallpaperPlayback::Pause reason)
     pause = reason;
     entries[3]->setText(reason == WallpaperPlayback::Pause::Manual ? "恢复壁纸（手动暂停）" :
         reason == WallpaperPlayback::Pause::Fullscreen ? "恢复壁纸（全屏自动暂停）" : "暂停壁纸");
-    entries[3]->setIcon(PopupStyle::icon(reason == WallpaperPlayback::Pause::None ?
-        PopupStyle::Symbol::Pause : PopupStyle::Symbol::Play, light));
+    entries[3]->setIcon(playbackIcon());
+}
+
+QIcon TrayMenu::playbackIcon() const
+{
+    return PopupStyle::icon(pause == WallpaperPlayback::Pause::None ?
+        PopupStyle::Symbol::Pause : PopupStyle::Symbol::Play, light);
 }
 
 void TrayMenu::paintEvent(QPaintEvent*)
