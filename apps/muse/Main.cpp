@@ -26,6 +26,7 @@ int main(int argc, char** argv)
         {"smoke", "Run the real WebEngine integration smoke check."},
         {"smoke-stems", "Run the smoke check with native stems."},
         {"preview", "Use an ordinary preview window instead of the desktop."},
+        {"login-start", "Restore the desktop and tray without opening the Hub."},
         {"data-dir", "Override the application data directory.", "directory"},
         {"audio-file", "Analyze a looping audio file without playback.", "file"},
         {"report", "Write the runtime verification report.", "file"},
@@ -36,6 +37,7 @@ int main(int argc, char** argv)
     options.smokeStems = parser.isSet("smoke-stems");
     options.smoke = options.smokeStems || parser.isSet("smoke");
     options.preview = parser.isSet("preview");
+    options.loginStart = parser.isSet("login-start");
     options.audioFile = parser.value("audio-file");
     options.report = parser.value("report");
     options.quitAfter = parser.value("quit-after").toInt();
@@ -49,6 +51,8 @@ int main(int argc, char** argv)
     QLockFile lock(options.dataDirectory + "/instance.lock");
     lock.setStaleLockTime(0);
     if (!lock.tryLock()) {
+        if (lock.error() != QLockFile::LockFailedError) return 1;
+        if (options.loginStart) return 0;
         QLocalSocket socket;
         socket.connectToServer(serverName);
         if (!socket.waitForConnected(2000)) return 1;

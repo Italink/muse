@@ -2,6 +2,7 @@
 #include "AudioRuntime.h"
 #include "DesktopHost.h"
 #include "HubChrome.h"
+#include "LoginStartup.h"
 #include "McpServer.h"
 #include "NowPlaying.h"
 #include "PackageWriter.h"
@@ -72,7 +73,8 @@ class App final : public QObject {
 public:
     explicit App(AppOptions options)
         : options(std::move(options)), directory(nativePath(QCoreApplication::applicationDirPath())),
-          data(nativePath(this->options.dataDirectory)), stateStore(data / "settings.json"), audio(directory)
+          data(nativePath(this->options.dataDirectory)), stateStore(data / "settings.json"), audio(directory),
+          loginStartup(this->options.loginRunKey)
     {
         clock.start();
         persistence.setSingleShot(true);
@@ -122,7 +124,7 @@ public:
             }
         };
         applyTheme();
-        showHub();
+        if (!options.loginStart) showHub();
         audioStarted = options.audioFile.isEmpty() ? audio.start(mixedCapture) : audio.startFile(nativePath(options.audioFile));
         openWallpaper();
         for (auto& widget : widgets) if (widget.package) openWidget(widget);
@@ -432,7 +434,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             wall.window->setWindowFlags(Qt::Window);
             wall.window->setWindowTitle("muse 壁纸预览");
         }
-        wall.window->show();
+        if (mounted || !options.loginStart || hub.window->isVisible()) wall.window->show();
         if (mounted) desktop.fit(*wall.window);
         recoverAt = clock.elapsed() + 5000;
         status(mounted ? L"桌面壁纸" : L"窗口预览 · 等待桌面恢复");
@@ -857,6 +859,11 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     {
         hub.post({{"type", "pauseOnFullscreen"}, {"enabled", playback.automatic}});
     }
+    void sendLoginPreference(const QString& error = {}) const
+    {
+        hub.post({{"type", "loginStartup"}, {"enabled", loginStartup.enabled()},
+                  {"supported", LoginStartup::supported()}, {"error", error.toStdString()}});
+    }
     void applyPlayback()
     {
         const auto reason = playback.reason();
@@ -892,6 +899,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
                 hub.post({{"type", "theme"}, {"light", lightTheme}});
                 sendCaptureMode();
                 sendPlaybackPreference();
+                sendLoginPreference();
                 hub.post(hubNavigation);
             } else if (message.value("version", 0) == 1) {
                 wall.ready = true;
@@ -908,7 +916,9 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             changeWidget(message.at("id"), message["enabled"].get<bool>());
         else if (type == "widgetSetting" || type == "resetWidgetSettings") changeWidgetSettings(message, type == "resetWidgetSettings");
         else if (type == "theme" && message.contains("light") && message["light"].is_boolean()) changeTheme(message["light"].get<bool>());
-        else if (type == "pauseOnFullscreen" && message.contains("enabled") && message["enabled"].is_boolean()) {
+        else if (type == "loginStartup" && message.contains("enabled") && message["enabled"].is_boolean()) {
+            sendLoginPreference(loginStartup.setEnabled(message["enabled"].get<bool>()));
+        } else if (type == "pauseOnFullscreen" && message.contains("enabled") && message["enabled"].is_boolean()) {
             playback.automatic = message["enabled"].get<bool>();
             observeFullscreen();
             applyPlayback();
@@ -1066,6 +1076,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     files::path directory, data;
     StateStore stateStore;
     AudioRuntime audio;
+    LoginStartup loginStartup;
     McpServer mcp;
     NowPlaying nowPlaying;
     DesktopHost desktop;

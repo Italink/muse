@@ -9,6 +9,8 @@ const status = document.querySelector('#status');
 const appSettingsBack = document.querySelector('#app-settings-back');
 const captureMode = document.querySelector('#capture-mode');
 const pauseOnFullscreen = document.querySelector('#pause-on-fullscreen');
+const loginStartup = document.querySelector('#login-startup');
+const loginStartupStatus = document.querySelector('#login-startup-status');
 const captureStatus = document.querySelector('#capture-status');
 const audioStatus = document.querySelector('#audio-status');
 const mediaStatus = document.querySelector('#media-status');
@@ -418,6 +420,10 @@ captureMode.addEventListener('change', () => {
 pauseOnFullscreen.addEventListener('change', () => {
   bridge.postMessage({type: 'pauseOnFullscreen', enabled: pauseOnFullscreen.checked});
 });
+loginStartup.addEventListener('change', () => {
+  loginStartup.disabled = true;
+  bridge.postMessage({type: 'loginStartup', enabled: loginStartup.checked});
+});
 for (const [index, tab] of libraryTabs.entries()) {
   tab.addEventListener('click', () => selectLibrary(tab.dataset.library));
   tab.addEventListener('keydown', event => {
@@ -469,6 +475,11 @@ bridge.addEventListener('message', ({data}) => {
     renderWidgets(data);
   } else if (data.type === 'status') {
     status.textContent = data.text;
+  } else if (data.type === 'loginStartup') {
+    loginStartup.checked = data.enabled;
+    loginStartup.disabled = !data.supported;
+    loginStartupStatus.textContent = data.error;
+    loginStartupStatus.hidden = !data.error;
   } else if (data.type === 'pauseOnFullscreen') {
     pauseOnFullscreen.checked = data.enabled;
     pauseOnFullscreen.disabled = false;

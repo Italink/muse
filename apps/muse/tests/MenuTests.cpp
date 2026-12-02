@@ -12,9 +12,11 @@
 #include <QKeyEvent>
 #include <QMenu>
 #include <QScreen>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QUuid>
 #include <algorithm>
 #include <algorithm>
 #include <iostream>
@@ -40,6 +42,13 @@ int main(int argc, char** argv)
     options.dataDirectory = data.path();
     options.audioFile = app.arguments().at(1);
     options.preview = true;
+#ifdef Q_OS_WIN
+    const auto temporaryKey = "muse-login-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QSettings userSoftware("HKEY_CURRENT_USER\\Software", QSettings::NativeFormat);
+    options.loginRunKey = userSoftware.fileName().replace('/', '\\') + '\\' + temporaryKey;
+    QSettings startup(options.loginRunKey, QSettings::NativeFormat);
+    startup.setValue("Unrelated", "leave this entry alone");
+#endif
     QPointer<WebSurface> hub, widget;
     QPointer<WidgetToolbar> toolbar;
     QPointer<QMenu> menu;
@@ -151,10 +160,39 @@ int main(int argc, char** argv)
             probe("!document.querySelector('#app-settings').hidden", [&](bool ready) {
                 if (!ready) return;
                 check(true, "tray settings action opens real application settings");
+#ifdef Q_OS_WIN
+                phase = 8;
+#else
+                actions[2]->trigger();
+                phase = 5;
+#endif
+            });
+        }
+#ifdef Q_OS_WIN
+        else if (phase == 8) {
+            probe("(() => { const x=document.querySelector('#login-startup'); if (!x || x.disabled || x.checked) return false; x.click(); return true; })()", [&](bool ready) {
+                check(ready, "login startup defaults off in real Hub");
+                phase = 9;
+            });
+        } else if (phase == 9) {
+            probe("!document.querySelector('#login-startup').disabled && document.querySelector('#login-startup').checked", [&](bool ready) {
+                if (!ready) return;
+                const auto expected = '\"' + QDir::toNativeSeparators(app.applicationFilePath()) + "\" --login-start";
+                check(startup.value("Italink.muse") == expected, "Hub registers the quoted login command in the isolated current-user registry key");
+                hub->evaluate("document.querySelector('#login-startup').click()");
+                phase = 10;
+            });
+        } else if (phase == 10) {
+            probe("!document.querySelector('#login-startup').disabled && !document.querySelector('#login-startup').checked", [&](bool ready) {
+                if (!ready) return;
+                check(!startup.contains("Italink.muse") && startup.value("Unrelated") == "leave this entry alone",
+                      "turning login off removes only the muse registration");
                 actions[2]->trigger();
                 phase = 5;
             });
-        } else if (phase == 5) {
+        }
+#endif
+        else if (phase == 5) {
             probe("document.documentElement.dataset.theme === 'dark'", [&](bool ready) {
                 if (!ready) return;
                 check(menu->property("lightTheme").isValid() && !menu->property("lightTheme").toBool(), "tray theme follows real application theme");
@@ -181,5 +219,8 @@ int main(int argc, char** argv)
     });
     timer.start(180);
     const int result = runMuse(options);
+#ifdef Q_OS_WIN
+    userSoftware.remove(temporaryKey);
+#endif
     return failures ? 1 : result;
 }

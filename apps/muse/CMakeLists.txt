@@ -188,6 +188,15 @@ if(BUILD_TESTING)
     qt_add_resources(museMenuTests menuTestIcons PREFIX "/muse" FILES Muse.ico)
     add_dependencies(museMenuTests museAppAssets)
     add_test(NAME muse.wallpaper.playback COMMAND museMenuTests --playback "${PROJECT_SOURCE_DIR}/tests/fixtures/tone.ogg")
+    if(WIN32)
+        find_program(MUSE_PWSH NAMES pwsh)
+        if(MUSE_PWSH)
+            add_test(NAME muse.app.login COMMAND "${MUSE_PWSH}" -NoProfile -File
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/LoginStartupTest.ps1" -Exe "$<TARGET_FILE:museApp>"
+                -Audio "${PROJECT_SOURCE_DIR}/tests/fixtures/tone.ogg")
+            set_tests_properties(muse.app.login PROPERTIES TIMEOUT 35 RUN_SERIAL TRUE)
+        endif()
+    endif()
     set_tests_properties(muse.wallpaper.playback PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     foreach(scale IN ITEMS 1 1.5)
