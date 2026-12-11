@@ -41,6 +41,7 @@ int main(int argc, char** argv)
     });
     if (standalone) {
         browser = std::make_unique<QWebEngineView>();
+        if (qEnvironmentVariableIsSet("MUSE_TEST_QUIET")) browser->setAttribute(Qt::WA_ShowWithoutActivating);
         browser->setWindowTitle("muse Widget Offline QA");
         browser->resize(640, 360);
         browser->page()->setBackgroundColor(Qt::transparent);

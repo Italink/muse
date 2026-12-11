@@ -6,9 +6,11 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMouseEvent>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QWebEngineView>
 #include <iostream>
 
 int main(int argc, char** argv)
@@ -54,7 +56,7 @@ int main(int argc, char** argv)
             for (auto* window : QApplication::topLevelWidgets())
                 if (window->objectName() == "muse-hub") hub = dynamic_cast<WebSurface*>(window);
         }
-        if (!hub || elapsed.elapsed() < 1500) return;
+        if (!hub || elapsed.elapsed() < 300) return;
         if (phase == 0) {
             probe(R"JS((() => {
                 if (!document.querySelector('.card-name strong')) return {};
@@ -233,6 +235,106 @@ int main(int argc, char** argv)
                     phase = 17;
                     return;
                 }
+                hub->resize(1100, 720);
+                phase = 20;
+            });
+        } else if (phase == 20) {
+            probe(R"JS((() => {
+                const card = document.querySelector('#gallery [data-widget]');
+                if (!card || window.innerWidth < 900) return {};
+                const r = card.getBoundingClientRect();
+                return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                auto* target = hub->browser()->focusProxy() ? hub->browser()->focusProxy() : static_cast<QWidget*>(hub->browser());
+                const QPointF local(record.value("x").toDouble(), record.value("y").toDouble());
+                const QPointF global = target->mapToGlobal(local.toPoint());
+                QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+                QMouseEvent release(QEvent::MouseButtonRelease, local, global, Qt::RightButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(target, &press);
+                QApplication::sendEvent(target, &release);
+                phase = 21;
+            });
+        } else if (phase == 21) {
+            probe(R"JS((() => {
+                const menu = document.querySelector('#context-menu');
+                if (!menu || menu.hidden) return {};
+                return {actions: [...menu.querySelectorAll('[data-menu-action]')].map(el => el.dataset.menuAction)};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                const auto actions = record.value("actions").toStringList();
+                check(actions.contains("enable") && actions.contains("settings") && actions.contains("open-dir") && actions.contains("copy-id"),
+                      "widget card right-click opens themed context menu");
+                capture("context-menu-widget");
+                hub->evaluate("document.querySelector('#context-menu [data-menu-action=\"enable\"]').click()");
+                phase = 22;
+            });
+        } else if (phase == 22) {
+            probe(R"JS((() => {
+                const active = document.querySelector('#widget-active [data-widget]');
+                if (!active) return {};
+                const r = active.getBoundingClientRect();
+                return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                auto* target = hub->browser()->focusProxy() ? hub->browser()->focusProxy() : static_cast<QWidget*>(hub->browser());
+                const QPointF local(record.value("x").toDouble(), record.value("y").toDouble());
+                const QPointF global = target->mapToGlobal(local.toPoint());
+                QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+                QMouseEvent release(QEvent::MouseButtonRelease, local, global, Qt::RightButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(target, &press);
+                QApplication::sendEvent(target, &release);
+                phase = 23;
+            });
+        } else if (phase == 23) {
+            probe(R"JS((() => {
+                const menu = document.querySelector('#context-menu');
+                if (!menu || menu.hidden) return {};
+                return {actions: [...menu.querySelectorAll('[data-menu-action]')].map(el => el.dataset.menuAction)};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                const auto actions = record.value("actions").toStringList();
+                check(actions.contains("topmost") && actions.contains("edit") && actions.contains("disable"),
+                      "active widget right-click exposes topmost, edit mode and disable");
+                capture("context-menu-widget-active");
+                hub->evaluate("document.querySelector('#context-menu [data-menu-action=\"disable\"]').click()");
+                button("muse-nav-wallpapers")->click();
+                phase = 24;
+            });
+        } else if (phase == 24) {
+            probe(R"JS((() => {
+                const card = document.querySelector('#gallery [data-package]');
+                if (!card || document.querySelector('#widget-active [data-widget]')) return {};
+                const r = card.getBoundingClientRect();
+                return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                auto* target = hub->browser()->focusProxy() ? hub->browser()->focusProxy() : static_cast<QWidget*>(hub->browser());
+                const QPointF local(record.value("x").toDouble(), record.value("y").toDouble());
+                const QPointF global = target->mapToGlobal(local.toPoint());
+                QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+                QMouseEvent release(QEvent::MouseButtonRelease, local, global, Qt::RightButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(target, &press);
+                QApplication::sendEvent(target, &release);
+                phase = 25;
+            });
+        } else if (phase == 25) {
+            probe(R"JS((() => {
+                const menu = document.querySelector('#context-menu');
+                if (!menu || menu.hidden) return {};
+                return {actions: [...menu.querySelectorAll('[data-menu-action]')].map(el => el.dataset.menuAction)};
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                const auto actions = record.value("actions").toStringList();
+                check(actions.contains("settings") && actions.contains("pause") && actions.contains("open-dir") && actions.contains("copy-id"),
+                      "wallpaper card right-click opens themed context menu");
+                capture("context-menu-wallpaper");
                 timer.stop();
                 app.exit(failures ? 1 : 0);
             });

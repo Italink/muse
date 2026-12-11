@@ -32,6 +32,7 @@ int main(int argc, char** argv)
     }
     if (standalone) {
         QWebEngineView view;
+        if (qEnvironmentVariableIsSet("MUSE_TEST_QUIET")) view.setAttribute(Qt::WA_ShowWithoutActivating);
         view.resize(1600, 900);
         auto url = QUrl::fromLocalFile(root + "/index.html");
         if (args.contains("--silent")) url.setQuery("silent=1&empty=1");

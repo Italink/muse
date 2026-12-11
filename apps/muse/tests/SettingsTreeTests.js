@@ -26,7 +26,17 @@ const tree = verify(fixture);
 assert.equal(tree.nodes.get('size').parent,'mode');
 assert.equal(tree.nodes.get('mode').parent,'enabled');
 verify([{key:'a',visibleWhen:{b:true}},{key:'b',visibleWhen:{a:true}}]);
-for (const packagePath of ['wallpapers/spectrum-bars/wallpaper.json','widgets/now-playing/widget.json']) {
+const packagePaths = [];
+for (const [dir, file] of [['wallpapers', 'wallpaper.json'], ['widgets', 'widget.json']]) {
+  const base = path.join(root, dir);
+  for (const entry of fs.readdirSync(base, {withFileTypes: true})) {
+    if (!entry.isDirectory()) continue;
+    const candidate = path.join(dir, entry.name, file);
+    if (fs.existsSync(path.join(root, candidate))) packagePaths.push(candidate);
+  }
+}
+assert(packagePaths.length >= 3, 'expected built-in wallpaper and widget manifests');
+for (const packagePath of packagePaths) {
   const schema = JSON.parse(fs.readFileSync(path.join(root,packagePath),'utf8')).settings;
   const tree = verify(schema);
   for (const setting of schema) {

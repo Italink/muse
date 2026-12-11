@@ -22,5 +22,44 @@
       "name": "windows-msvc-release",
       "configurePreset": "windows-msvc-release"
     }
+  ],
+  "testPresets": [
+    {
+      "name": "fast",
+      "displayName": "Headless & Offscreen Unit Tests",
+      "configurePreset": "windows-msvc-release",
+      "filter": {
+        "include": {
+          "label": "headless"
+        }
+      },
+      "execution": {
+        "jobs": 4
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "gui",
+      "displayName": "GUI Integration Tests (Hidden Desktop on Windows)",
+      "configurePreset": "windows-msvc-release",
+      "filter": {
+        "include": {
+          "label": "gui"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "all",
+      "displayName": "Full Test Suite",
+      "configurePreset": "windows-msvc-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }

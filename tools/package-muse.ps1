@@ -29,11 +29,12 @@ $changes = git -C $repository status --porcelain
 if ($LASTEXITCODE) { throw 'Could not read the working tree status.' }
 $sourcePaths = @(
     'CMakeLists.txt', 'LICENSE', 'README.md', 'AGENTS.md', 'CONTEXT.md', 'cmake', 'apps/muse', 'engine', 'include', 'tests',
-    'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper', '.agents/skills/muse-control',
+    'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper', '.agents/skills/muse-wallpaper-loop',
+    '.agents/skills/muse-control', '.agents/skills/muse-design',
     'widgets/README.md', 'widgets/now-playing', '.agents/skills/muse-widget',
     '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT', '3rdparty/qt-release',
     'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'docs/muse-mcp.md', 'tools/build-muse.ps1',
-    'tools/package-muse.ps1', 'tools/StemBundle.ps1', 'tools/deploy-qt.ps1', 'tools/sync-widget-schema.py',
+    'tools/build-muse-icon.py', 'tools/run-hidden-desktop.py', 'tools/package-muse.ps1', 'tools/StemBundle.ps1', 'tools/deploy-qt.ps1', 'tools/sync-widget-schema.py',
     '3rdparty/zstd-runtime/LICENSE', 'docs/agents', 'docs/adr'
 )
 $sourceFiles = git -C $repository -c core.quotepath=false ls-files --cached --others --exclude-standard -- @sourcePaths

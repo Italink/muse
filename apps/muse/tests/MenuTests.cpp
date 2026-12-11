@@ -97,7 +97,7 @@ int main(int argc, char** argv)
                 if (auto* candidate = dynamic_cast<WidgetToolbar*>(window)) toolbar = candidate;
                 if (auto* candidate = dynamic_cast<QMenu*>(window); candidate && candidate->actions().size() >= 4) menu = candidate;
             }
-            if (!hub || !widget || !toolbar || !menu || elapsed.elapsed() < 1800) return;
+            if (!hub || !widget || !toolbar || !menu || elapsed.elapsed() < 600) return;
             if (toolbar->target() != widget && widget->toolbarRequested) widget->toolbarRequested();
             if (toolbar->target() != widget) return;
             for (auto* action : menu->actions()) if (!action->isSeparator()) actions.append(action);
