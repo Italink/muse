@@ -59,6 +59,28 @@ void DesktopHost::fit(QWidget& surface) const
                  GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_NOACTIVATE);
 }
 
+bool DesktopHost::applyWindowChrome(QWidget& surface, bool light, bool maximized)
+{
+    const auto hwnd = reinterpret_cast<HWND>(surface.effectiveWinId());
+    if (!hwnd) return false;
+    static const auto dwmSetWindowAttribute = []() {
+        using Fn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+        const HMODULE module = LoadLibraryW(L"dwmapi.dll");
+        return module ? reinterpret_cast<Fn>(GetProcAddress(module, "DwmSetWindowAttribute")) : nullptr;
+    }();
+    if (!dwmSetWindowAttribute) return false;
+    constexpr DWORD darkModeAttr = 20;
+    constexpr DWORD cornerPrefAttr = 33;
+    constexpr DWORD borderColorAttr = 34;
+    const BOOL darkMode = light ? FALSE : TRUE;
+    dwmSetWindowAttribute(hwnd, darkModeAttr, &darkMode, sizeof(darkMode));
+    const DWORD cornerPref = maximized ? 1u : 2u;
+    if (FAILED(dwmSetWindowAttribute(hwnd, cornerPrefAttr, &cornerPref, sizeof(cornerPref)))) return false;
+    const COLORREF borderColor = maximized ? 0xFFFFFFFEu : (light ? RGB(0xD8, 0xE2, 0xEE) : RGB(0x27, 0x39, 0x4C));
+    dwmSetWindowAttribute(hwnd, borderColorAttr, &borderColor, sizeof(borderColor));
+    return true;
+}
+
 namespace {
 std::optional<bool> coversWallpaper(const QWidget& surface, HWND foreground, HWND& framedMaximized)
 {

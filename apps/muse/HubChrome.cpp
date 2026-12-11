@@ -1,4 +1,5 @@
 #include "HubChrome.h"
+#include "DesktopHost.h"
 #include <QApplication>
 #include <QEvent>
 #include <QFontDatabase>
@@ -10,6 +11,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -19,7 +21,7 @@ class CaptionButton final : public QToolButton {
 public:
     CaptionButton(Action action, QWidget* parent) : QToolButton(parent), action(action)
     {
-        setFixedSize(44, 31);
+        setFixedSize(44, 35);
         setAutoRaise(true);
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::ArrowCursor);
@@ -28,18 +30,32 @@ public:
         setObjectName(name);
     }
     void setTheme(bool value) { light = value; update(); }
+    void setActiveState(bool value) { if (active != value) { active = value; update(); } }
 protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        const bool hover = underMouse() || isDown();
+        const bool down = isDown();
+        const bool hover = underMouse() || down;
         const bool close = action == Action::Close;
-        const QColor background = !hover ? QColor(light ? "#ffffff" : "#14171f") :
-            close ? QColor("#c13241") : QColor(light ? "#edf9fc" : "#203745");
-        const QColor foreground = close && hover ? QColor(Qt::white) : QColor(light ? "#7c879b" : "#b6c2d4");
+        QColor background(light ? "#ffffff" : "#182532");
+        if (close && hover) background = QColor(down ? "#a92836" : "#c83545");
+        else if (down) background = QColor(light ? "#d7f0f6" : "#284858");
+        else if (hover) background = QColor(light ? "#e8f7fb" : "#203745");
+        else if (active) background = QColor(light ? "#e6f6fa" : "#1d3847");
+
+        QColor foreground(light ? "#5d6b7e" : "#a8bad0");
+        if (close && hover) foreground = QColor(Qt::white);
+        else if (active || (hover && !close)) foreground = QColor(light ? "#00748a" : "#5ce1f2");
+
         painter.fillRect(rect(), background);
-        painter.translate(width() * 0.5, 13);
+        if (active && !close) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(light ? "#00abc7" : "#32c3d8"));
+            painter.drawRoundedRect(QRectF(12, height() - 2.5, width() - 24, 2.5), 1.5, 1.5);
+        }
+        painter.translate(width() * 0.5, height() * 0.5);
         painter.setPen(QPen(foreground, 1.35, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(Qt::NoBrush);
         const auto line = [&](double x1, double y1, double x2, double y2) {
@@ -83,13 +99,14 @@ protected:
         }
         if (hasFocus()) {
             painter.resetTransform();
-            painter.setPen(QPen(QColor(light ? "#00a7c2" : "#41d1e4"), 1, Qt::DotLine));
-            painter.drawRect(rect().adjusted(3, 3, -4, -4));
+            painter.setPen(QPen(QColor(light ? "#00748a" : "#5ce1f2"), 1.2, Qt::DotLine));
+            painter.drawRoundedRect(rect().adjusted(3, 3, -4, -4), 4, 4);
         }
     }
 private:
     Action action;
     bool light = false;
+    bool active = false;
 };
 
 class ResizeHandle final : public QWidget {
@@ -134,12 +151,13 @@ class NavigationButton final : public QToolButton {
 public:
     NavigationButton(bool widgets, QWidget* parent) : QToolButton(parent), widgets(widgets)
     {
-        setFixedSize(94, 36);
+        setFixedSize(94, 35);
         setText(widgets ? "桌面挂件" : "壁纸库");
         setAccessibleName(text());
         setObjectName(widgets ? "muse-nav-widgets" : "muse-nav-wallpapers");
         setCheckable(true);
         setAutoRaise(true);
+        setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
     }
     void setTheme(bool value) { light = value; update(); }
@@ -148,33 +166,44 @@ protected:
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        const QColor accent(light ? "#00a6c2" : "#41d1e4");
-        const QColor ink = isChecked() ? accent : QColor(light ? "#657086" : "#9caec5");
+        const QColor accent(light ? "#00abc7" : "#32c3d8");
+        const QColor activeInk(light ? "#00748a" : "#5ce1f2");
+        const QColor ink = isChecked() ? activeInk : QColor(light ? "#556478" : "#9caec5");
         if (isChecked()) {
-            QLinearGradient glow(0, 26, 0, 36);
+            QLinearGradient glow(0, 22, 0, height());
             auto tint = accent;
-            tint.setAlpha(25);
+            tint.setAlpha(light ? 24 : 30);
             glow.setColorAt(0, Qt::transparent);
             glow.setColorAt(1, tint);
             painter.fillRect(rect(), glow);
             painter.setPen(Qt::NoPen);
             painter.setBrush(accent);
-            painter.drawRoundedRect(QRectF(7, 33, width() - 14, 3), 2, 2);
-        } else if (underMouse()) painter.fillRect(rect(), QColor(light ? "#f2fafc" : "#1b303d"));
-        painter.setPen(QPen(ink, 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.drawRoundedRect(QRectF(8, height() - 2.5, width() - 16, 2.5), 1.5, 1.5);
+        } else if (isDown()) {
+            painter.fillRect(rect(), QColor(light ? "#ddf1f6" : "#233c4b"));
+        } else if (underMouse()) {
+            painter.fillRect(rect(), QColor(light ? "#eef8fb" : "#1d3140"));
+        }
+        painter.setPen(QPen(ink, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(Qt::NoBrush);
         if (widgets) {
-            painter.drawRoundedRect(QRectF(10, 11, 13, 13), 2, 2);
-            painter.drawLine(QPointF(10, 16), QPointF(23, 16));
-            painter.drawLine(QPointF(15, 16), QPointF(15, 24));
+            painter.drawRoundedRect(QRectF(10, 10.5, 13, 13), 2, 2);
+            painter.drawLine(QPointF(10, 15.5), QPointF(23, 15.5));
+            painter.drawLine(QPointF(15, 15.5), QPointF(15, 23.5));
         } else {
-            painter.drawRoundedRect(QRectF(10, 10, 15, 12), 2, 2);
-            painter.drawLine(QPointF(14, 25), QPointF(21, 25));
-            painter.drawLine(QPointF(17.5, 22), QPointF(17.5, 25));
+            painter.drawRoundedRect(QRectF(10, 9.5, 15, 12), 2, 2);
+            painter.drawLine(QPointF(14, 24.5), QPointF(21, 24.5));
+            painter.drawLine(QPointF(17.5, 21.5), QPointF(17.5, 24.5));
         }
-        painter.setFont(font());
+        auto labelFont = font();
+        labelFont.setWeight(isChecked() ? QFont::DemiBold : QFont::Normal);
+        painter.setFont(labelFont);
         painter.setPen(ink);
-        painter.drawText(QRect(32, 0, width() - 34, height() - 1), Qt::AlignVCenter | Qt::AlignLeft, text());
+        painter.drawText(QRect(32, 0, width() - 34, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
+        if (hasFocus()) {
+            painter.setPen(QPen(activeInk, 1.2, Qt::DotLine));
+            painter.drawRoundedRect(rect().adjusted(3, 3, -4, -4), 4, 4);
+        }
     }
 private:
     bool widgets, light = false;
@@ -213,11 +242,11 @@ HubChrome::HubChrome(QWidget* window) : QWidget(window), host(window)
     for (int i = 0; i < 2; ++i) {
         navigation[i] = new NavigationButton(i == 1, this);
         connect(navigation[i], &QToolButton::clicked, this, [this, i] {
-            setLibrary(i == 1);
+            setNavigationState(i == 1, false);
             if (libraryRequested) libraryRequested(i == 1);
         });
     }
-    setLibrary(false);
+    setNavigationState(false, false);
     resizeHandles = {
         new ResizeHandle(host, Qt::TopEdge | Qt::LeftEdge, Qt::SizeFDiagCursor),
         new ResizeHandle(host, Qt::TopEdge, Qt::SizeVerCursor),
@@ -238,7 +267,7 @@ void HubChrome::setTheme(bool useLight)
     light = useLight;
     setProperty("lightTheme", light);
     const std::array names{QString("muse 设置"), QString(light ? "切换到深色主题" : "切换到浅色主题"),
-                           QString("最小化"), QString(host->isMaximized() ? "还原" : "最大化"), QString("关闭")};
+                           QString("最小化"), QString(host->isMaximized() ? "还原" : "最大化"), QString("关闭到托盘")};
     for (size_t i = 0; i < buttons.size(); ++i) {
         static_cast<CaptionButton*>(buttons[i])->setTheme(light);
         buttons[i]->setAccessibleName(names[i]);
@@ -251,38 +280,57 @@ void HubChrome::setTheme(bool useLight)
 
 void HubChrome::setLibrary(bool widgets)
 {
-    navigation[0]->setChecked(!widgets);
-    navigation[1]->setChecked(widgets);
+    setNavigationState(widgets, false);
+}
+
+void HubChrome::setNavigationState(bool widgets, bool inSettings)
+{
+    navigation[0]->setChecked(!inSettings && !widgets);
+    navigation[1]->setChecked(!inSettings && widgets);
+    static_cast<CaptionButton*>(buttons[0])->setActiveState(inSettings);
 }
 
 void HubChrome::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(light ? "#ffffff" : "#14171f"));
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.fillRect(rect(), QColor(light ? "#ffffff" : "#182532"));
+    const QRect iconRect(14, (height() - 1 - 18) / 2, 18, 18);
+    if (!brandIcon.isNull())
+        painter.drawPixmap(iconRect, brandIcon.pixmap(QSize(48, 48), devicePixelRatioF()));
     auto brand = font();
     brand.setPixelSize(18);
     brand.setBold(true);
     brand.setItalic(true);
     painter.setFont(brand);
-    painter.setPen(QColor(light ? "#00a7c2" : "#41d1e4"));
-    painter.drawText(QRect(21, 0, 100, height() - 1), Qt::AlignVCenter | Qt::AlignLeft, "muse");
-    painter.setPen(QColor(light ? "#e9edf3" : "#263445"));
+    painter.setPen(QColor(light ? "#008ca5" : "#41d1e4"));
+    painter.drawText(QRect(39, 0, 90, height() - 1), Qt::AlignVCenter | Qt::AlignLeft, "muse");
+    painter.setPen(QColor(light ? "#dde5f0" : "#27394c"));
     painter.drawLine(0, height() - 1, width(), height() - 1);
 }
+
 void HubChrome::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
-    for (int i = 0; i < 5; ++i) buttons[i]->move(width() - (5 - i) * 44, 5);
+    for (int i = 0; i < 5; ++i) buttons[i]->move(width() - (5 - i) * 44, 0);
+    const bool showNav = width() >= 540;
+    const int centeredX = (width() - 188) / 2;
+    const int leftBound = 118;
+    const int rightBound = width() - 5 * 44 - 188 - 8;
+    const int navX = width() >= 690 ? centeredX : std::clamp(centeredX, leftBound, std::max(leftBound, rightBound));
     for (int i = 0; i < 2; ++i) {
-        navigation[i]->setVisible(width() >= 690);
-        navigation[i]->move((width() - 188) / 2 + i * 94, 0);
+        navigation[i]->setVisible(showNav);
+        navigation[i]->move(navX + i * 94, 0);
     }
 }
+
 void HubChrome::toggleMaximized()
 {
     if (host->isMaximized()) host->showNormal();
     else host->showMaximized();
 }
+
 void HubChrome::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() != Qt::LeftButton) return;
@@ -290,16 +338,20 @@ void HubChrome::mousePressEvent(QMouseEvent* event)
     fallbackMove = !host->windowHandle() || !host->windowHandle()->startSystemMove();
     event->accept();
 }
+
 void HubChrome::mouseMoveEvent(QMouseEvent* event)
 {
     if (fallbackMove && event->buttons().testFlag(Qt::LeftButton) && !host->isMaximized())
         host->move(event->globalPosition().toPoint() - moveOffset);
 }
+
 void HubChrome::mouseReleaseEvent(QMouseEvent*) { fallbackMove = false; }
+
 void HubChrome::mouseDoubleClickEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) { fallbackMove = false; toggleMaximized(); event->accept(); }
 }
+
 bool HubChrome::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == host && (event->type() == QEvent::Resize || event->type() == QEvent::WindowStateChange
@@ -311,15 +363,19 @@ bool HubChrome::eventFilter(QObject* watched, QEvent* event)
     }
     return QWidget::eventFilter(watched, event);
 }
+
 void HubChrome::updateFrame()
 {
     const bool maximized = host->isMaximized() || host->isFullScreen();
-    if (host->layout()) host->layout()->setContentsMargins(maximized ? 0 : 1, maximized ? 0 : 1,
-                                                         maximized ? 0 : 1, maximized ? 0 : 1);
+    const bool dwmChrome = DesktopHost::applyWindowChrome(*host, light, maximized);
+    const int margin = (maximized || dwmChrome) ? 0 : 1;
+    if (host->layout()) host->layout()->setContentsMargins(margin, margin, margin, margin);
     host->setStyleSheet(QString("#muse-hub { background:%1; border:%2; }")
-        .arg(light ? "#ffffff" : "#14171f", maximized ? "none" : light ? "1px solid #d7dfef" : "1px solid #303646"));
-    if (maximized) host->clearMask();
-    else {
+        .arg(light ? "#ffffff" : "#182532",
+             (maximized || dwmChrome) ? "none" : light ? "1px solid #d8e2ee" : "1px solid #27394c"));
+    if (maximized || dwmChrome) {
+        host->clearMask();
+    } else {
         QPainterPath path;
         path.addRoundedRect(QRectF(host->rect()), 8, 8);
         host->setMask(QRegion(path.toFillPolygon().toPolygon()));

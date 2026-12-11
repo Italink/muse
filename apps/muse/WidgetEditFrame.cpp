@@ -39,20 +39,20 @@ void WidgetEditFrame::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(QColor(12,21,32,70),1));
+    painter.setPen(QPen(QColor(10, 20, 32, 115), 1));
     painter.setBrush(Qt::NoBrush);
-    painter.drawRect(QRectF(rect()).adjusted(1.5,1.5,-1.5,-1.5));
-    painter.setPen(QPen(QColor(218,236,248,80),1));
-    painter.drawRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5));
+    painter.drawRect(QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5));
+    painter.setPen(QPen(QColor(218, 240, 250, 128), 1));
+    painter.drawRect(QRectF(rect()).adjusted(.5, .5, -.5, -.5));
     const auto active = underMouse() ? edgesAt(mapFromGlobal(QCursor::pos())) : Qt::Edges();
-    for (int y : {0,1}) for (int x : {0,1}) {
+    for (int y : {0, 1}) for (int x : {0, 1}) {
         const bool hover = active.testFlag(x ? Qt::RightEdge : Qt::LeftEdge)
             || active.testFlag(y ? Qt::BottomEdge : Qt::TopEdge);
-        painter.setPen(QPen(hover ? QColor(125,224,239,230) : QColor(224,242,251,165),1,Qt::SolidLine,Qt::SquareCap,Qt::MiterJoin));
-        const QPointF corner(x ? width()-.5 : .5,y ? height()-.5 : .5);
+        painter.setPen(QPen(hover ? QColor(86, 232, 248, 250) : QColor(224, 246, 255, 220), 1, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        const QPointF corner(x ? width() - .5 : .5, y ? height() - .5 : .5);
         const auto dx = x ? -1 : 1, dy = y ? -1 : 1;
-        const QPointF handle[]{corner+QPointF(dx*11,0),corner,corner+QPointF(0,dy*11)};
-        painter.drawPolyline(handle,3);
+        const QPointF handle[]{corner + QPointF(dx * 12, 0), corner, corner + QPointF(0, dy * 12)};
+        painter.drawPolyline(handle, 3);
     }
 }
 void WidgetEditFrame::paintBackground(QPainter& painter, const QRect& bounds)
@@ -105,4 +105,8 @@ void WidgetEditFrame::mouseReleaseEvent(QMouseEvent* event)
     dragging = false;
     if (owner->geometry() != initial && finished) finished();
     updateCursor(edgesAt(event->position().toPoint())); event->accept();
+}
+void WidgetEditFrame::leaveEvent(QEvent*)
+{
+    if (!dragging) { setCursor(Qt::ArrowCursor); update(); }
 }

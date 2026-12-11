@@ -33,14 +33,10 @@ void TrayMenu::setTheme(bool useLight)
     for (size_t i = 0; i < entries.size(); ++i)
         entries[i]->setIcon(i == 3 ? playbackIcon() : PopupStyle::icon(symbols[i], light));
     entries[2]->setText(light ? "深色主题" : "浅色主题");
-    setStyleSheet(QString(
-        "QMenu#muse-tray-menu { background:transparent; border:none; padding:9px; color:%1; }"
+    setStyleSheet(
+        "QMenu#muse-tray-menu { background:transparent; border:none; padding:9px; }"
         "QMenu#muse-tray-menu::item { padding:8px 20px 8px 28px; border-radius:6px; }"
-        "QMenu#muse-tray-menu::item:selected { background:%2; color:%3; }"
-        "QMenu#muse-tray-menu::item:disabled { color:%4; }"
-        "QMenu#muse-tray-menu::separator { height:1px; background:%5; margin:5px 8px; }")
-        .arg(light ? "#26364a" : "#e7eef7", light ? "#e7f8fb" : "#203e4c",
-             light ? "#008ea8" : "#5bdeed", light ? "#9ca9ba" : "#71869e", light ? "#e6edf4" : "#2b3b4c"));
+        "QMenu#muse-tray-menu::separator { height:1px; margin:5px 8px; }");
     update();
 }
 
@@ -81,9 +77,12 @@ void TrayMenu::paintEvent(QPaintEvent*)
         }
         action->icon().paint(&painter, QRect(bounds.left() + 10, bounds.center().y() - 8, 16, 16), Qt::AlignCenter,
             !action->isEnabled() ? QIcon::Disabled : selected ? QIcon::Active : QIcon::Normal);
+        auto itemFont = font();
+        itemFont.setBold(action == entries.front());
+        painter.setFont(itemFont);
         painter.setPen(QColor(!action->isEnabled() ? (light ? "#9ca9ba" : "#71869e") :
-            selected && danger ? (light ? "#c43c50" : "#ff8c9a") :
-            selected ? (light ? "#008ea8" : "#5bdeed") : (light ? "#26364a" : "#e7eef7")));
-        painter.drawText(bounds.adjusted(42, 0, -12, 0), Qt::AlignVCenter | Qt::AlignLeft, action->text());
+            selected && danger ? (light ? "#c43545" : "#ff8c9a") :
+            selected ? (light ? "#00748a" : "#5ce1f2") : (light ? "#182230" : "#eaf1f8")));
+        painter.drawText(bounds.adjusted(38, 0, -12, 0), Qt::AlignVCenter | Qt::AlignLeft, action->text());
     }
 }

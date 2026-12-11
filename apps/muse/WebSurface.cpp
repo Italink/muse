@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QKeyEvent>
 #include <QMimeDatabase>
 #include <QMouseEvent>
 #include <QVBoxLayout>
@@ -106,11 +107,21 @@ private:
     std::function<void(const QString&, int, const QString&)> report;
 };
 
-QString bridgeSource(bool widget)
+QString bridgeSource(bool widget, bool hub, bool initialLight)
 {
     QFile channel(":/qtwebchannel/qwebchannel.js");
     if (!channel.open(QIODevice::ReadOnly)) qFatal("Qt WebChannel JavaScript resource is missing");
     QString source = QString::fromUtf8(channel.readAll());
+    if (hub) {
+        source += initialLight
+            ? QStringLiteral("\n;window.__museInitialTheme='light';\n")
+            : QStringLiteral("\n;window.__museInitialTheme='dark';\n");
+        source += QStringLiteral(
+            "document.addEventListener('readystatechange', () => {"
+            " if (document.documentElement && !document.documentElement.dataset.theme)"
+            " document.documentElement.dataset.theme = window.__museInitialTheme;"
+            "}, {once: true});\n");
+    }
     source += R"JS(
 ;(() => {
   const events = new EventTarget();
@@ -171,7 +182,7 @@ void WebSurface::registerScheme()
     QWebEngineUrlScheme::registerScheme(scheme);
 }
 
-WebSurface::WebSurface(const QString& root, const QString& host, const QString& entry, Role role)
+WebSurface::WebSurface(const QString& root, const QString& host, const QString& entry, Role role, bool initialLight)
     : profile(new QWebEngineProfile(this)), view(new QWebEngineView(this)), bridge(new WebBridge(this)), role(role)
 {
     auto* layout = new QVBoxLayout(this);
@@ -197,7 +208,8 @@ WebSurface::WebSurface(const QString& root, const QString& host, const QString& 
     });
     view->setPage(page);
     page->setAudioMuted(true);
-    page->setBackgroundColor(role == Role::Widget ? Qt::transparent : QColor("#181b24"));
+    page->setBackgroundColor(role == Role::Widget ? Qt::transparent
+        : role == Role::Hub ? QColor(initialLight ? "#f4f7fb" : "#0f1924") : QColor("#0f1924"));
     const auto settings = page->settings();
     settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
     settings->setAttribute(QWebEngineSettings::JavascriptCanAccessClipboard, false);
@@ -215,7 +227,7 @@ WebSurface::WebSurface(const QString& root, const QString& host, const QString& 
     script.setInjectionPoint(QWebEngineScript::DocumentCreation);
     script.setWorldId(QWebEngineScript::MainWorld);
     script.setRunsOnSubFrames(false);
-    script.setSourceCode(bridgeSource(role == Role::Widget));
+    script.setSourceCode(bridgeSource(role == Role::Widget, role == Role::Hub, initialLight));
     page->scripts().insert(script);
     bridge->receive = [this](const auto& message) { if (receive) receive(message); };
     bridge->drag = [this] {
@@ -239,6 +251,10 @@ WebSurface::~WebSurface()
     delete profile;
 }
 
+void WebSurface::setSurfaceBackground(const QColor& color)
+{
+    if (view && view->page()) view->page()->setBackgroundColor(color);
+}
 void WebSurface::post(const nlohmann::json& message) { postJson(message.dump()); }
 nlohmann::json WebSurface::diagnostics() const
 {
@@ -332,11 +348,22 @@ void WebSurface::paintEvent(QPaintEvent* event)
 bool WebSurface::eventFilter(QObject* target, QEvent* event)
 {
     auto* child = qobject_cast<QWidget*>(target);
-    if (role == Role::Widget && child && (child == this || isAncestorOf(child))
-        && event->type() == QEvent::MouseButtonDblClick
-        && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-        if (toolbarRequested) toolbarRequested();
-        return true;
+    if (role == Role::Widget && child && (child == this || isAncestorOf(child))) {
+        if (event->type() == QEvent::MouseButtonDblClick
+            && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+            if (toolbarRequested) toolbarRequested();
+            return true;
+        }
+        if (event->type() == QEvent::MouseButtonRelease
+            && static_cast<QMouseEvent*>(event)->button() == Qt::RightButton) {
+            if (toolbarRequested) toolbarRequested();
+            return true;
+        }
+        if (editing && event->type() == QEvent::KeyPress
+            && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+            if (toolbarRequested) toolbarRequested();
+            return true;
+        }
     }
     return QWidget::eventFilter(target, event);
 }

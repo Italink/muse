@@ -11,6 +11,7 @@ class WidgetToolbar final : public QWidget {
 public:
     WidgetToolbar();
     void showFor(QWidget* widget, bool light, bool pinned);
+    void updateTopmost(bool pinned);
     void setTheme(bool light);
     void setTopmost(bool pinned);
     void reposition();

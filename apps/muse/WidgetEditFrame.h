@@ -17,6 +17,7 @@ protected:
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
+    void leaveEvent(QEvent*) override;
 private:
     Qt::Edges edgesAt(QPoint point) const;
     void updateCursor(Qt::Edges edges);

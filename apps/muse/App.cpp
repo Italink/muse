@@ -13,7 +13,9 @@
 #include "WidgetToolbar.h"
 #include <QApplication>
 #include <QBuffer>
+#include <QClipboard>
 #include <QCloseEvent>
+#include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -29,6 +31,7 @@
 #include <QSystemTrayIcon>
 #include <QTimer>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <array>
 
@@ -108,15 +111,24 @@ public:
         hub.window->setWindowIcon(QIcon(":/muse/Muse.ico"));
         hub.window->resize(1100, 720);
         hub.window->setMinimumSize(390, 310);
-        if (const auto saved = stateStore.window("hub"); saved && saved->size) {
-            placeHubWindow(hub.window, QRect(saved->position, *saved->size));
-            if (saved->maximized) hub.window->setWindowState(Qt::WindowMaximized);
-        }
-        hub.window->closing = [this] { persist(); hub.window->hide(); };
+        hub.window->closing = [this] {
+            persist();
+            hub.window->hide();
+            if (!options.smoke && !trayCloseNotified && tray.isVisible()) {
+                trayCloseNotified = true;
+                persist();
+                tray.showMessage("muse 仍在后台运行", "壁纸与音频分析将继续运行，可从系统托盘打开或退出。",
+                                 QIcon(":/muse/Muse.ico"), 3500);
+            }
+        };
         hubChrome = new HubChrome(hub.window);
         hubChrome->settingsRequested = [this] { showHubPanel("app-settings"); };
         hubChrome->themeRequested = [this] { changeTheme(!lightTheme); };
         hubChrome->libraryRequested = [this](bool widgets) { showHubPanel(widgets ? "widgets" : "wallpapers"); };
+        if (const auto saved = stateStore.window("hub"); saved && saved->size) {
+            placeHubWindow(hub.window, QRect(saved->position, *saved->size));
+            if (saved->maximized) hub.window->setWindowState(Qt::WindowMaximized);
+        }
         setupTray();
         widgetToolbar.invoked = [this](WidgetToolbarAction action) {
             for (auto& widget : widgets) {
@@ -138,10 +150,14 @@ public:
     void showHub() const
     {
         if (!hub.window) return;
-        if (hub.window->isMinimized()) hub.window->showNormal();
-        else hub.window->show();
-        hub.window->raise();
-        hub.window->activateWindow();
+        const bool quiet = qEnvironmentVariableIsSet("MUSE_TEST_QUIET");
+        if (quiet) hub.window->setAttribute(Qt::WA_ShowWithoutActivating, true);
+        if (hub.window->isMinimized()) hub.window->setWindowState((hub.window->windowState() & ~Qt::WindowMinimized) | (quiet ? Qt::WindowNoState : Qt::WindowActive));
+        hub.window->show();
+        if (!quiet) {
+            hub.window->raise();
+            hub.window->activateWindow();
+        }
     }
 private:
     const Package& controlPackage(const std::string& kind, const std::string& id) const
@@ -227,6 +243,7 @@ private:
         persist();
         sendCatalog();
         sendWidgets();
+        sendHostInfo();
     }
     void setupMcp()
     {
@@ -353,16 +370,20 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) showHub();
         });
         tray.show();
+        updateTrayTooltip();
     }
     void applyTheme()
     {
         qApp->styleHints()->setColorScheme(lightTheme ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
         auto palette = qApp->palette();
-        palette.setColor(QPalette::Window, QColor(lightTheme ? "#ffffff" : "#14171f"));
-        palette.setColor(QPalette::WindowText, QColor(lightTheme ? "#20273a" : "#edf0f9"));
+        palette.setColor(QPalette::Window, QColor(lightTheme ? "#ffffff" : "#182532"));
+        palette.setColor(QPalette::WindowText, QColor(lightTheme ? "#182230" : "#eaf1f8"));
         palette.setColor(QPalette::Button, palette.color(QPalette::Window));
         palette.setColor(QPalette::ButtonText, palette.color(QPalette::WindowText));
+        palette.setColor(QPalette::ToolTipBase, QColor(lightTheme ? "#ffffff" : "#182532"));
+        palette.setColor(QPalette::ToolTipText, QColor(lightTheme ? "#182230" : "#eaf1f8"));
         qApp->setPalette(palette);
+        if (hub.window) hub.window->setSurfaceBackground(QColor(lightTheme ? "#f4f7fb" : "#0f1924"));
         hubChrome->setTheme(lightTheme);
         menu.setTheme(lightTheme);
         hub.post({{"type", "theme"}, {"light", lightTheme}});
@@ -389,7 +410,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         const auto host = package ? package->card.at("id").get<std::string>() : "hub";
         const auto entry = package ? package->entry : "index.html";
         const auto role = widget ? WebSurface::Role::Widget : package ? WebSurface::Role::Wallpaper : WebSurface::Role::Hub;
-        view.window = new WebSurface(qpath(root), QString::fromStdString(host), QString::fromStdString(entry), role);
+        view.window = new WebSurface(qpath(root), QString::fromStdString(host), QString::fromStdString(entry), role, lightTheme);
         const auto generation = view.generation;
         view.window->receive = [this, &view, widget, generation, isHub = !package](const Json& message) {
             if (view.generation != generation) return;
@@ -436,6 +457,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         }
         if (mounted || !options.loginStart || hub.window->isVisible()) wall.window->show();
         if (mounted) desktop.fit(*wall.window);
+        updateTrayTooltip();
         recoverAt = clock.elapsed() + 5000;
         status(mounted ? L"桌面壁纸" : L"窗口预览 · 等待桌面恢复");
         wall.window->closing = [this] { wall.window->hide(); status(L"等待桌面恢复"); };
@@ -478,18 +500,24 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         if (!widget.view.ready) return;
         if (widgetToolbar.target() == widget.view.window) widgetToolbar.hide();
         else widgetToolbar.showFor(widget.view.window, lightTheme, pinned(widget));
+        sendWidgets();
+    }
+    void setWidgetTopmost(Widget& widget, bool next)
+    {
+        stateStore.value("widgetTopmost")[widget.package->card.at("id").get<std::string>()] = next;
+        widget.view.window->setWindowFlag(Qt::WindowStaysOnTopHint, next);
+        widget.view.window->show();
+        if (widgetToolbar.target() == widget.view.window) widgetToolbar.updateTopmost(next);
+        persist();
+        sendWidgets();
     }
     void invokeWidgetToolbar(Widget& widget, WidgetToolbarAction action)
     {
         if (action == WidgetToolbarAction::Topmost) {
-            const bool next = !pinned(widget);
-            stateStore.value("widgetTopmost")[widget.package->card.at("id").get<std::string>()] = next;
-            widget.view.window->setWindowFlag(Qt::WindowStaysOnTopHint, next);
-            widget.view.window->show();
-            widgetToolbar.showFor(widget.view.window, lightTheme, next);
-            persist();
+            setWidgetTopmost(widget, !pinned(widget));
         } else if (action == WidgetToolbarAction::Settings) {
             widgetToolbar.hide();
+            sendWidgets();
             showHubPanel("settings", widget.package->card.at("id"));
         } else { closeWidget(widget); saveWidgets(); }
     }
@@ -534,8 +562,10 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         const auto current = packageValues(*widget.package,stateStore.value("widgetValues"));
         const auto [width,height] = widgetDimensionKeys(widget.package->card,current);
         const auto content = widgetContentBounds(widget.view.window->geometry(),widget.renderPadding);
-        storeSetting(*widget.package,stateStore.value("widgetValues"),width,content.width());
-        storeSetting(*widget.package,stateStore.value("widgetValues"),height,content.height());
+        placeWidgetContent(widget, content);
+        const auto clamped = widgetContentBounds(widget.view.window->geometry(),widget.renderPadding);
+        storeSetting(*widget.package,stateStore.value("widgetValues"),width,clamped.width());
+        storeSetting(*widget.package,stateStore.value("widgetValues"),height,clamped.height());
         rememberWidgetWindow(widget);
         sendWidgetSettings(widget);
         persist(); sendWidgets();
@@ -575,14 +605,22 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     }
     void sendWidgets() const
     {
-        Json available = Json::array(), active = Json::array();
+        Json available = Json::array(), active = Json::array(), topmost = Json::object();
+        std::string editingId;
         for (const auto& package : widgetPackages) {
             auto card = package.card;
             card["values"] = packageValues(package, stateStore.value("widgetValues"));
             available.push_back(std::move(card));
         }
-        for (const auto& widget : widgets) if (widget.package) active.push_back(widget.package->card.at("id"));
+        for (const auto& widget : widgets) {
+            if (!widget.package) continue;
+            const auto id = widget.package->card.at("id").get<std::string>();
+            active.push_back(id);
+            topmost[id] = pinned(widget);
+            if (widget.view.window && widgetToolbar.target() == widget.view.window) editingId = id;
+        }
         hub.post({{"type", "widgets"}, {"packages", std::move(available)}, {"active", std::move(active)},
+                  {"topmost", std::move(topmost)}, {"editing", editingId},
                   {"limit", widgetLimit}, {"status", widgetStatus}});
     }
     void saveWidgets(const char* text = "")
@@ -630,6 +668,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         lightTheme = !theme.is_boolean() || theme.get<bool>();
         mixedCapture = saved.value("captureMode") == "mixed";
         playback.automatic = saved.value("pauseOnFullscreen") != false;
+        trayCloseNotified = saved.value("trayCloseNotified") == true;
         const auto& id = saved.value("selected");
         for (size_t i = 0; i < packages.size(); ++i) if (packages[i].card.at("id") == id) selected = i;
         const auto& active = saved.value("widgets");
@@ -665,6 +704,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         stateStore.value("lightTheme") = lightTheme;
         stateStore.value("captureMode") = mixedCapture ? "mixed" : "output";
         stateStore.value("pauseOnFullscreen") = playback.automatic;
+        stateStore.value("trayCloseNotified") = trayCloseNotified;
         stateStore.value("widgets") = std::move(active);
         if (!stateStore.save()) status(L"无法保存设置");
     }
@@ -861,16 +901,56 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     }
     void sendLoginPreference(const QString& error = {}) const
     {
-        const QString notice = error.isEmpty() && loginStartup.disabledByWindows() ?
+        const bool disabledByWin = loginStartup.disabledByWindows();
+        const QString notice = error.isEmpty() && disabledByWin ?
             QStringLiteral("已登记，但被 Windows 禁用。请在系统「启动应用」中启用 muse。") : error;
         hub.post({{"type", "loginStartup"}, {"enabled", loginStartup.enabled()},
-                  {"supported", LoginStartup::supported()}, {"notice", notice.toStdString()}});
+                  {"supported", LoginStartup::supported()}, {"disabledByWindows", disabledByWin},
+                  {"notice", notice.toStdString()}});
+    }
+    void sendPlaybackState() const
+    {
+        const auto reason = playback.reason();
+        const bool paused = reason != WallpaperPlayback::Pause::None;
+        const char* kind = reason == WallpaperPlayback::Pause::Manual ? "manual" :
+            reason == WallpaperPlayback::Pause::Fullscreen ? "fullscreen" : "none";
+        hub.post({{"type", "playback"}, {"paused", paused}, {"reason", kind}});
+    }
+    void updateTrayTooltip()
+    {
+        QString tip = "muse";
+        if (selected < packages.size()) {
+            tip += " · " + QString::fromStdString(packages[selected].card.at("name").get<std::string>());
+        }
+        const auto reason = playback.reason();
+        if (reason == WallpaperPlayback::Pause::Manual) tip += "（已暂停）";
+        else if (reason == WallpaperPlayback::Pause::Fullscreen) tip += "（全屏自动暂停）";
+        tray.setToolTip(tip);
+    }
+    void sendHostInfo() const
+    {
+        const auto diag = audio.diagnostics();
+#ifdef MUSE_HAS_STEMS
+        constexpr bool hasStems = true;
+#else
+        constexpr bool hasStems = false;
+#endif
+        const std::string provider = diag.contains("stems") && diag["stems"].is_object()
+            ? diag["stems"].value("provider", std::string()) : std::string();
+        hub.post({{"type", "hostInfo"}, {"dataDirectory", QDir::toNativeSeparators(options.dataDirectory).toStdString()},
+                  {"stemsAvailable", hasStems}, {"stemsProvider", provider},
+                  {"mcpUrl", mcp.url().toStdString()}, {"mcpError", mcp.error().toStdString()}});
     }
     void applyPlayback()
     {
         const auto reason = playback.reason();
         menu.setPauseReason(reason);
+        updateTrayTooltip();
         const bool paused = reason != WallpaperPlayback::Pause::None;
+        if (lastReportedPause != reason) {
+            lastReportedPause = reason;
+            sendPlaybackState();
+        }
         if (!wall.ready || !wall.window || paused == wallPaused) return;
         wallPaused = paused;
         wall.window->setWallpaperPaused(paused);
@@ -900,7 +980,9 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
                 hub.post({{"type", "theme"}, {"light", lightTheme}});
                 sendCaptureMode();
                 sendPlaybackPreference();
+                sendPlaybackState();
                 sendLoginPreference();
+                sendHostInfo();
                 hub.post(hubNavigation);
             } else if (message.value("version", 0) == 1) {
                 wall.ready = true;
@@ -912,8 +994,41 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             return;
         }
         if (!isHub || !hub.ready) return;
-        if (type == "navigation" && message.contains("library")) hubChrome->setLibrary(message["library"] == "widgets");
-        else if (type == "widget" && message.contains("enabled") && message["enabled"].is_boolean())
+        if (type == "navigation" && message.contains("library")) {
+            hubChrome->setNavigationState(message["library"] == "widgets", message.value("settings", false));
+        } else if (type == "togglePause") {
+            playback.toggle();
+            applyPlayback();
+        } else if (type == "reconnectAudio") {
+            audioStarted = options.audioFile.isEmpty() ? audio.start(mixedCapture) : audio.startFile(nativePath(options.audioFile));
+            sendCaptureMode();
+        } else if (type == "reloadPackages") {
+            reloadPackages();
+        } else if (type == "openDataDirectory") {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(options.dataDirectory));
+        } else if (type == "openPackageDirectory" && message.contains("kind") && message.contains("id")) {
+            try {
+                const auto& package = controlPackage(message.at("kind").get<std::string>(), message.at("id").get<std::string>());
+                QDesktopServices::openUrl(QUrl::fromLocalFile(qpath(package.directory)));
+            } catch (const std::exception&) {}
+        } else if (type == "copyPackageId" && message.contains("kind") && message.contains("id")) {
+            try {
+                const auto& package = controlPackage(message.at("kind").get<std::string>(), message.at("id").get<std::string>());
+                if (auto* clipboard = QGuiApplication::clipboard())
+                    clipboard->setText(QString::fromStdString(package.card.at("id").get<std::string>()));
+            } catch (const std::exception&) {}
+        } else if (type == "widgetTopmost" && message.contains("id") && message.contains("pinned") && message["pinned"].is_boolean()) {
+            if (const auto* package = findWidgetPackage(message.at("id"))) {
+                if (auto* widget = findWidget(package); widget && widget->view.window)
+                    setWidgetTopmost(*widget, message["pinned"].get<bool>());
+            }
+        } else if (type == "toggleWidgetEdit" && message.contains("id")) {
+            if (const auto* package = findWidgetPackage(message.at("id"))) {
+                if (auto* widget = findWidget(package)) toggleWidgetToolbar(*widget);
+            }
+        } else if (type == "openStartupApps") {
+            QDesktopServices::openUrl(QUrl("ms-settings:startupapps"));
+        } else if (type == "widget" && message.contains("enabled") && message["enabled"].is_boolean())
             changeWidget(message.at("id"), message["enabled"].get<bool>());
         else if (type == "widgetSetting" || type == "resetWidgetSettings") changeWidgetSettings(message, type == "resetWidgetSettings");
         else if (type == "theme" && message.contains("light") && message["light"].is_boolean()) changeTheme(message["light"].get<bool>());
@@ -1084,7 +1199,9 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     DesktopHost desktop;
     QTimer timer, persistence;
     WallpaperPlayback playback;
+    WallpaperPlayback::Pause lastReportedPause = WallpaperPlayback::Pause::None;
     bool wallPaused = false;
+    bool trayCloseNotified = false;
     qint64 nextFullscreenCheck = 0;
     QElapsedTimer clock;
     QSystemTrayIcon tray;

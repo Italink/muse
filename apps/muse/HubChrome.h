@@ -1,4 +1,5 @@
 #pragma once
+#include <QIcon>
 #include <QWidget>
 #include <array>
 #include <functional>
@@ -10,6 +11,7 @@ public:
     explicit HubChrome(QWidget* window);
     void setTheme(bool light);
     void setLibrary(bool widgets);
+    void setNavigationState(bool widgets, bool inSettings);
     std::function<void()> settingsRequested, themeRequested;
     std::function<void(bool)> libraryRequested;
 protected:
@@ -24,6 +26,7 @@ private:
     void updateFrame();
     void toggleMaximized();
     QWidget* host;
+    QIcon brandIcon{":/muse/Muse.ico"};
     std::array<QToolButton*, 5> buttons{};
     std::array<QToolButton*, 2> navigation{};
     std::array<QWidget*, 8> resizeHandles{};

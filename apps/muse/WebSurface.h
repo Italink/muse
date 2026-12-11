@@ -27,9 +27,10 @@ signals:
 class WebSurface final : public QWidget {
 public:
     enum class Role { Hub, Wallpaper, Widget };
-    WebSurface(const QString& root, const QString& host, const QString& entry, Role role);
+    WebSurface(const QString& root, const QString& host, const QString& entry, Role role, bool initialLight = false);
     ~WebSurface() override;
     static void registerScheme();
+    void setSurfaceBackground(const QColor& color);
     void post(const nlohmann::json& message);
     void postJson(const std::string& text);
     void evaluate(const QString& script, std::function<void(const QVariant&)> result = {});

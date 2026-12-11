@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QIcon>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
@@ -16,6 +17,7 @@ int main(int argc, char** argv)
     QApplication application(argc, argv);
     QApplication::setApplicationName("muse");
     QApplication::setApplicationVersion("0.3.1");
+    QApplication::setWindowIcon(QIcon(":/muse/Muse.ico"));
     QApplication::setQuitOnLastWindowClosed(false);
     QApplication::setStyle("Fusion");
     QCommandLineParser parser;
@@ -71,8 +73,8 @@ int main(int argc, char** argv)
             socket->disconnectFromServer();
             for (auto* window : QApplication::topLevelWidgets()) {
                 if (window->objectName() != "muse-hub") continue;
-                if (window->isMinimized()) window->showNormal();
-                else window->show();
+                if (window->isMinimized()) window->setWindowState((window->windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+                window->show();
                 window->raise();
                 window->activateWindow();
             }
