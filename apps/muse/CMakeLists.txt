@@ -66,6 +66,7 @@ add_custom_target(museAppAssets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/widgets/README.md" "${app_output}/widgets/README.md"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-control" "${app_output}/.agents/skills/muse-control"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-design" "${app_output}/.agents/skills/muse-design"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper" "${app_output}/.agents/skills/muse-wallpaper"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper-loop" "${app_output}/.agents/skills/muse-wallpaper-loop"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/docs/agents" "${app_output}/docs/agents"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/docs/adr" "${app_output}/docs/adr"
@@ -80,7 +81,7 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/widgets/now-playing" DESTINATION "${CMA
 install(FILES "${PROJECT_SOURCE_DIR}/wallpapers/README.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/wallpapers")
 install(FILES "${PROJECT_SOURCE_DIR}/widgets/README.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/widgets")
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/.agents/skills/muse-control" "${PROJECT_SOURCE_DIR}/.agents/skills/muse-design"
-                  "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper-loop"
+                  "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper" "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper-loop"
         DESTINATION "${CMAKE_INSTALL_BINDIR}/.agents/skills")
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/docs/agents" "${PROJECT_SOURCE_DIR}/docs/adr" DESTINATION "${CMAKE_INSTALL_BINDIR}/docs")
 install(FILES "${PROJECT_SOURCE_DIR}/docs/muse-mcp.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/docs")
@@ -99,6 +100,18 @@ if(BUILD_TESTING)
     add_test(NAME muse.app.mcp COMMAND museMcpTests)
     set_tests_properties(muse.app.mcp PROPERTIES TIMEOUT 30 LABELS "headless;unit"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    if(WIN32)
+        add_executable(museNowPlayingTests tests/NowPlayingTests.cpp platform/windows/NowPlaying.cpp)
+        target_include_directories(museNowPlayingTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${MUSE_JSON_INCLUDE_DIR}")
+        target_compile_definitions(museNowPlayingTests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_link_libraries(museNowPlayingTests PRIVATE Qt6::Core Qt6::Network user32 crypt32 windowsapp winhttp)
+        if(MSVC)
+            target_compile_options(museNowPlayingTests PRIVATE /utf-8 /W4)
+        endif()
+        add_test(NAME muse.app.nowplaying COMMAND museNowPlayingTests)
+        set_tests_properties(muse.app.nowplaying PROPERTIES TIMEOUT 20 LABELS "headless;unit"
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    endif()
     add_executable(museWidgetEditFrameTests tests/WidgetEditFrameTests.cpp WidgetEditFrame.cpp)
     target_include_directories(museWidgetEditFrameTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(museWidgetEditFrameTests PRIVATE Qt6::Widgets)
