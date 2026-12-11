@@ -6,6 +6,10 @@
 
 ## Agent skills
 
+### muse 设计
+
+用户让 Agent 为 muse 设计或改版作品、界面（包括“做一张壁纸”“做个挂件”）时，先使用 [muse-design](.agents/skills/muse-design/SKILL.md) 与用户讨论；有参考也一样。仅操作宿主或按指定值调参不走设计访谈。
+
 ### Issue tracker
 
 任务与 spec 使用 GitHub Issues（`Italink/muse`）；创建、读取或更新任务时，读取 [issue-tracker.md](docs/agents/issue-tracker.md)。

@@ -1,9 +1,11 @@
 ---
 name: muse-wallpaper
-description: 根据参考效果制作或修改 muse 音频可视化壁纸，交付可分享的 Wallpaper Package，声明 Hub 参数并验证频谱响应。
+description: 实现已确认的 muse 壁纸设计，或按给定规格修改音频可视化壁纸。交付可分享的 Wallpaper Package，声明 Hub 参数并验证频谱响应。
 ---
 
 # 制作 muse 壁纸
+
+新创作或改版先用 [muse-design](../muse-design/SKILL.md) 与用户定方案；回到制作时沿用已确认的取舍，不重新访谈。若要生成底图、把图做成循环动景或只保留成片的局部运动，使用 [muse-wallpaper-loop](../muse-wallpaper-loop/SKILL.md) 制作并验证素材，再继续打包。
 
 需要在运行中的 muse 安装、应用或调试时，使用同发行包的 [muse-control](../muse-control/SKILL.md)，通过内置 MCP 操作并验证；无需重新编译或重启宿主。没有可调用宿主时继续离线包创作，并明确未验证 Host。
 

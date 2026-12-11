@@ -9,7 +9,7 @@ muse 面向 Windows 桌面壁纸音频可视化。仓库提供 [Qt 6.12.1 产品
 | `apps/muse/` | Windows 应用的生命周期、Hub 与 Wallpaper Host 设计 |
 | `wallpapers/` | Wallpaper Package 契约和可独立分享的参考包 |
 | `widgets/` | Widget Package 契约及「正在播放」悬浮挂件 |
-| `.agents/skills/` | [muse-wallpaper](.agents/skills/muse-wallpaper/SKILL.md) 制作壁纸，[muse-widget](.agents/skills/muse-widget/SKILL.md) 制作挂件 |
+| `.agents/skills/` | [muse-design](.agents/skills/muse-design/SKILL.md) 是设计入口，先与用户讨论并确认方案，[muse-wallpaper-loop](.agents/skills/muse-wallpaper-loop/SKILL.md) 制作生成底图和循环动景，[muse-wallpaper](.agents/skills/muse-wallpaper/SKILL.md) 制作壁纸，[muse-widget](.agents/skills/muse-widget/SKILL.md) 制作挂件 |
 | `include/spectrum/` | 安装到 SDK 的公共 C++ 头文件 |
 | `engine/muse/` | Muse 主库，负责采集、播放、PCM、频谱与节奏分析 |
 | `engine/musestems/` | 可选的 Muse Stems 模块，负责分轨及声部分析 |

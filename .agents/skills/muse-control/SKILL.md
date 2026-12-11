@@ -5,6 +5,8 @@ description: 通过运行中的 muse 内置 MCP Server 创作、安装、应用�
 
 # 调用 muse
 
+如果用户委托的是作品设计，先用 [muse-design](../muse-design/SKILL.md) 和用户定方案。仅安装、应用或排错时直接连接宿主。
+
 ## 连接运行中的宿主
 
 优先使用已连接的 muse MCP tools。尚未连接时，读取 `%LOCALAPPDATA%/muse/mcp.json` 中的 `url` 和 `token`，使用 Streamable HTTP；自定义数据目录的发现文件位于该目录。文件不存在时，请用户启动完整发行目录中的 `muse.exe`，或在用户授权范围内启动它。只关闭 Hub 不会退出宿主。

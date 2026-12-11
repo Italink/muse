@@ -18,6 +18,12 @@ Qt 6.12.1、Qt WebEngine 和 MSVC Runtime 已随包部署，无需安装 WebView
 
 混音版使用系统混音。带 `stems/` 的版本可在壁纸设置中选择声部与分轨性能。若混音版沿用了分轨设置，在「音频」里把频谱源切回「混合」。
 
+## 设计壁纸或挂件
+
+在解压目录向 Agent 说“给 muse 设计一张壁纸”或“做个桌面挂件”即可，不必点名 skill。[muse-design](.agents/skills/muse-design/SKILL.md) 会先与你分轮讨论关键细节，方案确认后再进入制作。只讨论设计不需要启动 muse。
+
+如果想“先生成一张图，再让其中一部分持续动起来”，[muse-wallpaper-loop](.agents/skills/muse-wallpaper-loop/SKILL.md) 负责底图、循环接点与局部视频合成；也可以只让它写静帧和视频提示词。
+
 ## 添加或制作壁纸
 
 ### 让 Agent 直接调用 muse
@@ -28,11 +34,11 @@ Qt 6.12.1、Qt WebEngine 和 MSVC Runtime 已随包部署，无需安装 WebView
 
 把带 `wallpaper.json` 的完整壁纸目录复制到 `%LOCALAPPDATA%\muse\wallpapers\`，从托盘退出并重新启动 muse。壁纸及其设置按 Manifest ID 区分。
 
-双击 `wallpapers/spectrum-bars/index.html` 可以在浏览器中预览参考包。用文本编辑器即可改出自己的版本，完整格式见 [Wallpaper Package v1](wallpapers/README.md)。用 Agent 创作时，可以让它先读 [muse-wallpaper skill](.agents/skills/muse-wallpaper/SKILL.md)，再提供想要的效果参考。
+双击 `wallpapers/spectrum-bars/index.html` 可以在浏览器中预览参考包。用文本编辑器即可改出自己的版本，完整格式见 [Wallpaper Package v1](wallpapers/README.md)。方案确认后，由 [muse-wallpaper](.agents/skills/muse-wallpaper/SKILL.md) 负责实现和打包。
 
 ## 添加或制作挂件
 
-将带 `widget.json` 的完整目录复制到 `%LOCALAPPDATA%\muse\widgets\`。重启后在 Hub 的「挂件」Tab 打开设置并启用。想根据参考制作挂件，可以让 Agent 使用 [muse-widget skill](.agents/skills/muse-widget/SKILL.md)。
+将带 `widget.json` 的完整目录复制到 `%LOCALAPPDATA%\muse\widgets\`。重启后在 Hub 的「挂件」Tab 打开设置并启用。方案确认后，由 [muse-widget](.agents/skills/muse-widget/SKILL.md) 负责实现和打包。
 
 ## 版本与源码
 

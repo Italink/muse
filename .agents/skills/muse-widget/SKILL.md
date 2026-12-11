@@ -1,9 +1,11 @@
 ---
 name: muse-widget
-description: 根据参考制作或修改 muse 桌面挂件。适用于可拖拽的悬浮播放器、歌词小窗或频谱卡片，交付带 Hub 参数、缩略图和本地预览的 Widget Package。
+description: 实现已确认的 muse 桌面挂件设计，或按给定规格修改挂件。适用于可拖拽的悬浮播放器、歌词小窗或频谱卡片，交付带 Hub 参数、缩略图和本地预览的 Widget Package。
 ---
 
 # 制作 muse 挂件
+
+新创作或改版先用 [muse-design](../muse-design/SKILL.md) 与用户定方案；回到制作时沿用已确认的取舍，不重新访谈。
 
 需要在运行中的 muse 安装、启用或调试时，使用同发行包的 [muse-control](../muse-control/SKILL.md)，通过内置 MCP 操作并验证；没有可调用宿主时继续离线包创作，明确未验证 Host。
 
