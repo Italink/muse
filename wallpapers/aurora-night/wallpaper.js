@@ -1,0 +1,652 @@
+(() => {
+  'use strict';
+
+  const SRC_W = 3328;
+  const SRC_H = 1920;
+  const RIBBON_POINTS = 72;
+  const MAX_DPR = 1.5;
+
+  const bridge = window.muse ?? window.chrome?.webview;
+  const query = new URLSearchParams(location.search);
+  const preview = !bridge;
+  const previewSilent = query.get('silent') === '1';
+  const previewEmpty = query.get('empty') === '1';
+  const previewPaused = query.get('paused') === '1';
+  const previewInstrumental = query.get('instrumental') === '1';
+
+  const poster = document.querySelector('#poster');
+  const video = document.querySelector('#bg-video');
+  const starCanvas = document.querySelector('#starfield');
+  const skyStage = document.querySelector('#sky-stage');
+  const spectrumZone = document.querySelector('#spectrum-zone');
+  const canvas = document.querySelector('#spectrum');
+  const ctx = canvas.getContext('2d');
+
+  const glowCanvas = document.createElement('canvas');
+  const glowCtx = glowCanvas.getContext('2d');
+
+  const settings = {...window.museAuroraSettings.defaults};
+  const starfield = window.museAuroraStarfield.createStarfield(starCanvas);
+  const media = window.museAuroraMedia.createController(settings);
+
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+  let barCount = settings.barCount;
+  let heights = new Float64Array(barCount);
+  let peaks = new Float64Array(barCount);
+  let peakVel = new Float64Array(barCount);
+  const previewBands = new Float32Array(256);
+
+  let bands = preview && !previewSilent && !previewPaused ? previewBands : [];
+  let streamId = null;
+  let audioReceivedAt = -Infinity;
+  let beatPulse = 0;
+  let onsetPulse = 0;
+  let previousFrame = -Infinity;
+  let rafId = 0;
+  let watchdog = 0;
+  let dpr = 1;
+  let presence = 0;
+  let videoPlayAttempt = false;
+  let lastPlayTry = -1e5;
+  let videoError = '';
+  let framesDrawn = 0;
+  let stageRect = {left: 0, top: 0, width: 0, height: 0, mode: 'landscape'};
+
+  function hexToRgb(hex) {
+    const clean = hex.replace('#', '');
+    const value = parseInt(clean, 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  }
+
+  function mixRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+
+  function rgba(rgb, alpha) {
+    return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${clamp(alpha, 0, 1).toFixed(4)})`;
+  }
+
+  function sampleColor(u) {
+    const mode = settings.spectrumColorMode;
+    if (mode === 'silver') {
+      const c0 = [194, 224, 255];
+      const c1 = [245, 250, 255];
+      const k = 1 - Math.abs(u * 2 - 1);
+      return mixRgb(c0, c1, k * 0.75);
+    }
+    if (mode === 'custom') {
+      const base = hexToRgb(settings.accentColor);
+      const lift = mixRgb(base, [242, 250, 255], 0.32);
+      const k = 1 - Math.abs(u * 2 - 1);
+      return mixRgb(base, lift, k * 0.45);
+    }
+    // Aurora harmony matching the teal, ice-silver, violet, and faint rose veil in the video.
+    const stops = [
+      [112, 240, 212],
+      [162, 242, 236],
+      [232, 246, 255],
+      [194, 168, 255],
+      [230, 174, 226]
+    ];
+    const t = settings.spectrumMirror ? Math.abs(u * 2 - 1) : u;
+    const scaled = clamp(t, 0, 1) * (stops.length - 1);
+    const idx = Math.min(stops.length - 2, Math.floor(scaled));
+    return mixRgb(stops[idx], stops[idx + 1], scaled - idx);
+  }
+
+  function applyVideoState() {
+    video.muted = true;
+    video.defaultMuted = true;
+    video.loop = true;
+    const rate = clamp(settings.videoSpeed, 0.25, 4);
+    if (Math.abs(video.playbackRate - rate) > 0.001) {
+      video.playbackRate = rate;
+    }
+    if (!settings.videoMotion || document.hidden) {
+      if (!video.paused) video.pause();
+      video.classList.toggle('is-ready', Boolean(settings.videoMotion && video.readyState >= 2));
+      return;
+    }
+    if (video.readyState >= 2) {
+      video.classList.add('is-ready');
+    }
+    if (video.paused && !videoPlayAttempt && !video.error && performance.now() - lastPlayTry > 500) {
+      lastPlayTry = performance.now();
+      videoPlayAttempt = true;
+      const promise = video.play();
+      if (promise && typeof promise.then === 'function') {
+        promise
+          .then(() => {
+            videoPlayAttempt = false;
+            videoError = '';
+            if (settings.videoMotion && video.readyState >= 2) video.classList.add('is-ready');
+          })
+          .catch(err => {
+            videoPlayAttempt = false;
+            videoError = String(err?.message ?? err);
+          });
+      } else {
+        videoPlayAttempt = false;
+      }
+    }
+  }
+
+  video.addEventListener('loadeddata', () => {
+    video.playbackRate = clamp(settings.videoSpeed, 0.25, 4);
+    if (settings.videoMotion) video.classList.add('is-ready');
+    applyVideoState();
+  });
+  video.addEventListener('canplay', applyVideoState);
+  video.addEventListener('error', () => {
+    videoError = 'MediaError ' + String(video.error?.code ?? 'unknown');
+    video.classList.remove('is-ready');
+  });
+
+  function layoutStage() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const ratio = vw / Math.max(1, vh);
+    const marginX = clamp(vw * 0.032, 20, 64);
+    const marginY = clamp(vh * 0.05, 24, 68);
+
+    let left, top, width, height, mode;
+
+    if (ratio >= 1.15) {
+      // Map the right-upper-mid negative sky space from the 3328x1920 cover transform.
+      const scale = Math.max(vw / SRC_W, vh / SRC_H);
+      const drawW = SRC_W * scale;
+      const drawH = SRC_H * scale;
+      const offsetX = (vw - drawW) * 0.5;
+      const offsetY = (vh - drawH) * 0.5;
+
+      const desiredLeft = offsetX + 0.585 * drawW;
+      const desiredRight = offsetX + 0.955 * drawW;
+      const desiredTop = offsetY + 0.185 * drawH;
+      const desiredBottom = offsetY + 0.558 * drawH;
+
+      const clampedLeft = clamp(desiredLeft, vw * 0.48, vw - marginX - 240);
+      const clampedRight = clamp(desiredRight, clampedLeft + 240, vw - marginX);
+      const clampedTop = clamp(desiredTop, marginY, vh * 0.36);
+      const clampedBottom = clamp(desiredBottom, clampedTop + 190, vh - marginY);
+
+      left = clampedLeft;
+      top = clampedTop;
+      width = clampedRight - clampedLeft;
+      height = clampedBottom - clampedTop;
+      mode = 'landscape';
+    } else {
+      // Compact upper-sky safe zone for portrait or narrow windows.
+      width = Math.max(220, vw - marginX * 2);
+      height = clamp(vh * 0.34, 210, 340);
+      left = (vw - width) * 0.5;
+      top = clamp(vh * 0.08, marginY, vh * 0.16);
+      mode = 'portrait';
+    }
+
+    stageRect = {left, top, width, height, mode};
+    skyStage.style.left = `${left.toFixed(1)}px`;
+    skyStage.style.top = `${top.toFixed(1)}px`;
+    skyStage.style.width = `${width.toFixed(1)}px`;
+    skyStage.style.height = `${height.toFixed(1)}px`;
+
+    const stageScale = clamp(Math.min(width / 740, height / 415), 0.62, 1.38);
+    document.documentElement.style.setProperty('--stage-scale', stageScale.toFixed(4));
+    resizeCanvas();
+  }
+
+  function resizeCanvas() {
+    dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const cw = Math.max(1, Math.round(spectrumZone.clientWidth * dpr));
+    const ch = Math.max(1, Math.round(spectrumZone.clientHeight * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    if (glowCanvas.width !== cw || glowCanvas.height !== ch) {
+      glowCanvas.width = cw;
+      glowCanvas.height = ch;
+    }
+    starfield.resize(MAX_DPR);
+    scheduleFrame();
+  }
+
+  function scheduleFrame() {
+    if (!rafId && !document.hidden) {
+      rafId = requestAnimationFrame(render);
+    }
+  }
+
+  function fillPreviewBands(timeMs) {
+    const t = timeMs / 1000;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.1);
+    const accent = Math.pow(Math.max(0, Math.sin(t * 2.65)), 6) * 0.34;
+    for (let i = 0; i < previewBands.length; i++) {
+      const p = i / (previewBands.length - 1);
+      const envelope = Math.pow(1 - p, 0.72) * (0.28 + 0.72 * Math.sin(Math.PI * Math.pow(p, 0.68)));
+      const wave1 = 0.52 + 0.48 * Math.sin(p * 11.5 - t * 2.2);
+      const wave2 = 0.5 + 0.5 * Math.sin(p * 25.0 + t * 3.4);
+      const shimmer = Math.pow(Math.max(0, Math.sin(p * 37.0 - t * 4.8)), 4) * 0.24;
+      previewBands[i] = clamp(
+        (0.11 + 0.54 * wave1 * (0.62 + 0.38 * wave2) + accent * (1 - p * 0.55) + shimmer) * envelope * (0.82 + 0.24 * pulse),
+        0,
+        0.96
+      );
+    }
+  }
+
+  function sampleBandEnergy(index, total, sourceBands) {
+    if (!sourceBands.length) return 0;
+    const unique = settings.spectrumMirror ? Math.ceil(total / 2) : total;
+    const group = settings.spectrumMirror ? Math.floor(Math.abs(index - (total - 1) / 2)) : index;
+    const low = Math.floor((group * sourceBands.length) / unique);
+    const high = Math.max(low + 1, Math.floor(((group + 1) * sourceBands.length) / unique));
+    let peak = 0;
+    for (let j = low; j < high; j++) {
+      peak = Math.max(peak, Number(sourceBands[j]) || 0);
+    }
+    return clamp(peak * settings.gain, 0, 1);
+  }
+
+  function drawHorizonThread(targetCtx, width, baseY, alpha) {
+    if (alpha <= 0.004) return;
+    const grad = targetCtx.createLinearGradient(0, baseY, width, baseY);
+    grad.addColorStop(0, 'rgba(130, 232, 224, 0)');
+    grad.addColorStop(0.16, rgba([166, 236, 245], alpha * 0.45));
+    grad.addColorStop(0.5, rgba([232, 246, 255], alpha * 0.78));
+    grad.addColorStop(0.84, rgba([196, 178, 255], alpha * 0.45));
+    grad.addColorStop(1, 'rgba(196, 178, 255, 0)');
+    targetCtx.fillStyle = grad;
+    targetCtx.fillRect(0, baseY - 0.5 * dpr, width, Math.max(1, 1.15 * dpr));
+  }
+
+  function drawPeakStar(targetCtx, x, y, arm, coreR, color, alpha) {
+    const haloR = arm * 0.85;
+    const halo = targetCtx.createRadialGradient(x, y, 0, x, y, haloR);
+    halo.addColorStop(0, rgba(color, alpha * 0.34));
+    halo.addColorStop(1, rgba(color, 0));
+    targetCtx.fillStyle = halo;
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, haloR, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    // Hairline 4-point radiating rays fading cleanly from center to tip.
+    const thin = Math.max(0.55 * dpr, coreR * 0.65);
+    targetCtx.save();
+    targetCtx.translate(x, y);
+
+    const hGrad = targetCtx.createLinearGradient(-arm, 0, arm, 0);
+    hGrad.addColorStop(0, rgba(color, 0));
+    hGrad.addColorStop(0.5, rgba([252, 254, 255], alpha * 0.9));
+    hGrad.addColorStop(1, rgba(color, 0));
+    targetCtx.fillStyle = hGrad;
+    targetCtx.fillRect(-arm, -thin * 0.5, arm * 2, thin);
+
+    const vGrad = targetCtx.createLinearGradient(0, -arm, 0, arm);
+    vGrad.addColorStop(0, rgba(color, 0));
+    vGrad.addColorStop(0.5, rgba([252, 254, 255], alpha * 0.9));
+    vGrad.addColorStop(1, rgba(color, 0));
+    targetCtx.fillStyle = vGrad;
+    targetCtx.fillRect(-thin * 0.5, -arm, thin, arm * 2);
+
+    targetCtx.fillStyle = rgba([255, 255, 255], alpha * 0.95);
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, coreR, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.restore();
+  }
+
+  function drawBars(targetCtx, width, height, alpha) {
+    const padX = width * 0.026;
+    const usableW = Math.max(1, width - padX * 2);
+    const baseY = height - Math.round(8 * dpr);
+    const maxH = Math.max(8, baseY - Math.round(14 * dpr));
+    const step = usableW / barCount;
+    const barW = clamp(step * 0.26, 0.85 * dpr, 1.8 * dpr);
+    const radius = barW * 0.5;
+
+    drawHorizonThread(targetCtx, width, baseY, alpha * 0.42);
+
+    for (let i = 0; i < barCount; i++) {
+      const value = heights[i];
+      const peakVal = peaks[i];
+      if (value < 0.002 && peakVal < 0.008) continue;
+
+      const u = barCount > 1 ? i / (barCount - 1) : 0.5;
+      // Softly taper the very outer ends so the spectrum dissolves gracefully into night sky.
+      const edgeFade = Math.min(1, Math.min(u, 1 - u) * 7.5);
+      const localAlpha = alpha * (0.28 + 0.72 * edgeFade);
+      const color = sampleColor(u);
+      const tipColor = mixRgb(color, [250, 253, 255], 0.72);
+      const x = padX + (i + 0.5) * step;
+
+      if (value >= 0.002) {
+        const barH = Math.max(2 * dpr, value * maxH);
+        const topY = baseY - barH;
+        const grad = targetCtx.createLinearGradient(x, baseY, x, topY);
+        grad.addColorStop(0, rgba(color, localAlpha * 0.07));
+        grad.addColorStop(0.32, rgba(color, localAlpha * 0.55));
+        grad.addColorStop(0.84, rgba(color, localAlpha * 0.92));
+        grad.addColorStop(1, rgba(tipColor, localAlpha));
+        targetCtx.fillStyle = grad;
+        targetCtx.beginPath();
+        targetCtx.roundRect(x - barW * 0.5, topY, barW, barH, [radius, radius, 0, 0]);
+        targetCtx.fill();
+      }
+
+      if (peakVal > value + 0.012 && peakVal > 0.018) {
+        const lift = clamp((peakVal - value) * 10, 0, 3.2) * dpr;
+        const py = baseY - peakVal * maxH - 2.4 * dpr - lift * 0.3;
+        const baseArm = clamp(step * 0.48, 1.8 * dpr, 3.4 * dpr);
+        const arm = baseArm * (0.68 + 0.52 * peakVal);
+        const coreR = clamp(barW * 0.56, 0.58 * dpr, 1.0 * dpr);
+        const starAlpha = localAlpha * clamp((peakVal - 0.018) * 2.4, 0, 0.92);
+        drawPeakStar(targetCtx, x, py, arm, coreR, tipColor, starAlpha);
+      }
+    }
+  }
+
+  function traceSmoothPath(targetCtx, points) {
+    if (points.length < 2) return;
+    targetCtx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length - 1; i++) {
+      const midX = (points[i].x + points[i + 1].x) * 0.5;
+      const midY = (points[i].y + points[i + 1].y) * 0.5;
+      targetCtx.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
+    }
+    const last = points[points.length - 1];
+    targetCtx.lineTo(last.x, last.y);
+  }
+
+  function drawRibbon(targetCtx, width, height, alpha) {
+    const padX = width * 0.025;
+    const usableW = Math.max(1, width - padX * 2);
+    const baseY = height - Math.round(8 * dpr);
+    const maxH = Math.max(8, baseY - Math.round(14 * dpr));
+
+    drawHorizonThread(targetCtx, width, baseY, alpha * 0.34);
+
+    const points = [];
+    const echoPoints = [];
+    for (let i = 0; i < RIBBON_POINTS; i++) {
+      const u = i / (RIBBON_POINTS - 1);
+      const srcIdx = u * (barCount - 1);
+      const lo = Math.floor(srcIdx);
+      const hi = Math.min(barCount - 1, lo + 1);
+      const frac = srcIdx - lo;
+      const v0 = heights[Math.max(0, lo - 1)];
+      const v1 = heights[lo];
+      const v2 = heights[hi];
+      const v3 = heights[Math.min(barCount - 1, hi + 1)];
+      const smooth = (v0 * 0.16 + (v1 + (v2 - v1) * frac) * 0.68 + v3 * 0.16);
+      const edgeTaper = Math.sin(u * Math.PI);
+      const eased = smooth * Math.pow(edgeTaper, 0.38);
+      const x = padX + u * usableW;
+      points.push({x, y: baseY - eased * maxH});
+      echoPoints.push({x, y: baseY - Math.min(1, eased * 0.66) * maxH});
+    }
+
+    const horizGrad = targetCtx.createLinearGradient(padX, 0, padX + usableW, 0);
+    for (let s = 0; s <= 4; s++) {
+      const u = s / 4;
+      const edge = s === 0 || s === 4 ? 0.08 : 1;
+      horizGrad.addColorStop(u, rgba(sampleColor(u), alpha * edge));
+    }
+
+    // Soft translucent aurora curtain fill under the curve.
+    targetCtx.save();
+    targetCtx.beginPath();
+    traceSmoothPath(targetCtx, points);
+    targetCtx.lineTo(points[points.length - 1].x, baseY);
+    targetCtx.lineTo(points[0].x, baseY);
+    targetCtx.closePath();
+    const veilGrad = targetCtx.createLinearGradient(0, baseY - maxH, 0, baseY);
+    veilGrad.addColorStop(0, rgba(sampleColor(0.5), alpha * 0.52));
+    veilGrad.addColorStop(0.5, rgba(sampleColor(0.25), alpha * 0.22));
+    veilGrad.addColorStop(1, 'rgba(112, 240, 212, 0)');
+    targetCtx.fillStyle = veilGrad;
+    targetCtx.fill();
+    targetCtx.restore();
+
+    // Secondary soft inner echo ribbon.
+    targetCtx.save();
+    targetCtx.beginPath();
+    traceSmoothPath(targetCtx, echoPoints);
+    targetCtx.strokeStyle = horizGrad;
+    targetCtx.globalAlpha = 0.52;
+    targetCtx.lineWidth = Math.max(1.1, 1.45 * dpr);
+    targetCtx.lineCap = 'round';
+    targetCtx.stroke();
+    targetCtx.restore();
+
+    // Primary luminous aurora crest line.
+    targetCtx.save();
+    targetCtx.beginPath();
+    traceSmoothPath(targetCtx, points);
+    targetCtx.strokeStyle = horizGrad;
+    targetCtx.lineWidth = Math.max(1.6, 2.3 * dpr);
+    targetCtx.lineCap = 'round';
+    targetCtx.lineJoin = 'round';
+    targetCtx.stroke();
+    targetCtx.restore();
+  }
+
+  function render(now) {
+    rafId = 0;
+    const minInterval = 1000 / Number(settings.frameRate) - 0.5;
+    const elapsed = now - previousFrame;
+    if (elapsed < minInterval) {
+      scheduleFrame();
+      return;
+    }
+    const dt = Number.isFinite(elapsed) ? clamp(elapsed, 1, 200) : 16.67;
+    previousFrame = now;
+
+    const syntheticActive = preview && !previewSilent && !previewPaused;
+    let currentBeat = 0;
+    let currentOnset = 0;
+    if (syntheticActive) {
+      fillPreviewBands(now);
+      bands = previewBands;
+      const t = now / 1000;
+      currentBeat = Math.pow(Math.max(0, Math.sin(t * 2.65)), 8);
+      currentOnset = Math.pow(Math.max(0, Math.sin(t * 5.3 + 0.4)), 12) * 0.85;
+    }
+
+    const liveAudio = syntheticActive || (now - audioReceivedAt < 505 && bands.length > 0);
+    if (!syntheticActive) {
+      currentBeat = liveAudio ? beatPulse : 0;
+      currentOnset = liveAudio ? onsetPulse : 0;
+      beatPulse *= Math.exp(-dt / 180);
+      onsetPulse *= Math.exp(-dt / 140);
+    }
+    const decay = settings.releaseMs > 0 ? Math.exp(-dt / settings.releaseMs) : 0;
+    const peakGravity = (dt / 1000) * 1.45;
+
+    let maxHeight = 0;
+    let maxInput = 0;
+    let energySum = 0;
+    for (let i = 0; i < barCount; i++) {
+      const target = liveAudio && settings.showSpectrum ? sampleBandEnergy(i, barCount, bands) : 0;
+      const rawEnergy = liveAudio ? sampleBandEnergy(i, barCount, bands) : 0;
+      energySum += rawEnergy;
+      if (target > maxInput) maxInput = target;
+      let nextVal = Math.max(target, heights[i] * decay);
+      if (nextVal < 0.0012 && target === 0) nextVal = 0;
+      heights[i] = nextVal;
+      if (nextVal > maxHeight) maxHeight = nextVal;
+
+      if (nextVal >= peaks[i]) {
+        peaks[i] = nextVal;
+        peakVel[i] = 0;
+      } else if (peaks[i] > 0) {
+        peakVel[i] += peakGravity;
+        peaks[i] = Math.max(nextVal, peaks[i] - peakVel[i] * (dt / 1000));
+        if (peaks[i] < 0.002 && nextVal === 0) {
+          peaks[i] = 0;
+          peakVel[i] = 0;
+        }
+      }
+    }
+
+    const avgEnergy = clamp(energySum / barCount * 1.65, 0, 1);
+    starfield.draw(now, dt, settings, {
+      beatPulse: currentBeat,
+      onsetPulse: currentOnset,
+      energy: liveAudio ? avgEnergy : 0
+    });
+
+    const hasEnergy = settings.showSpectrum && (maxInput > 0.004 || maxHeight > 0.004);
+    media.setAudioActive(liveAudio && (maxInput > 0.004 || avgEnergy > 0.008));
+
+    if (hasEnergy) {
+      presence = Math.min(1, presence + dt / 260);
+    } else {
+      presence = Math.max(0, presence - dt / 680);
+    }
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (presence > 0.002 && settings.showSpectrum) {
+      glowCtx.clearRect(0, 0, w, h);
+      if (settings.spectrumStyle === 'ribbon') {
+        drawRibbon(glowCtx, w, h, presence);
+      } else {
+        drawBars(glowCtx, w, h, presence);
+      }
+
+      if (settings.glowStrength > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.filter = `blur(${(5.5 * dpr).toFixed(2)}px)`;
+        ctx.globalAlpha = clamp(settings.glowStrength * 0.56, 0, 0.92);
+        ctx.drawImage(glowCanvas, 0, 0);
+        ctx.filter = 'none';
+        ctx.restore();
+      }
+
+      ctx.drawImage(glowCanvas, 0, 0);
+      framesDrawn++;
+    }
+
+    const stillMoving = settings.showStars || syntheticActive || presence > 0.002 || maxHeight > 0.001;
+    if (stillMoving) {
+      scheduleFrame();
+    }
+  }
+
+  function expireAudio() {
+    watchdog = 0;
+    const remaining = 505 - (performance.now() - audioReceivedAt);
+    if (remaining > 0 && bands.length) {
+      watchdog = setTimeout(expireAudio, remaining);
+    } else if (bands.length || presence > 0) {
+      bands = [];
+      media.setAudioActive(false);
+      scheduleFrame();
+    }
+  }
+
+  function receiveAudio(data) {
+    if (streamId !== data.streamId) {
+      streamId = data.streamId;
+      heights.fill(0);
+      peaks.fill(0);
+      peakVel.fill(0);
+    }
+    bands = data.bands;
+    beatPulse = Math.max(beatPulse, clamp(Number(data.beatPulse) || 0, 0, 1));
+    onsetPulse = Math.max(onsetPulse, clamp(Number(data.onsetPulse) || 0, 0, 1));
+    audioReceivedAt = performance.now();
+    scheduleFrame();
+    if (!watchdog && bands.length) {
+      watchdog = setTimeout(expireAudio, 510);
+    }
+  }
+
+  function updateSettings(values) {
+    const prevMirror = settings.spectrumMirror;
+    window.museAuroraSettings.merge(settings, values);
+    const nextCount = clamp(Math.round(settings.barCount), 40, 256);
+    if (nextCount !== barCount) {
+      barCount = nextCount;
+      heights = new Float64Array(barCount);
+      peaks = new Float64Array(barCount);
+      peakVel = new Float64Array(barCount);
+    } else if (prevMirror !== settings.spectrumMirror) {
+      heights.fill(0);
+      peaks.fill(0);
+      peakVel.fill(0);
+    }
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--video-brightness', String(settings.videoBrightness));
+    rootStyle.setProperty('--vignette-alpha', String(settings.vignette));
+    rootStyle.setProperty('--lyric-scale', String(settings.lyricScale));
+    applyVideoState();
+    media.setSettings(settings);
+    scheduleFrame();
+  }
+
+  window.addEventListener('resize', layoutStage);
+  document.addEventListener('visibilitychange', () => {
+    applyVideoState();
+    if (!document.hidden) scheduleFrame();
+  });
+
+  window.museAuroraDebug = Object.freeze({
+    state() {
+      return {
+        video: {
+          readyState: video.readyState,
+          width: video.videoWidth,
+          height: video.videoHeight,
+          duration: Number.isFinite(video.duration) ? video.duration : 0,
+          currentTime: video.currentTime,
+          playbackRate: video.playbackRate,
+          paused: video.paused,
+          muted: video.muted,
+          error: videoError
+        },
+        posterLoaded: poster.complete && poster.naturalWidth > 0,
+        settings: {...settings},
+        media: media.getState(),
+        spectrum: {
+          presence,
+          framesDrawn,
+          canvasWidth: canvas.width,
+          canvasHeight: canvas.height
+        },
+        stars: starfield.state(),
+        stageRect: {...stageRect}
+      };
+    }
+  });
+
+  if (bridge) {
+    bridge.addEventListener('message', ({data}) => {
+      if (data?.version !== 1) return;
+      if (data.type === 'settings' && data.values) updateSettings(data.values);
+      else if (data.type === 'audio' && Array.isArray(data.bands)) receiveAudio(data);
+      else if (data.type === 'media' || data.type === 'mediaPosition') media.receive(data);
+    });
+    updateSettings({});
+    layoutStage();
+    bridge.postMessage({type: 'ready', version: 1});
+  } else {
+    updateSettings(window.museAuroraSettings.fromQuery(location.search));
+    layoutStage();
+    media.startPreview({
+      silent: previewSilent,
+      empty: previewEmpty,
+      paused: previewPaused,
+      instrumental: previewInstrumental
+    });
+    scheduleFrame();
+  }
+})();

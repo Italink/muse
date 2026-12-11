@@ -1,0 +1,449 @@
+{
+  "schemaVersion": 1,
+  "bridgeVersion": 1,
+  "id": "io.muse.aurora-night",
+  "name": "极光夜咏",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "thumbnail": "thumbnail.png",
+  "settings": [
+    {
+      "group": "背景与星空",
+      "key": "videoMotion",
+      "label": "动态背景",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "背景与星空",
+      "key": "videoSpeed",
+      "label": "视频倍速",
+      "type": "number",
+      "default": 1,
+      "min": 0.25,
+      "max": 4,
+      "step": 0.05,
+      "parent": "videoMotion",
+      "visibleWhen": {
+        "videoMotion": true
+      }
+    },
+    {
+      "group": "背景与星空",
+      "key": "videoBrightness",
+      "label": "画面亮度",
+      "type": "number",
+      "default": 1,
+      "min": 0.4,
+      "max": 1.4,
+      "step": 0.05
+    },
+    {
+      "group": "背景与星空",
+      "key": "showStars",
+      "label": "夜空星辰",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "背景与星空",
+      "key": "starDensity",
+      "label": "星辰数量",
+      "type": "number",
+      "default": 1,
+      "min": 0.3,
+      "max": 2,
+      "step": 0.1,
+      "parent": "showStars",
+      "visibleWhen": {
+        "showStars": true
+      }
+    },
+    {
+      "group": "背景与星空",
+      "key": "starRhythm",
+      "label": "节奏闪烁强度",
+      "type": "number",
+      "default": 0.75,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "parent": "showStars",
+      "visibleWhen": {
+        "showStars": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "showSpectrum",
+      "label": "显示频谱",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "频谱",
+      "key": "spectrumStyle",
+      "label": "频谱形态",
+      "type": "select",
+      "default": "bars",
+      "options": [
+        {
+          "value": "bars",
+          "label": "极光细柱"
+        },
+        {
+          "value": "ribbon",
+          "label": "极光丝带"
+        }
+      ],
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "barCount",
+      "label": "细柱数量",
+      "type": "number",
+      "default": 128,
+      "min": 40,
+      "max": 256,
+      "step": 4,
+      "parent": "spectrumStyle",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumStyle": "bars"
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "spectrumColorMode",
+      "label": "配色方案",
+      "type": "select",
+      "default": "aurora",
+      "options": [
+        {
+          "value": "aurora",
+          "label": "极光渐变"
+        },
+        {
+          "value": "silver",
+          "label": "冰银纯白"
+        },
+        {
+          "value": "custom",
+          "label": "自定义单色"
+        }
+      ],
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "accentColor",
+      "label": "自定义颜色",
+      "type": "color",
+      "default": "#7CF3D6",
+      "parent": "spectrumColorMode",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumColorMode": "custom"
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "spectrumMirror",
+      "label": "低频居中、左右镜像",
+      "type": "boolean",
+      "default": true,
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "gain",
+      "label": "频谱灵敏度",
+      "type": "number",
+      "default": 1,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "glowStrength",
+      "label": "极光微光强度",
+      "type": "number",
+      "default": 0.75,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "歌词与曲目",
+      "key": "showLyrics",
+      "label": "同步歌词",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "歌词与曲目",
+      "key": "lyricScale",
+      "label": "歌词字号比例",
+      "type": "number",
+      "default": 1,
+      "min": 0.75,
+      "max": 1.4,
+      "step": 0.05,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "group": "歌词与曲目",
+      "key": "lyricsOffsetMs",
+      "label": "歌词提前量（ms）",
+      "type": "number",
+      "default": 0,
+      "min": -2000,
+      "max": 2000,
+      "step": 50,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "group": "歌词与曲目",
+      "key": "showNowPlaying",
+      "label": "轻题签（歌名 · 歌手）",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "音频",
+      "key": "audioSource",
+      "label": "频谱源",
+      "type": "select",
+      "default": "mix",
+      "options": [
+        {
+          "value": "mix",
+          "label": "混音"
+        },
+        {
+          "value": "vocals",
+          "label": "人声"
+        },
+        {
+          "value": "drums",
+          "label": "鼓"
+        },
+        {
+          "value": "bass",
+          "label": "贝斯"
+        },
+        {
+          "value": "other",
+          "label": "其他乐器"
+        },
+        {
+          "value": "accompaniment",
+          "label": "伴奏"
+        }
+      ]
+    },
+    {
+      "group": "音频",
+      "key": "stemPerformance",
+      "label": "分轨性能",
+      "type": "select",
+      "default": "low",
+      "options": [
+        {
+          "value": "low",
+          "label": "低延迟"
+        },
+        {
+          "value": "balanced",
+          "label": "平衡"
+        },
+        {
+          "value": "quality",
+          "label": "质量"
+        }
+      ],
+      "parent": "audioSource",
+      "visibleWhen": {
+        "audioSource": [
+          "vocals",
+          "drums",
+          "bass",
+          "other",
+          "accompaniment"
+        ]
+      }
+    },
+    {
+      "group": "渲染性能",
+      "key": "frameRate",
+      "label": "频谱帧率上限",
+      "type": "select",
+      "default": "60",
+      "options": [
+        {
+          "value": "60",
+          "label": "60 FPS"
+        },
+        {
+          "value": "30",
+          "label": "30 FPS · 节能"
+        }
+      ]
+    },
+    {
+      "group": "高级",
+      "key": "advanced",
+      "label": "展开高级设置",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "频谱",
+      "key": "releaseMs",
+      "label": "频谱回落（ms）",
+      "type": "number",
+      "default": 20,
+      "min": 0,
+      "max": 800,
+      "step": 10,
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "vignette",
+      "label": "夜空暗角",
+      "type": "number",
+      "default": 0.22,
+      "min": 0,
+      "max": 0.8,
+      "step": 0.02,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisAdapt",
+      "label": "输入电平适应",
+      "type": "boolean",
+      "default": true,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisGainDb",
+      "label": "Engine 分析增益（dB）",
+      "type": "number",
+      "default": 0,
+      "min": -24,
+      "max": 24,
+      "step": 0.5,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisResponse",
+      "label": "Engine 变窗响应",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 8,
+      "step": 0.05,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisPeakWidth",
+      "label": "Engine 峰宽",
+      "type": "number",
+      "default": 1.5,
+      "min": 0.25,
+      "max": 12,
+      "step": 0.05,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisContrast",
+      "label": "Engine 幅度曲线",
+      "type": "number",
+      "default": 1.2,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.05,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisValleyFloor",
+      "label": "Engine 谷底阈值",
+      "type": "number",
+      "default": 0.02,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.005,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisToneWeight",
+      "label": "Engine 原生谱体比例",
+      "type": "number",
+      "default": 0.85,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    }
+  ]
+}
