@@ -13,10 +13,12 @@
   const previewEmpty = query.get('empty') === '1';
   const previewPaused = query.get('paused') === '1';
   const previewInstrumental = query.get('instrumental') === '1';
+  const previewDissolveDemo = query.get('dissolveDemo') === '1';
 
   const poster = document.querySelector('#poster');
   const video = document.querySelector('#bg-video');
   const starCanvas = document.querySelector('#starfield');
+  const lyricFxCanvas = document.querySelector('#lyric-fx');
   const skyStage = document.querySelector('#sky-stage');
   const spectrumZone = document.querySelector('#spectrum-zone');
   const canvas = document.querySelector('#spectrum');
@@ -27,7 +29,16 @@
 
   const settings = {...window.museAuroraSettings.defaults};
   const starfield = window.museAuroraStarfield.createStarfield(starCanvas);
-  const media = window.museAuroraMedia.createController(settings);
+  const dissolve = window.museAuroraDissolve.createDissolveEngine(lyricFxCanvas);
+  let stageScale = 1;
+  const media = window.museAuroraMedia.createController(settings, {
+    onLineLeave(oldText, element) {
+      if (!settings.lyricDissolve || document.hidden) return false;
+      const started = dissolve.spawn(oldText, element, stageScale);
+      if (started) scheduleFrame();
+      return started;
+    }
+  });
 
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -194,9 +205,10 @@
     skyStage.style.width = `${width.toFixed(1)}px`;
     skyStage.style.height = `${height.toFixed(1)}px`;
 
-    const stageScale = clamp(Math.min(width / 740, height / 415), 0.62, 1.38);
+    stageScale = clamp(Math.min(width / 740, height / 415), 0.62, 1.38);
     document.documentElement.style.setProperty('--stage-scale', stageScale.toFixed(4));
     resizeCanvas();
+    media.fitSingleLine();
   }
 
   function resizeCanvas() {
@@ -212,6 +224,7 @@
       glowCanvas.height = ch;
     }
     starfield.resize(MAX_DPR);
+    dissolve.resize(MAX_DPR);
     scheduleFrame();
   }
 
@@ -535,7 +548,8 @@
       framesDrawn++;
     }
 
-    const stillMoving = settings.showStars || syntheticActive || presence > 0.002 || maxHeight > 0.001;
+    const dissolveActive = settings.lyricDissolve ? dissolve.draw(dt) : false;
+    const stillMoving = settings.showStars || dissolveActive || syntheticActive || presence > 0.002 || maxHeight > 0.001;
     if (stillMoving) {
       scheduleFrame();
     }
@@ -585,16 +599,24 @@
       peakVel.fill(0);
     }
     const rootStyle = document.documentElement.style;
+    document.documentElement.dataset.fontStyle = settings.fontStyle;
     rootStyle.setProperty('--video-brightness', String(settings.videoBrightness));
     rootStyle.setProperty('--vignette-alpha', String(settings.vignette));
     rootStyle.setProperty('--lyric-scale', String(settings.lyricScale));
+    if (!settings.lyricDissolve) {
+      dissolve.clear();
+    }
     applyVideoState();
     media.setSettings(settings);
     scheduleFrame();
   }
 
-  window.addEventListener('resize', layoutStage);
+  window.addEventListener('resize', () => {
+    dissolve.clear();
+    layoutStage();
+  });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) dissolve.clear();
     applyVideoState();
     if (!document.hidden) scheduleFrame();
   });
@@ -623,6 +645,7 @@
           canvasHeight: canvas.height
         },
         stars: starfield.state(),
+        dissolve: dissolve.state(),
         stageRect: {...stageRect}
       };
     }
@@ -645,7 +668,8 @@
       silent: previewSilent,
       empty: previewEmpty,
       paused: previewPaused,
-      instrumental: previewInstrumental
+      instrumental: previewInstrumental,
+      dissolveDemo: previewDissolveDemo
     });
     scheduleFrame();
   }

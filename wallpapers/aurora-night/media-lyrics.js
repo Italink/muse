@@ -59,16 +59,14 @@
     '[00:28.00]把喧嚣留在云层之外'
   ].join('\n');
 
-  function createController(options) {
+  function createController(options, callbacks = {}) {
     const mediaZone = document.querySelector('#media-zone');
     const plaque = document.querySelector('#plaque');
     const titleEl = document.querySelector('#track-title');
-    const sepEl = document.querySelector('#track-sep');
     const artistEl = document.querySelector('#track-artist');
     const lyricsZone = document.querySelector('#lyrics-zone');
-    const prevEl = document.querySelector('#lyric-prev');
     const currentEl = document.querySelector('#lyric-current');
-    const nextEl = document.querySelector('#lyric-next');
+    const onLineLeave = typeof callbacks.onLineLeave === 'function' ? callbacks.onLineLeave : null;
 
     let settings = {...options};
     let meta = {title: '', artist: '', album: ''};
@@ -79,6 +77,7 @@
     let timer = 0;
     let lastCurrentText = '';
     let previewLoop = false;
+    let suppressNextDissolve = false;
     let state = {
       visible: false,
       playing: false,
@@ -92,6 +91,23 @@
         clearTimeout(timer);
         timer = 0;
       }
+    }
+
+    function fitTextVar(element, container, varName, minScale) {
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty(varName, '1');
+      if (!element.textContent) return;
+      const available = container.clientWidth * 0.94;
+      const needed = element.scrollWidth;
+      if (available > 40 && needed > available) {
+        const ratio = Math.max(minScale, Math.min(1, available / needed));
+        rootStyle.setProperty(varName, ratio.toFixed(4));
+      }
+    }
+
+    function fitSingleLine() {
+      fitTextVar(titleEl, plaque, '--title-fit', 0.6);
+      fitTextVar(currentEl, lyricsZone, '--line-fit', 0.65);
     }
 
     function currentPosition(now) {
@@ -117,30 +133,10 @@
       return lo - 1;
     }
 
-    function findPrevText(index) {
-      for (let i = index - 1; i >= 0; i--) {
-        if (cues[i].text) return cues[i].text;
-      }
-      return '';
-    }
-
-    function findNextText(index) {
-      for (let i = index + 1; i < cues.length; i++) {
-        if (cues[i].text) return cues[i].text;
-      }
-      return '';
-    }
-
-    function applyLine(el, text, animate) {
-      if (el.textContent !== text) {
-        el.textContent = text;
-        if (animate && text) {
-          el.classList.remove('is-entering');
-          void el.offsetWidth;
-          el.classList.add('is-entering');
-        }
-      }
-      el.classList.toggle('is-blank', !text);
+    function triggerDissolveIfNeeded(departingText) {
+      if (!departingText || !onLineLeave || !settings.lyricDissolve || suppressNextDissolve) return false;
+      if (mediaZone.classList.contains('is-hidden') || currentEl.classList.contains('is-blank')) return false;
+      return Boolean(onLineLeave(departingText, currentEl));
     }
 
     function render() {
@@ -155,18 +151,18 @@
       if (showPlaque) {
         const primary = meta.title || meta.artist;
         const secondary = meta.title ? meta.artist : '';
-        titleEl.textContent = primary;
+        if (titleEl.textContent !== primary) {
+          titleEl.textContent = primary;
+          fitTextVar(titleEl, plaque, '--title-fit', 0.6);
+        }
         artistEl.textContent = secondary;
-        sepEl.classList.toggle('is-hidden', !secondary);
         artistEl.classList.toggle('is-hidden', !secondary);
         plaque.classList.remove('is-empty');
       } else {
         plaque.classList.add('is-empty');
       }
 
-      let prevText = '';
       let currentText = '';
-      let nextText = '';
       let hasLyricDisplay = false;
 
       if (settings.showLyrics && sessionActive && cues.length && timeline) {
@@ -174,19 +170,7 @@
         if (pos !== null) {
           const index = findCueIndex(pos);
           currentText = index >= 0 ? cues[index].text : '';
-          prevText = index >= 0 ? findPrevText(index) : '';
-          nextText = findNextText(index);
-
-          // Stay quiet during intros when no active line has started yet.
           hasLyricDisplay = Boolean(currentText);
-          if (hasLyricDisplay) {
-            applyLine(prevEl, prevText, false);
-            applyLine(currentEl, currentText, currentText !== lastCurrentText);
-            applyLine(nextEl, nextText, false);
-            lastCurrentText = currentText;
-          } else {
-            lastCurrentText = '';
-          }
 
           const rate = timeline.playing && Number.isFinite(timeline.rate) ? timeline.rate : 0;
           if (rate > 0) {
@@ -203,12 +187,29 @@
             }
           }
         }
-      } else {
-        lastCurrentText = '';
       }
 
-      lyricsZone.classList.toggle('is-empty', !hasLyricDisplay);
-      mediaZone.classList.toggle('no-lyrics', !hasLyricDisplay);
+      let dissolved = false;
+      if (lastCurrentText && currentText !== lastCurrentText) {
+        dissolved = triggerDissolveIfNeeded(lastCurrentText);
+      }
+      suppressNextDissolve = false;
+
+      if (hasLyricDisplay) {
+        if (currentText !== lastCurrentText || currentEl.textContent !== currentText) {
+          currentEl.textContent = currentText;
+          fitTextVar(currentEl, lyricsZone, '--line-fit', 0.65);
+          currentEl.classList.remove('is-blank', 'is-entering', 'is-entering-staggered');
+          void currentEl.offsetWidth;
+          currentEl.classList.add(dissolved ? 'is-entering-staggered' : 'is-entering');
+        }
+        lastCurrentText = currentText;
+      } else {
+        currentEl.textContent = '';
+        currentEl.classList.add('is-blank');
+        currentEl.classList.remove('is-entering', 'is-entering-staggered');
+        lastCurrentText = '';
+      }
 
       const zoneVisible = showPlaque || hasLyricDisplay;
       mediaZone.classList.toggle('is-hidden', !zoneVisible);
@@ -234,7 +235,6 @@
         meta = nextMeta;
         if (changed) {
           timeline = null;
-          lastCurrentText = '';
         }
         const lyricsBody = typeof data.lyrics === 'string' ? data.lyrics.slice(0, 160000) : '';
         if (lyricsBody !== rawLyrics) {
@@ -243,6 +243,13 @@
         }
         render();
       } else if (data.type === 'mediaPosition') {
+        if (timeline && Number.isFinite(data.position)) {
+          const rate = timeline.playing && Number.isFinite(timeline.rate) ? timeline.rate : 0;
+          const predicted = timeline.position + ((performance.now() - timeline.received) / 1000) * rate;
+          if (Math.abs(predicted - data.position) > 1.8) {
+            suppressNextDissolve = true;
+          }
+        }
         timeline = Number.isFinite(data.position)
           ? {
               position: data.position,
@@ -259,6 +266,7 @@
     function setSettings(next) {
       settings = {...next};
       render();
+      fitSingleLine();
     }
 
     function setAudioActive(active) {
@@ -282,7 +290,7 @@
       receive({
         type: 'mediaPosition',
         version: 1,
-        position: mode.instrumental ? 4 : 6.2,
+        position: mode.instrumental ? 4 : mode.dissolveDemo ? 10.6 : 6.2,
         duration: 33.5,
         playing: !mode.paused && !mode.silent,
         rate: 1
@@ -295,10 +303,13 @@
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) clearTimer();
-      else render();
+      else {
+        suppressNextDissolve = true;
+        render();
+      }
     });
 
-    return Object.freeze({receive, setSettings, setAudioActive, startPreview, getState, render});
+    return Object.freeze({receive, setSettings, setAudioActive, startPreview, getState, render, fitSingleLine});
   }
 
   window.museAuroraMedia = Object.freeze({createController, parseLrc, isCreditLine});

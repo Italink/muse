@@ -17,23 +17,22 @@
   <main id="sky-stage" class="is-idle" aria-live="polite">
     <div id="media-zone" class="is-hidden">
       <div id="plaque" class="is-empty">
-        <span id="track-title"></span>
-        <span id="track-sep" aria-hidden="true">—</span>
-        <span id="track-artist"></span>
+        <div id="track-title"></div>
+        <div id="track-artist"></div>
       </div>
-      <div id="lyrics-zone" class="is-empty">
-        <p id="lyric-prev" class="lyric-line lyric-prev"></p>
-        <p id="lyric-current" class="lyric-line lyric-current"></p>
-        <p id="lyric-next" class="lyric-line lyric-next"></p>
+      <div id="lyrics-zone">
+        <p id="lyric-current" class="lyric-line lyric-current is-blank"></p>
       </div>
     </div>
     <div id="spectrum-zone">
       <canvas id="spectrum"></canvas>
     </div>
   </main>
+  <canvas id="lyric-fx" aria-hidden="true"></canvas>
 
   <script src="scene-settings.js"></script>
   <script src="starfield.js"></script>
+  <script src="lyric-dissolve.js"></script>
   <script src="media-lyrics.js"></script>
   <script src="wallpaper.js"></script>
 </body>

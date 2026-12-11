@@ -201,6 +201,17 @@
     },
     {
       "group": "歌词与曲目",
+      "key": "lyricDissolve",
+      "label": "星芒消散特效",
+      "type": "boolean",
+      "default": true,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "group": "歌词与曲目",
       "key": "lyricScale",
       "label": "歌词字号比例",
       "type": "number",
@@ -233,6 +244,23 @@
       "label": "轻题签（歌名 · 歌手）",
       "type": "boolean",
       "default": true
+    },
+    {
+      "group": "歌词与曲目",
+      "key": "fontStyle",
+      "label": "文字字体气质",
+      "type": "select",
+      "default": "thin-sans",
+      "options": [
+        {
+          "value": "thin-sans",
+          "label": "纤细无衬线"
+        },
+        {
+          "value": "thin-serif",
+          "label": "纤细宋体"
+        }
+      ]
     },
     {
       "group": "音频",
