@@ -1,4 +1,4 @@
-#include "NowPlaying.h"
+#include "NowPlayingPrivate.h"
 #include <windows.h>
 #include <wincrypt.h>
 #include <json.hpp>
@@ -34,7 +34,7 @@ template<class Operation> auto await(const Operation& operation, const std::atom
             operation.Cancel();
             throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_TIMEOUT));
         }
-        std::this_thread::sleep_for(20ms);
+        std::this_thread::sleep_for(5ms);
     }
     return operation.GetResults();
 }
@@ -102,6 +102,45 @@ std::wstring urlValue(std::string_view value)
     return result;
 }
 
+std::string urlValueAscii(std::string_view value)
+{
+    const char hex[] = "0123456789ABCDEF";
+    std::string result;
+    result.reserve(value.size());
+    for (const unsigned char character : value) {
+        if ((character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z') ||
+            (character >= '0' && character <= '9') || character == '-' || character == '_' ||
+            character == '.' || character == '~') result += static_cast<char>(character);
+        else {
+            result += '%';
+            result += hex[character >> 4];
+            result += hex[character & 15];
+        }
+    }
+    return result;
+}
+
+void replaceAll(std::string& text, std::string_view from, std::string_view to)
+{
+    size_t pos = 0;
+    while ((pos = text.find(from, pos)) != std::string::npos) {
+        text.replace(pos, from.size(), to);
+        pos += to.size();
+    }
+}
+
+std::string decodeHtmlEntities(std::string text)
+{
+    replaceAll(text, "&#10;", "\n");
+    replaceAll(text, "&#13;", "\r");
+    replaceAll(text, "&apos;", "'");
+    replaceAll(text, "&quot;", "\"");
+    replaceAll(text, "&lt;", "<");
+    replaceAll(text, "&gt;", ">");
+    replaceAll(text, "&amp;", "&");
+    return text;
+}
+
 struct HttpHandle {
     HINTERNET value = nullptr;
     ~HttpHandle() { if (value) WinHttpCloseHandle(value); }
@@ -109,11 +148,12 @@ struct HttpHandle {
 };
 
 Json requestLyrics(HINTERNET server, const std::wstring& query, const std::atomic<bool>& stopping,
-                   bool& transientFailure, const wchar_t* referer = WINHTTP_NO_REFERER,
+                   bool& transientFailure, bool secure = true,
+                   const wchar_t* referer = WINHTTP_NO_REFERER,
                    const std::string& payload = {})
 {
     const HttpHandle request{WinHttpOpenRequest(server, payload.empty() ? L"GET" : L"POST", query.c_str(),
-        nullptr, referer, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)};
+        nullptr, referer, WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0)};
     if (!request) return {};
     DWORD redirects = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
     WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY, &redirects, sizeof(redirects));
@@ -134,11 +174,12 @@ Json requestLyrics(HINTERNET server, const std::wstring& query, const std::atomi
         return {};
     }
     if (status != 200) {
-        if (status == 408 || (status >= 500 && status < 600)) transientFailure = true;
+        if (status == 408 || status == 429 || (status >= 500 && status < 600)) transientFailure = true;
         return {};
     }
     std::string body;
-    const auto deadline = std::chrono::steady_clock::now() + 3s;
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    constexpr size_t maxResponseBytes = 2 * 1024 * 1024;
     char block[4096];
     while (!stopping && std::chrono::steady_clock::now() < deadline) {
         DWORD read = 0;
@@ -146,9 +187,16 @@ Json requestLyrics(HINTERNET server, const std::wstring& query, const std::atomi
             transientFailure = true;
             return {};
         }
-        if (!read) return Json::parse(body, nullptr, false);
+        if (!read) {
+            auto parsed = Json::parse(body, nullptr, false);
+            if (parsed.is_discarded()) {
+                transientFailure = true;
+                return {};
+            }
+            return parsed;
+        }
         body.append(block, read);
-        if (body.size() > 256 * 1024) return {};
+        if (body.size() > maxResponseBytes) return {};
     }
     if (!stopping) transientFailure = true;
     return {};
@@ -188,6 +236,9 @@ std::vector<std::wstring> titleKeywords(const std::string& title)
 }
 
 struct LyricsQuery {
+    std::string title;
+    std::string artist;
+    std::string album;
     std::string keywords;
     std::vector<std::wstring> titleWords;
     double duration;
@@ -242,22 +293,27 @@ std::string qqTimedLyrics(const Json& record)
     const auto lyric = record.find("lyric");
     if (lyric == record.end() || !lyric->is_string()) return {};
     auto text = lyric->get<std::string>();
-    if (text.find('[') != std::string::npos) return hasTimedLyrics(text) ? text : std::string{};
-    DWORD length = 0;
-    if (!CryptStringToBinaryA(text.c_str(), 0, CRYPT_STRING_BASE64, nullptr, &length, nullptr, nullptr)) return {};
-    std::string decoded(length, '\0');
-    if (!CryptStringToBinaryA(text.c_str(), 0, CRYPT_STRING_BASE64,
-        reinterpret_cast<BYTE*>(decoded.data()), &length, nullptr, nullptr)) return {};
-    decoded.resize(length);
-    return hasTimedLyrics(decoded) ? decoded : std::string{};
+    if (text.find('[') == std::string::npos) {
+        DWORD length = 0;
+        if (!CryptStringToBinaryA(text.c_str(), 0, CRYPT_STRING_BASE64, nullptr, &length, nullptr, nullptr)) return {};
+        std::string decoded(length, '\0');
+        if (!CryptStringToBinaryA(text.c_str(), 0, CRYPT_STRING_BASE64,
+            reinterpret_cast<BYTE*>(decoded.data()), &length, nullptr, nullptr)) return {};
+        decoded.resize(length);
+        text = std::move(decoded);
+    }
+    text = decodeHtmlEntities(std::move(text));
+    return hasTimedLyrics(text) ? text : std::string{};
 }
 
 std::string qqLyrics(HINTERNET session, const LyricsQuery& query, const std::atomic<bool>& stopping,
-                     bool& transientFailure)
+                     bool& transientFailure, const nowplaying_win::LyricsEndpoint& searchEndpoint,
+                     const nowplaying_win::LyricsEndpoint& lyricsEndpoint)
 {
+    if (searchEndpoint.host.empty() || lyricsEndpoint.host.empty()) return {};
     constexpr auto referer = L"https://y.qq.com/";
     constexpr auto key = "music.search.SearchCgiService.DoSearchForQQMusicMobile";
-    const HttpHandle search{WinHttpConnect(session, L"u6.y.qq.com", 443, 0)};
+    const HttpHandle search{WinHttpConnect(session, searchEndpoint.host.c_str(), searchEndpoint.port, 0)};
     if (!search) return {};
     const Json payload{
         {"comm", {{"ct", "11"}, {"v", "20080508"}, {"tmeLoginType", "0"}, {"tmeLoginMethod", "0"}}},
@@ -266,10 +322,15 @@ std::string qqLyrics(HINTERNET session, const LyricsQuery& query, const std::ato
                        {"page_num", 1}, {"num_per_page", 10}, {"grp", 1}}}}}
     };
     const auto result = requestLyrics(search.value, L"/cgi-bin/musicu.fcg", stopping,
-        transientFailure, referer, payload.dump());
+        transientFailure, searchEndpoint.secure, referer, payload.dump());
+    if (!result.is_object()) return {};
+    if (result.value("code", -1) != 0) {
+        transientFailure = true;
+        return {};
+    }
     try {
         const auto& response = result.at(key);
-        if (response.value("code", 0) == 2001) {
+        if (!response.is_object() || response.value("code", -1) != 0) {
             transientFailure = true;
             return {};
         }
@@ -290,13 +351,18 @@ std::string qqLyrics(HINTERNET session, const LyricsQuery& query, const std::ato
                 for (const auto& variant : song["grp"]) consider(variant);
         }
         if (candidates.empty()) return {};
-        const HttpHandle server{WinHttpConnect(session, L"c.y.qq.com", 443, 0)};
+        const HttpHandle server{WinHttpConnect(session, lyricsEndpoint.host.c_str(), lyricsEndpoint.port, 0)};
         if (!server) return {};
-        return selectLyrics(candidates, 3, stopping, [&](const Json& song) {
+        return selectLyrics(candidates, 3, stopping, [&](const Json& song) -> std::string {
             const auto& id = song.at("mid").get_ref<const std::string&>();
             const auto lyric = requestLyrics(server.value,
                 L"/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=" + urlValue(id) +
-                L"&format=json&nobase64=1&g_tk=5381", stopping, transientFailure, referer);
+                L"&format=json&nobase64=1&g_tk=5381", stopping, transientFailure, lyricsEndpoint.secure, referer);
+            if (!lyric.is_object()) return {};
+            if (lyric.value("code", 0) != 0 || lyric.value("retcode", 0) != 0) {
+                transientFailure = true;
+                return {};
+            }
             return qqTimedLyrics(lyric);
         });
     } catch (const Json::exception&) {
@@ -305,14 +371,24 @@ std::string qqLyrics(HINTERNET session, const LyricsQuery& query, const std::ato
 }
 
 std::string neteaseLyrics(HINTERNET session, const LyricsQuery& query, const std::atomic<bool>& stopping,
-                          bool& transientFailure)
+                          bool& transientFailure, const nowplaying_win::LyricsEndpoint& endpoint)
 {
+    if (endpoint.host.empty()) return {};
     constexpr auto referer = L"https://music.163.com/";
-    const HttpHandle server{WinHttpConnect(session, L"music.163.com", 443, 0)};
+    const HttpHandle server{WinHttpConnect(session, endpoint.host.c_str(), endpoint.port, 0)};
     if (!server) return {};
-    const auto result = requestLyrics(server.value,
-        L"/api/search/get/web?type=1&limit=10&offset=0&s=" + urlValue(query.keywords),
-        stopping, transientFailure, referer);
+    auto result = requestLyrics(server.value,
+        L"/api/search/get?type=1&limit=10&offset=0&s=" + urlValue(query.keywords),
+        stopping, transientFailure, endpoint.secure, referer);
+    if (result.is_object() && result.value("code", -1) != 200 && !stopping) {
+        result = requestLyrics(server.value, L"/api/cloudsearch/pc", stopping, transientFailure,
+            endpoint.secure, referer, "type=1&limit=10&offset=0&s=" + urlValueAscii(query.keywords));
+    }
+    if (!result.is_object()) return {};
+    if (result.value("code", -1) != 200) {
+        transientFailure = true;
+        return {};
+    }
     try {
         const auto& songs = result.at("result").at("songs");
         if (!songs.is_array()) return {};
@@ -326,7 +402,12 @@ std::string neteaseLyrics(HINTERNET session, const LyricsQuery& query, const std
         return selectLyrics(candidates, 3, stopping, [&](const Json& song) -> std::string {
             const auto lyric = requestLyrics(server.value,
                 L"/api/song/lyric?lv=-1&kv=-1&tv=-1&id=" + std::to_wstring(song.at("id").get<std::int64_t>()),
-                stopping, transientFailure, referer);
+                stopping, transientFailure, endpoint.secure, referer);
+            if (!lyric.is_object()) return {};
+            if (lyric.value("code", -1) != 200) {
+                transientFailure = true;
+                return {};
+            }
             const auto lrc = lyric.find("lrc");
             return lrc == lyric.end() ? std::string{} : timedLyrics(*lrc, "lyric");
         });
@@ -336,12 +417,31 @@ std::string neteaseLyrics(HINTERNET session, const LyricsQuery& query, const std
 }
 
 std::string lrclibLyrics(HINTERNET session, const LyricsQuery& query, const std::atomic<bool>& stopping,
-                        bool& transientFailure)
+                        bool& transientFailure, const nowplaying_win::LyricsEndpoint& endpoint)
 {
-    const HttpHandle server{WinHttpConnect(session, L"lrclib.net", 443, 0)};
+    if (endpoint.host.empty()) return {};
+    const HttpHandle server{WinHttpConnect(session, endpoint.host.c_str(), endpoint.port, 0)};
     if (!server) return {};
+    if (!query.artist.empty() && !stopping) {
+        std::wstring path = L"/api/get?track_name=" + urlValue(query.title) +
+            L"&artist_name=" + urlValue(query.artist);
+        if (!query.album.empty()) path += L"&album_name=" + urlValue(query.album);
+        if (query.duration >= 1 && query.duration <= 3600)
+            path += L"&duration=" + std::to_wstring(std::llround(query.duration));
+        const auto exact = requestLyrics(server.value, path, stopping, transientFailure, endpoint.secure);
+        if (exact.is_object()) {
+            auto lyrics = timedLyrics(exact, "syncedLyrics");
+            if (!lyrics.empty()) {
+                if (!exact.contains("trackName")) return lyrics;
+                std::vector<LyricsCandidate> exactCandidates;
+                addLyricsCandidate(exactCandidates, exact, query, "trackName", "duration");
+                if (!exactCandidates.empty()) return lyrics;
+            }
+        }
+    }
+    if (stopping) return {};
     const auto result = requestLyrics(server.value, L"/api/search?q=" + urlValue(query.keywords),
-        stopping, transientFailure);
+        stopping, transientFailure, endpoint.secure);
     if (!result.is_array()) return {};
     std::vector<LyricsCandidate> candidates;
     for (const auto& song : result) addLyricsCandidate(candidates, song, query, "trackName", "duration");
@@ -349,59 +449,160 @@ std::string lrclibLyrics(HINTERNET session, const LyricsQuery& query, const std:
         return timedLyrics(song, "syncedLyrics");
     });
 }
+}
 
-std::string lookupLyrics(const MediaFrame& frame, const std::atomic<bool>& stopping, bool& transientFailure)
+namespace nowplaying_win {
+
+std::string lookupLyrics(const MediaFrame& frame, const std::atomic<bool>& stopping,
+                         bool& transientFailure, const LyricsEndpoints& endpoints)
 {
     if (frame.title.empty() || frame.title.size() + frame.artist.size() > 1500 || stopping) return {};
-    LyricsQuery query{frame.title, titleKeywords(frame.title), frame.duration};
+    LyricsQuery query{frame.title, frame.artist, frame.album, frame.title, titleKeywords(frame.title), frame.duration};
     if (!frame.artist.empty()) query.keywords += " " + frame.artist;
-    const HttpHandle session{WinHttpOpen(L"muse/0.3 LRCLIB client",
+    const HttpHandle session{WinHttpOpen(L"muse/0.3.1 (https://github.com/Italink/muse)",
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)};
     if (!session) return {};
-    WinHttpSetTimeouts(session.value, 1000, 1500, 1500, 2000);
-    auto lyrics = lrclibLyrics(session.value, query, stopping, transientFailure);
-    if (lyrics.empty() && !stopping) lyrics = qqLyrics(session.value, query, stopping, transientFailure);
-    if (lyrics.empty() && !stopping) lyrics = neteaseLyrics(session.value, query, stopping, transientFailure);
+    WinHttpSetTimeouts(session.value, 2000, 3000, 3000, 4000);
+    auto lyrics = lrclibLyrics(session.value, query, stopping, transientFailure, endpoints.lrclib);
+    if (lyrics.empty() && !stopping)
+        lyrics = qqLyrics(session.value, query, stopping, transientFailure, endpoints.qqSearch, endpoints.qqLyrics);
+    if (lyrics.empty() && !stopping)
+        lyrics = neteaseLyrics(session.value, query, stopping, transientFailure, endpoints.netease);
     return lyrics;
 }
 
-struct LyricsSchedule {
-    std::chrono::steady_clock::time_point nextAttempt{};
-    double requestedDuration = 0;
-    unsigned attempts = 0;
-    bool refreshedDuration = false;
+void LyricsSchedule::refreshForDuration(MediaFrame& frame)
+{
+    const auto duration = frame.duration;
+    if (!attempts || refreshedDuration || duration <= 0 ||
+        (!frame.lyrics.empty() && requestedDuration > 0) ||
+        (requestedDuration > 0 && std::abs(duration - requestedDuration) < 1)) return;
+    nextAttempt = {};
+    attempts = 0;
+    refreshedDuration = true;
+    if (frame.lyricsResolved) {
+        frame.lyrics.clear();
+        frame.lyricsResolved = false;
+        ++frame.detailsRevision;
+    }
+}
 
-    void refreshForDuration(MediaFrame& frame)
-    {
-        const auto duration = frame.duration;
-        if (!attempts || refreshedDuration || duration <= 0 ||
-            (!frame.lyrics.empty() && requestedDuration > 0) ||
-            (requestedDuration > 0 && std::abs(duration - requestedDuration) < 1)) return;
-        nextAttempt = {};
-        attempts = 0;
-        refreshedDuration = true;
-        if (frame.lyricsResolved) {
-            frame.lyrics.clear();
-            frame.lyricsResolved = false;
-            ++frame.detailsRevision;
+void LyricsSchedule::complete(MediaFrame& frame, bool transientFailure, std::chrono::steady_clock::time_point now)
+{
+    requestedDuration = frame.duration;
+    ++attempts;
+    const unsigned attemptLimit = transientFailure ? 5 : 2;
+    if (!frame.lyrics.empty() || attempts >= attemptLimit) {
+        frame.lyricsResolved = true;
+        ++frame.detailsRevision;
+        return;
+    }
+    auto delay = 10s;
+    if (transientFailure) {
+        if (attempts == 1) delay = 4s;
+        else if (attempts == 2) delay = 10s;
+        else if (attempts == 3) delay = 20s;
+        else delay = 35s;
+    }
+    nextAttempt = now + delay;
+}
+
+ResolvedTimeline TimelineTracker::update(const RawTimeline& raw, bool newTrack,
+                                         std::chrono::steady_clock::time_point steadyNow,
+                                         std::int64_t utcNowTicks)
+{
+    const double safeRate = std::isfinite(raw.rate) && raw.rate > 0.0 ? raw.rate : 1.0;
+    const double nextDuration = raw.end > raw.start ? raw.end - raw.start : 0.0;
+    const double relative = std::max(0.0, raw.position - raw.start);
+    const bool changed = !hasPrevious || raw.updatedTicks != previous.updatedTicks ||
+                         raw.position != previous.position || raw.start != previous.start ||
+                         raw.end != previous.end;
+
+    if (newTrack) {
+        if (hasPrevious && !changed) {
+            awaitingNewTimeline = true;
+            hasAnchor = false;
+        } else {
+            awaitingNewTimeline = false;
         }
     }
+    if (changed) awaitingNewTimeline = false;
 
-    void complete(MediaFrame& frame, bool transientFailure)
-    {
-        requestedDuration = frame.duration;
-        ++attempts;
-        const unsigned attemptLimit = transientFailure ? 3 : 2;
-        if (!frame.lyrics.empty() || attempts >= attemptLimit) {
-            frame.lyricsResolved = true;
-            ++frame.detailsRevision;
-            return;
+    if (awaitingNewTimeline) {
+        previous = raw;
+        hasPrevious = true;
+        return {0.0, nextDuration, safeRate, raw.playing};
+    }
+
+    if (changed || !hasAnchor || newTrack) {
+        double value = relative;
+        const bool reusedTimestamp = hasPrevious && raw.updatedTicks != 0 &&
+                                     raw.updatedTicks == previous.updatedTicks;
+        if (raw.playing && raw.updatedTicks > 0 && !reusedTimestamp) {
+            const double age = static_cast<double>(utcNowTicks - raw.updatedTicks) / 10000000.0;
+            if (age >= 0.0 && age < 86400.0) value += age * safeRate;
         }
-        auto delay = 20s;
-        if (attempts == 1) delay = transientFailure ? 5s : 10s;
-        nextAttempt = std::chrono::steady_clock::now() + delay;
+        if (nextDuration > 0.0) value = std::min(value, nextDuration);
+        anchorPosition = std::max(0.0, value);
+        anchorTime = steadyNow;
+        duration = nextDuration;
+        rate = safeRate;
+        playing = raw.playing;
+        hasAnchor = true;
+    } else {
+        if (playing) {
+            const double elapsed = std::chrono::duration<double>(steadyNow - anchorTime).count();
+            if (elapsed > 0.0) anchorPosition += elapsed * rate;
+        }
+        if (nextDuration > 0.0) anchorPosition = std::min(anchorPosition, nextDuration);
+        anchorPosition = std::max(0.0, anchorPosition);
+        anchorTime = steadyNow;
+        duration = nextDuration;
+        rate = safeRate;
+        playing = raw.playing;
+    }
+
+    previous = raw;
+    hasPrevious = true;
+    return {anchorPosition, duration, rate, playing};
+}
+
+} // namespace nowplaying_win
+
+namespace {
+struct SessionWake {
+    std::mutex gate;
+    bool alive = true;
+    std::mutex* mutex = nullptr;
+    std::condition_variable* changed = nullptr;
+    std::atomic<std::uint64_t> serial{0};
+    std::atomic<bool> sessionsDirty{true};
+    std::atomic<bool> metadataDirty{true};
+
+    SessionWake(std::mutex* lockMutex, std::condition_variable* cv) : mutex(lockMutex), changed(cv) {}
+
+    void notify(bool sessions, bool metadata)
+    {
+        if (sessions) sessionsDirty.store(true, std::memory_order_relaxed);
+        if (metadata) metadataDirty.store(true, std::memory_order_relaxed);
+        serial.fetch_add(1, std::memory_order_release);
+        std::lock_guard guard(gate);
+        if (!alive) return;
+        std::lock_guard lock(*mutex);
+        changed->notify_all();
+    }
+
+    void detach()
+    {
+        std::lock_guard guard(gate);
+        alive = false;
     }
 };
+
+void signalWake(const std::weak_ptr<SessionWake>& weak, bool sessions, bool metadata)
+{
+    if (auto signal = weak.lock()) signal->notify(sessions, metadata);
+}
 }
 
 NowPlaying::NowPlaying() = default;
@@ -442,38 +643,104 @@ void NowPlaying::run()
     } catch (...) {
         return;
     }
+    auto signal = std::make_shared<SessionWake>(&mutex, &changed);
+    const std::weak_ptr<SessionWake> weakSignal = signal;
     {
         Manager manager{nullptr};
+        Manager::SessionsChanged_revoker sessionsEvent;
+        Manager::CurrentSessionChanged_revoker currentEvent;
+        Session activeSession{nullptr};
+        Session::MediaPropertiesChanged_revoker mediaEvent;
+        Session::TimelinePropertiesChanged_revoker timelineEvent;
+        Session::PlaybackInfoChanged_revoker playbackEvent;
+        IRandomAccessStreamReference cachedThumbnail{nullptr};
+        std::string cachedTitle, cachedArtist, cachedAlbum, cachedAppId;
         MediaFrame frame;
         std::string track;
         std::chrono::steady_clock::time_point nextCoverAttempt{};
-        LyricsSchedule lyricsSchedule;
+        std::chrono::steady_clock::time_point nextMetadataRefresh{};
+        std::chrono::steady_clock::time_point nextSessionScan{};
+        nowplaying_win::LyricsSchedule lyricsSchedule;
+        nowplaying_win::TimelineTracker timelineTracker;
+        bool wasPlaying = false;
+
+        const auto clearActiveSession = [&] {
+            mediaEvent.revoke();
+            timelineEvent.revoke();
+            playbackEvent.revoke();
+            activeSession = nullptr;
+            cachedThumbnail = nullptr;
+            cachedTitle.clear();
+            cachedArtist.clear();
+            cachedAlbum.clear();
+            cachedAppId.clear();
+            wasPlaying = false;
+            timelineTracker = {};
+        };
+
         while (!stopping) {
+            const auto observedSerial = signal->serial.load(std::memory_order_acquire);
             if (enabled) {
                 try {
-                    if (!manager) manager = await(Manager::RequestAsync(), stopping);
-                    const auto [session, props] = selectMedia(manager, stopping);
-                    if (session) {
-                        const auto title = winrt::to_string(props.Title()), artist = winrt::to_string(props.Artist());
-                        const auto album = winrt::to_string(props.AlbumTitle());
-                        const auto identity = winrt::to_string(session.SourceAppUserModelId()) +
-                            '\n' + title + '\n' + artist + '\n' + album;
-                        const auto timeline = session.GetTimelineProperties();
-                        const auto playback = session.GetPlaybackInfo();
-                        frame.duration = std::max(0.0, std::chrono::duration<double>(timeline.EndTime() - timeline.StartTime()).count());
-                        frame.position = std::max(0.0, std::chrono::duration<double>(timeline.Position() - timeline.StartTime()).count());
-                        frame.playing = playback.PlaybackStatus() == Status::Playing;
-                        frame.rate = playback.PlaybackRate() ? playback.PlaybackRate().Value() : 1.0;
-                        if (frame.playing) {
-                            const auto age = std::chrono::duration<double>(winrt::clock::now() - timeline.LastUpdatedTime()).count();
-                            if (age >= 0 && age < 86400) frame.position += age * frame.rate;
+                    const auto now = std::chrono::steady_clock::now();
+                    if (!manager) {
+                        manager = await(Manager::RequestAsync(), stopping);
+                        if (manager) {
+                            sessionsEvent = manager.SessionsChanged(winrt::auto_revoke,
+                                [weakSignal](auto&&, auto&&) { signalWake(weakSignal, true, true); });
+                            currentEvent = manager.CurrentSessionChanged(winrt::auto_revoke,
+                                [weakSignal](auto&&, auto&&) { signalWake(weakSignal, true, true); });
+                            signal->sessionsDirty.store(true, std::memory_order_relaxed);
+                            signal->metadataDirty.store(true, std::memory_order_relaxed);
                         }
-                        if (frame.duration > 0) frame.position = std::min(frame.position, frame.duration);
-                        if (track != identity) {
+                    }
+
+                    bool needSelect = !activeSession ||
+                        signal->sessionsDirty.load(std::memory_order_relaxed) ||
+                        signal->metadataDirty.load(std::memory_order_relaxed) ||
+                        now >= nextMetadataRefresh;
+
+                    if (!needSelect && activeSession) {
+                        const bool nowPlaying = activeSession.GetPlaybackInfo().PlaybackStatus() == Status::Playing;
+                        if ((wasPlaying && !nowPlaying) || (!nowPlaying && now >= nextSessionScan))
+                            needSelect = true;
+                    }
+
+                    if (needSelect && manager) {
+                        signal->sessionsDirty.store(false, std::memory_order_relaxed);
+                        signal->metadataDirty.store(false, std::memory_order_relaxed);
+                        const auto [selected, props] = selectMedia(manager, stopping);
+                        nextMetadataRefresh = now + 5s;
+                        nextSessionScan = now + 1500ms;
+                        if (selected && props) {
+                            if (!(selected == activeSession)) {
+                                clearActiveSession();
+                                activeSession = selected;
+                                mediaEvent = activeSession.MediaPropertiesChanged(winrt::auto_revoke,
+                                    [weakSignal](auto&&, auto&&) { signalWake(weakSignal, false, true); });
+                                timelineEvent = activeSession.TimelinePropertiesChanged(winrt::auto_revoke,
+                                    [weakSignal](auto&&, auto&&) { signalWake(weakSignal, false, false); });
+                                playbackEvent = activeSession.PlaybackInfoChanged(winrt::auto_revoke,
+                                    [weakSignal](auto&&, auto&&) { signalWake(weakSignal, false, false); });
+                            }
+                            cachedAppId = winrt::to_string(activeSession.SourceAppUserModelId());
+                            cachedTitle = winrt::to_string(props.Title());
+                            cachedArtist = winrt::to_string(props.Artist());
+                            cachedAlbum = winrt::to_string(props.AlbumTitle());
+                            cachedThumbnail = props.Thumbnail();
+                        } else {
+                            clearActiveSession();
+                        }
+                    }
+
+                    if (activeSession) {
+                        const auto identity = cachedAppId + '\n' + cachedTitle + '\n' + cachedArtist + '\n' + cachedAlbum;
+                        const bool newTrack = (track != identity);
+                        if (newTrack) {
                             track = identity;
-                            frame.title = title;
-                            frame.artist = artist;
-                            frame.album = album;
+                            frame.title = cachedTitle;
+                            frame.artist = cachedArtist;
+                            frame.album = cachedAlbum;
                             frame.cover.clear();
                             frame.lyrics.clear();
                             frame.lyricsResolved = false;
@@ -481,18 +748,38 @@ void NowPlaying::run()
                             lyricsSchedule = {};
                             ++frame.detailsRevision;
                         }
+                        const auto timeline = activeSession.GetTimelineProperties();
+                        const auto playback = activeSession.GetPlaybackInfo();
+                        const nowplaying_win::RawTimeline raw{
+                            std::chrono::duration<double>(timeline.StartTime()).count(),
+                            std::chrono::duration<double>(timeline.EndTime()).count(),
+                            std::chrono::duration<double>(timeline.Position()).count(),
+                            timeline.LastUpdatedTime().time_since_epoch().count(),
+                            playback.PlaybackStatus() == Status::Playing,
+                            playback.PlaybackRate() ? playback.PlaybackRate().Value() : 1.0
+                        };
+                        const auto resolved = timelineTracker.update(raw, newTrack,
+                            std::chrono::steady_clock::now(),
+                            winrt::clock::now().time_since_epoch().count());
+                        frame.duration = resolved.duration;
+                        frame.position = resolved.position;
+                        frame.playing = resolved.playing;
+                        frame.rate = resolved.rate;
+                        wasPlaying = frame.playing;
+
                         if (lyricsEnabled) lyricsSchedule.refreshForDuration(frame);
-                        const auto now = std::chrono::steady_clock::now();
-                        if (frame.cover.empty() && now >= nextCoverAttempt) {
-                            nextCoverAttempt = now + 3s;
-                            try { frame.cover = coverData(props.Thumbnail(), stopping); } catch (...) {}
+                        const auto stepNow = std::chrono::steady_clock::now();
+                        if (frame.cover.empty() && stepNow >= nextCoverAttempt) {
+                            nextCoverAttempt = stepNow + 3s;
+                            try { frame.cover = coverData(cachedThumbnail, stopping); } catch (...) {}
                             if (!frame.cover.empty()) ++frame.detailsRevision;
                         }
                         publish(frame);
-                        if (lyricsEnabled && !frame.lyricsResolved && now >= lyricsSchedule.nextAttempt) {
+                        if (lyricsEnabled && !frame.lyricsResolved && stepNow >= lyricsSchedule.nextAttempt) {
                             bool transientFailure = false;
-                            frame.lyrics = lookupLyrics(frame, stopping, transientFailure);
+                            frame.lyrics = nowplaying_win::lookupLyrics(frame, stopping, transientFailure);
                             lyricsSchedule.complete(frame, transientFailure);
+                            if (frame.lyricsResolved) publish(frame);
                             continue;
                         }
                     } else if (!track.empty()) {
@@ -509,13 +796,28 @@ void NowPlaying::run()
                         publish(frame);
                     }
                 } catch (...) {
+                    clearActiveSession();
+                    sessionsEvent.revoke();
+                    currentEvent.revoke();
                     manager = nullptr;
+                    signal->sessionsDirty.store(true, std::memory_order_relaxed);
+                    signal->metadataDirty.store(true, std::memory_order_relaxed);
                 }
             }
             std::unique_lock lock(mutex);
-            if (enabled) changed.wait_for(lock, 650ms);
-            else changed.wait(lock, [&] { return enabled || stopping; });
+            if (enabled) {
+                changed.wait_for(lock, 650ms, [&] {
+                    return stopping.load() || !enabled.load() ||
+                           signal->serial.load(std::memory_order_acquire) != observedSerial;
+                });
+            } else {
+                changed.wait(lock, [&] { return enabled.load() || stopping.load(); });
+            }
         }
+        clearActiveSession();
+        sessionsEvent.revoke();
+        currentEvent.revoke();
     }
+    signal->detach();
     winrt::uninit_apartment();
 }

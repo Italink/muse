@@ -9,7 +9,7 @@
 namespace nowplaying {
 
 struct LyricsEndpoints {
-    QUrl neteaseSearch{"https://music.163.com/api/search/get/web"};
+    QUrl neteaseSearch{"https://music.163.com/api/search/get"};
     QUrl neteaseLyrics{"https://music.163.com/api/song/lyric"};
     QUrl qqSearch{"https://u6.y.qq.com/cgi-bin/musicu.fcg"};
     QUrl qqLyrics{"https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg"};
