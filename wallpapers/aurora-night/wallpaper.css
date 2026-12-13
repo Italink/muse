@@ -75,7 +75,8 @@ body {
   );
 }
 
-#starfield {
+#starfield,
+#constellation {
   position: fixed;
   inset: 0;
   width: 100%;

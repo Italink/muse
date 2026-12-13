@@ -20,9 +20,11 @@
   const bgCanvas = document.querySelector('#bg-canvas');
   const bgCtx = bgCanvas.getContext('2d', {alpha: false});
   const starCanvas = document.querySelector('#starfield');
+  const constellationCanvas = document.querySelector('#constellation');
   const lyricFxCanvas = document.querySelector('#lyric-fx');
   const skyStage = document.querySelector('#sky-stage');
   const spectrumZone = document.querySelector('#spectrum-zone');
+  const mediaZone = document.querySelector('#media-zone');
   const canvas = document.querySelector('#spectrum');
   const ctx = canvas.getContext('2d');
 
@@ -41,6 +43,8 @@
 
   const settings = {...window.museAuroraSettings.defaults};
   const starfield = window.museAuroraStarfield.createStarfield(starCanvas);
+  const constellation = window.museAuroraConstellation.createConstellation(constellationCanvas, starfield.catalog());
+  const constellationLevels = new Float32Array(64);
   const dissolve = window.museAuroraDissolve.createDissolveEngine(lyricFxCanvas);
   let stageScale = 1;
   const media = window.museAuroraMedia.createController(settings, {
@@ -363,6 +367,7 @@
       glowCanvas.height = ch;
     }
     starfield.resize(MAX_DPR);
+    constellation.resize(MAX_DPR);
     dissolve.resize(MAX_DPR);
     offlineCanvasDirty = true;
     if (inOfflineMode) ensureOfflineCanvasSize();
@@ -403,6 +408,17 @@
     const group = settings.spectrumMirror ? Math.floor(Math.abs(index - (total - 1) / 2)) : index;
     const low = Math.floor((group * sourceBands.length) / unique);
     const high = Math.max(low + 1, Math.floor(((group + 1) * sourceBands.length) / unique));
+    let peak = 0;
+    for (let j = low; j < high; j++) {
+      peak = Math.max(peak, Number(sourceBands[j]) || 0);
+    }
+    return clamp(peak * settings.gain, 0, 1);
+  }
+
+  function sampleLinearEnergy(index, total, sourceBands) {
+    if (!sourceBands.length) return 0;
+    const low = Math.floor((index * sourceBands.length) / total);
+    const high = Math.max(low + 1, Math.floor(((index + 1) * sourceBands.length) / total));
     let peak = 0;
     for (let j = low; j < high; j++) {
       peak = Math.max(peak, Number(sourceBands[j]) || 0);
@@ -708,6 +724,28 @@
       energy: liveAudio ? avgEnergy : 0
     }, warmup);
 
+    const constellationOn = settings.showSpectrum && settings.spectrumStyle === 'constellation';
+    let constellationMoving = false;
+    if (constellationOn) {
+      const segmentCount = clamp(Math.round(settings.constellationSegments), 16, 64);
+      constellation.configure(segmentCount);
+      for (let i = 0; i < segmentCount; i++) {
+        constellationLevels[i] = liveAudio ? sampleLinearEnergy(i, segmentCount, bands) : 0;
+      }
+      constellationMoving = constellation.update(timestamp, dt, constellationLevels, {
+        beat: currentBeat,
+        onset: currentOnset,
+        energy: liveAudio ? avgEnergy : 0
+      });
+      if (!warmup) {
+        constellation.setAvoidRect(mediaZone.classList.contains('is-hidden') ? null : mediaZone.getBoundingClientRect());
+        constellation.draw(settings.glowStrength);
+      }
+    } else if (constellation.isActive()) {
+      constellation.reset();
+      if (!warmup) constellation.clear();
+    }
+
     const hasEnergy = settings.showSpectrum && (maxInput > 0.004 || maxHeight > 0.004);
     media.setAudioActive(liveAudio && (maxInput > 0.004 || avgEnergy > 0.008));
     const mediaMoving = media.step(timestamp, dtSec);
@@ -723,7 +761,7 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      if (presence > 0.002 && settings.showSpectrum) {
+      if (presence > 0.002 && settings.showSpectrum && !constellationOn) {
         glowCtx.clearRect(0, 0, w, h);
         if (settings.spectrumStyle === 'ribbon') {
           drawRibbon(glowCtx, w, h, presence);
@@ -747,7 +785,7 @@
     }
 
     const dissolveActive = settings.lyricDissolve ? dissolve.draw(dt, warmup) : false;
-    const stillMoving = settings.showStars || dissolveActive || mediaMoving || syntheticActive || presence > 0.002 || maxHeight > 0.001;
+    const stillMoving = settings.showStars || dissolveActive || mediaMoving || syntheticActive || constellationMoving || presence > 0.002 || maxHeight > 0.001;
     if (!warmup && preview && stillMoving) {
       schedulePreview();
     }
@@ -767,6 +805,7 @@
       heights.fill(0);
       peaks.fill(0);
       peakVel.fill(0);
+      constellation.reset();
     }
     bands = data.bands;
     beatPulse = Math.max(beatPulse, clamp(Number(data.beatPulse) || 0, 0, 1));
@@ -855,6 +894,7 @@
           canvasHeight: canvas.height
         },
         stars: starfield.state(),
+        constellation: constellation.state(),
         dissolve: dissolve.state(),
         stageRect: {...stageRect}
       };

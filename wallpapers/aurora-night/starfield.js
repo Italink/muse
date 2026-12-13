@@ -3,8 +3,10 @@
 
   const SRC_W = 3328;
   const SRC_H = 1920;
-  const MAX_STARS = 220;
+  const CORE_STARS = 220;
   const BASE_STARS = 116;
+  const MAX_DENSITY = 8;
+  const MAX_STARS = Math.ceil(BASE_STARS * MAX_DENSITY);
 
   // Conservative clear-sky floor in normalized source coordinates (nx -> max ny)
   // calibrated against poster.webp so stars stay clear of the subject and bright clouds.
@@ -79,6 +81,35 @@
     };
   }
 
+  function variantHash(i) {
+    let h = Math.imul((i + 1) ^ 0x5bd1e995, 0x9e3779b1) >>> 0;
+    h ^= h >>> 15;
+    h = Math.imul(h, 0x85ebca6b) >>> 0;
+    h ^= h >>> 13;
+    return (h >>> 0) / 4294967296;
+  }
+
+  // Spike star silhouettes: rotation (rad), horizontal/vertical arm length and thickness in sprite radii,
+  // optional short diagonal rays, and halo radius.
+  const SPIKE_VARIANTS = [
+    {angle: 0.0, armA: 4.8, armB: 4.8, thin: 0.34, diag: 0, halo: 4.4},
+    {angle: 0.18, armA: 5.6, armB: 3.4, thin: 0.3, diag: 0, halo: 4.0},
+    {angle: -0.24, armA: 3.8, armB: 5.4, thin: 0.32, diag: 0, halo: 4.2},
+    {angle: 0.07, armA: 4.4, armB: 4.0, thin: 0.36, diag: 0.42, halo: 4.6},
+    {angle: 0.64, armA: 4.2, armB: 4.2, thin: 0.3, diag: 0, halo: 3.8},
+    {angle: -0.12, armA: 6.0, armB: 2.6, thin: 0.26, diag: 0.3, halo: 3.6},
+    {angle: 0.32, armA: 3.4, armB: 3.4, thin: 0.4, diag: 0.58, halo: 4.8},
+    {angle: -0.4, armA: 5.0, armB: 3.9, thin: 0.3, diag: 0, halo: 4.2}
+  ];
+
+  // Soft halo star looks: halo radius, core size, and an optional faint cross length.
+  const HALO_VARIANTS = [
+    {halo: 3.2, core: 0.72, cross: 0},
+    {halo: 2.5, core: 0.62, cross: 2.4},
+    {halo: 3.9, core: 0.8, cross: 0},
+    {halo: 2.9, core: 0.66, cross: 1.8}
+  ];
+
   function buildCatalog() {
     const rand = createRng(20261211);
     const catalog = [];
@@ -120,7 +151,7 @@
     }
 
     let attempts = 0;
-    while (catalog.length < MAX_STARS && attempts < 5000) {
+    while (catalog.length < CORE_STARS && attempts < 5000) {
       attempts++;
       const nx = 0.015 + rand() * 0.97;
       const ny = 0.018 + rand() * 0.60;
@@ -170,6 +201,52 @@
         colorIdx,
         color: STAR_PALETTE[colorIdx]
       });
+    }
+
+    // Extra faint stardust for higher densities; seeded separately so the core sky stays unchanged.
+    const dustRand = createRng(20261213);
+    const dustMinDistSq = 0.00007;
+    attempts = 0;
+    while (catalog.length < MAX_STARS && attempts < 40000) {
+      attempts++;
+      const nx = 0.012 + dustRand() * 0.976;
+      const ny = 0.014 + dustRand() * 0.62;
+      const mask = skyVisibility(nx, ny);
+      if (mask < 0.12) continue;
+      let tooClose = false;
+      for (let i = 0; i < catalog.length; i++) {
+        const dx = catalog[i].nx - nx;
+        const dy = (catalog[i].ny - ny) * 0.62;
+        if (dx * dx + dy * dy < dustMinDistSq) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+      const tier = dustRand() > 0.88 ? 1 : 0;
+      const colorIdx = Math.floor(dustRand() * STAR_PALETTE.length);
+      catalog.push({
+        nx,
+        ny,
+        mask,
+        tier,
+        radius: tier === 1 ? 0.95 + dustRand() * 0.4 : 0.58 + dustRand() * 0.42,
+        baseAlpha: tier === 1 ? 0.42 + dustRand() * 0.2 : 0.3 + dustRand() * 0.24,
+        twinkleSpeed: 0.55 + dustRand() * 1.9,
+        phase: dustRand() * Math.PI * 2,
+        rhythmGroup: Math.floor(dustRand() * 4),
+        rhythmWeight: 0.2 + dustRand() * 0.35,
+        colorIdx,
+        color: STAR_PALETTE[colorIdx]
+      });
+    }
+
+    for (let i = 0; i < catalog.length; i++) {
+      const star = catalog[i];
+      const pick = variantHash(i);
+      star.variant = star.tier === 2
+        ? Math.floor(pick * SPIKE_VARIANTS.length)
+        : star.tier === 1 ? Math.floor(pick * HALO_VARIANTS.length) : 0;
     }
 
     return catalog;
@@ -234,57 +311,102 @@
 
     const SPRITE_CELL = 64;
     const SPRITE_BASE_R = 4.0;
+    const ROW_DUST = 0;
+    const ROW_HALO = 1;
+    const ROW_SPIKE = ROW_HALO + HALO_VARIANTS.length;
+    const SPRITE_ROWS = ROW_SPIKE + SPIKE_VARIANTS.length;
     const spriteAtlas = document.createElement('canvas');
     spriteAtlas.width = STAR_PALETTE.length * SPRITE_CELL;
-    spriteAtlas.height = 3 * SPRITE_CELL;
+    spriteAtlas.height = SPRITE_ROWS * SPRITE_CELL;
     const spriteCtx = spriteAtlas.getContext('2d');
-    for (let c = 0; c < STAR_PALETTE.length; c++) {
-      const [r, g, b] = STAR_PALETTE[c];
-      for (let tier = 0; tier < 3; tier++) {
-        const cx = c * SPRITE_CELL + SPRITE_CELL * 0.5;
-        const cy = tier * SPRITE_CELL + SPRITE_CELL * 0.5;
-        if (tier >= 1) {
-          const haloR = SPRITE_BASE_R * (tier === 2 ? 4.4 : 3.2);
-          const grad = spriteCtx.createRadialGradient(cx, cy, 0, cx, cy, haloR);
-          grad.addColorStop(0, `rgba(${r},${g},${b},0.55)`);
-          grad.addColorStop(0.42, `rgba(${r},${g},${b},0.18)`);
-          grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-          spriteCtx.fillStyle = grad;
-          spriteCtx.beginPath();
-          spriteCtx.arc(cx, cy, haloR, 0, Math.PI * 2);
-          spriteCtx.fill();
-        }
-        if (tier === 2) {
-          const arm = SPRITE_BASE_R * 4.8;
-          const thin = SPRITE_BASE_R * 0.34;
-          const hGrad = spriteCtx.createLinearGradient(cx - arm, cy, cx + arm, cy);
-          hGrad.addColorStop(0, `rgba(${r},${g},${b},0)`);
-          hGrad.addColorStop(0.5, 'rgba(250,253,255,0.88)');
-          hGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-          spriteCtx.fillStyle = hGrad;
-          spriteCtx.fillRect(cx - arm, cy - thin * 0.5, arm * 2, thin);
 
-          const vGrad = spriteCtx.createLinearGradient(cx, cy - arm, cx, cy + arm);
-          vGrad.addColorStop(0, `rgba(${r},${g},${b},0)`);
-          vGrad.addColorStop(0.5, 'rgba(250,253,255,0.88)');
-          vGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-          spriteCtx.fillStyle = vGrad;
-          spriteCtx.fillRect(cx - thin * 0.5, cy - arm, thin, arm * 2);
+    function paintHalo(cx, cy, radius, rgb, alpha) {
+      const [r, g, b] = rgb;
+      const grad = spriteCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0, `rgba(${r},${g},${b},${0.55 * alpha})`);
+      grad.addColorStop(0.42, `rgba(${r},${g},${b},${0.18 * alpha})`);
+      grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      spriteCtx.fillStyle = grad;
+      spriteCtx.beginPath();
+      spriteCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+      spriteCtx.fill();
+    }
+
+    function paintArm(cx, cy, angle, length, thin, rgb, alpha) {
+      const [r, g, b] = rgb;
+      spriteCtx.save();
+      spriteCtx.translate(cx, cy);
+      spriteCtx.rotate(angle);
+      const grad = spriteCtx.createLinearGradient(-length, 0, length, 0);
+      grad.addColorStop(0, `rgba(${r},${g},${b},0)`);
+      grad.addColorStop(0.5, `rgba(250,253,255,${0.88 * alpha})`);
+      grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      spriteCtx.fillStyle = grad;
+      spriteCtx.beginPath();
+      spriteCtx.moveTo(-length, 0);
+      spriteCtx.lineTo(0, -thin * 0.5);
+      spriteCtx.lineTo(length, 0);
+      spriteCtx.lineTo(0, thin * 0.5);
+      spriteCtx.closePath();
+      spriteCtx.fill();
+      spriteCtx.restore();
+    }
+
+    function paintCore(cx, cy, scale) {
+      spriteCtx.fillStyle = 'rgba(252,254,255,1)';
+      spriteCtx.beginPath();
+      spriteCtx.arc(cx, cy, SPRITE_BASE_R * scale, 0, Math.PI * 2);
+      spriteCtx.fill();
+    }
+
+    for (let c = 0; c < STAR_PALETTE.length; c++) {
+      const rgb = STAR_PALETTE[c];
+      const cx = c * SPRITE_CELL + SPRITE_CELL * 0.5;
+      const rowCenter = row => row * SPRITE_CELL + SPRITE_CELL * 0.5;
+
+      paintCore(cx, rowCenter(ROW_DUST), 0.72);
+
+      HALO_VARIANTS.forEach((v, idx) => {
+        const cy = rowCenter(ROW_HALO + idx);
+        paintHalo(cx, cy, SPRITE_BASE_R * v.halo, rgb, 1);
+        if (v.cross > 0) {
+          const len = SPRITE_BASE_R * v.cross;
+          const thin = SPRITE_BASE_R * 0.22;
+          paintArm(cx, cy, 0.12 * (idx + 1), len, thin, rgb, 0.55);
+          paintArm(cx, cy, 0.12 * (idx + 1) + Math.PI * 0.5, len * 0.8, thin, rgb, 0.55);
         }
-        spriteCtx.fillStyle = 'rgba(252,254,255,1)';
-        spriteCtx.beginPath();
-        spriteCtx.arc(cx, cy, SPRITE_BASE_R * 0.72, 0, Math.PI * 2);
-        spriteCtx.fill();
-      }
+        paintCore(cx, cy, v.core);
+      });
+
+      SPIKE_VARIANTS.forEach((v, idx) => {
+        const cy = rowCenter(ROW_SPIKE + idx);
+        paintHalo(cx, cy, SPRITE_BASE_R * v.halo, rgb, 1);
+        paintArm(cx, cy, v.angle, SPRITE_BASE_R * v.armA, SPRITE_BASE_R * v.thin * 2, rgb, 1);
+        paintArm(cx, cy, v.angle + Math.PI * 0.5, SPRITE_BASE_R * v.armB, SPRITE_BASE_R * v.thin * 2, rgb, 1);
+        if (v.diag > 0) {
+          const len = SPRITE_BASE_R * Math.min(v.armA, v.armB) * v.diag;
+          paintArm(cx, cy, v.angle + Math.PI * 0.25, len, SPRITE_BASE_R * v.thin, rgb, 0.6);
+          paintArm(cx, cy, v.angle - Math.PI * 0.25, len, SPRITE_BASE_R * v.thin, rgb, 0.6);
+        }
+        paintCore(cx, cy, 0.72);
+      });
     }
 
     function drawStar(star, x, y, alpha, scaleBoost, spikeBoost) {
       const rad = star.radius * dpr * scaleBoost;
-      const tier = star.tier >= 1 ? star.tier : (scaleBoost > 1.12 ? 1 : 0);
-      const spikeScale = tier === 2 ? (1 + spikeBoost * 0.25) : 1;
+      let row;
+      let spikeScale = 1;
+      if (star.tier === 2) {
+        row = ROW_SPIKE + star.variant;
+        spikeScale = 1 + spikeBoost * 0.25;
+      } else if (star.tier === 1) {
+        row = ROW_HALO + star.variant;
+      } else {
+        row = scaleBoost > 1.12 ? ROW_HALO : ROW_DUST;
+      }
       const drawSize = (rad / SPRITE_BASE_R) * SPRITE_CELL * spikeScale;
       ctx.globalAlpha = clamp(alpha, 0, 1);
-      ctx.drawImage(spriteAtlas, star.colorIdx * SPRITE_CELL, tier * SPRITE_CELL, SPRITE_CELL, SPRITE_CELL,
+      ctx.drawImage(spriteAtlas, star.colorIdx * SPRITE_CELL, row * SPRITE_CELL, SPRITE_CELL, SPRITE_CELL,
         x - drawSize * 0.5, y - drawSize * 0.5, drawSize, drawSize);
     }
 
@@ -344,7 +466,7 @@
       };
     }
 
-    return Object.freeze({resize, clear, draw, state});
+    return Object.freeze({resize, clear, draw, state, catalog: () => catalog});
   }
 
   window.museAuroraStarfield = Object.freeze({createStarfield});

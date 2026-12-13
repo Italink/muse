@@ -52,7 +52,7 @@
       "type": "number",
       "default": 1,
       "min": 0.3,
-      "max": 2,
+      "max": 8,
       "step": 0.1,
       "parent": "showStars",
       "visibleWhen": {
@@ -94,6 +94,10 @@
         {
           "value": "ribbon",
           "label": "极光丝带"
+        },
+        {
+          "value": "constellation",
+          "label": "星座连线"
         }
       ],
       "parent": "showSpectrum",
@@ -114,6 +118,21 @@
       "visibleWhen": {
         "showSpectrum": true,
         "spectrumStyle": "bars"
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "constellationSegments",
+      "label": "星座段数",
+      "type": "number",
+      "default": 24,
+      "min": 16,
+      "max": 64,
+      "step": 4,
+      "parent": "spectrumStyle",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumStyle": "constellation"
       }
     },
     {
@@ -159,9 +178,13 @@
       "label": "低频居中、左右镜像",
       "type": "boolean",
       "default": true,
-      "parent": "showSpectrum",
+      "parent": "spectrumStyle",
       "visibleWhen": {
-        "showSpectrum": true
+        "showSpectrum": true,
+        "spectrumStyle": [
+          "bars",
+          "ribbon"
+        ]
       }
     },
     {
