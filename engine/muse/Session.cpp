@@ -4,6 +4,7 @@
 #include "private/FrameExchangePrivate.h"
 #include "private/ConfigurationControlPrivate.h"
 #include "private/SessionAccessPrivate.h"
+#include "private/AudioDecoderPrivate.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -16,12 +17,6 @@
 #include <initguid.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <ksmedia.h>
-#include <mfapi.h>
-#include <mfidl.h>
-#include <mfreadwrite.h>
-#define STB_VORBIS_HEADER_ONLY
-#include "../../3rdparty/stb_vorbis/stb_vorbis.c"
-#undef STB_VORBIS_HEADER_ONLY
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -70,17 +65,6 @@ struct Apartment {
     {
         if (SUCCEEDED(result))
             CoUninitialize();
-    }
-};
-
-struct MediaFoundation {
-    MediaFoundation()
-    {
-        check(MFStartup(MF_VERSION), "Initialize Media Foundation");
-    }
-    ~MediaFoundation()
-    {
-        MFShutdown();
     }
 };
 
@@ -351,116 +335,23 @@ struct AudioData {
     }
 };
 
-std::shared_ptr<AudioData> loadVorbis(FILE *source, const std::function<bool()> &cancelled)
-{
-    int error = 0;
-    std::unique_ptr<stb_vorbis, decltype(&stb_vorbis_close)> decoder(
-        stb_vorbis_open_file(source, 0, &error, nullptr), &stb_vorbis_close);
-    if (!decoder)
-        throw std::runtime_error("Open Ogg Vorbis failed (decoder code " + std::to_string(error) +
-                                 ")");
-    const auto info = stb_vorbis_get_info(decoder.get());
-    if (info.sample_rate < 8000 || info.sample_rate > 192000 || info.channels < 1 ||
-        info.channels > 8)
-        throw std::runtime_error("Unsupported decoded Ogg Vorbis format");
-    if (info.channels > 2)
-        throw std::runtime_error("Ogg Vorbis playback supports mono or stereo audio");
-    auto data = std::make_shared<AudioData>();
-    data->rate = int(info.sample_rate);
-    data->channels = info.channels;
-    const auto expectedFrames = stb_vorbis_stream_length_in_samples(decoder.get());
-    error = stb_vorbis_get_error(decoder.get());
-    if (error != VORBIS__no_error)
-        throw std::runtime_error("Read Ogg Vorbis duration failed (decoder code " +
-                                 std::to_string(error) + ")");
-    const std::size_t maximumFrames = std::size_t(data->rate) * 600;
-    if (expectedFrames > maximumFrames)
-        throw std::runtime_error("Audio files are limited to 10 minutes; use a shorter clip");
-    if (expectedFrames)
-        data->samples.reserve(std::size_t(expectedFrames) * data->channels);
-    std::vector<float> block(std::size_t(4096) * data->channels);
-    while (!cancelled()) {
-        const int frames = stb_vorbis_get_samples_float_interleaved(
-            decoder.get(), data->channels, block.data(), int(block.size()));
-        error = stb_vorbis_get_error(decoder.get());
-        if (error > VORBIS_need_more_data)
-            throw std::runtime_error("Decode Ogg Vorbis failed (decoder code " +
-                                     std::to_string(error) + ")");
-        if (!frames)
-            break;
-        if (data->frames() + frames > maximumFrames)
-            throw std::runtime_error("Audio files are limited to 10 minutes; use a shorter clip");
-        data->samples.insert(data->samples.end(),
-                             block.begin(),
-                             block.begin() + std::size_t(frames) * data->channels);
-    }
-    if (!cancelled() &&
-        (data->frames() < 2048 || (expectedFrames && data->frames() < expectedFrames)))
-        throw std::runtime_error("Ogg Vorbis audio is too short or truncated");
-    return data;
-}
-
 std::shared_ptr<AudioData> loadAudio(const SourceConfig &request,
                                      const std::function<bool()> &cancelled)
 {
+    detail::InternalDecodeOptions options;
+    options.maxDurationSeconds = 600.0;
+    options.minFrames = 2048;
+    options.allowMultichannelVorbis = false;
+    auto decoded = detail::decodeAudioFileInternal(request.path, options, {}, cancelled);
+    if (!decoded) {
+        if (decoded.error().code == ErrorCode::Cancelled)
+            return std::make_shared<AudioData>();
+        throw std::runtime_error(decoded.error().message);
+    }
     auto data = std::make_shared<AudioData>();
-    FILE *source = nullptr;
-    if (_wfopen_s(&source, request.path.c_str(), L"rb") == 0) {
-        std::unique_ptr<FILE, decltype(&std::fclose)> file(source, &std::fclose);
-        char signature[4]{};
-        const auto length = std::fread(signature, 1, sizeof(signature), file.get());
-        if (length == sizeof(signature) && std::memcmp(signature, "OggS", sizeof(signature)) == 0) {
-            std::rewind(file.get());
-            return loadVorbis(file.get(), cancelled);
-        }
-    }
-    MediaFoundation foundation;
-    ComPtr<IMFSourceReader> reader;
-    check(MFCreateSourceReaderFromURL(request.path.c_str(), nullptr, &reader), "Open audio file");
-    constexpr DWORD audioStream = static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
-    check(reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE),
-          "Select audio streams");
-    check(reader->SetStreamSelection(audioStream, TRUE), "Select first audio stream");
-    ComPtr<IMFMediaType> type;
-    check(MFCreateMediaType(&type), "Create audio type");
-    check(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio), "Set audio type");
-    check(type->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float), "Select float audio");
-    check(reader->SetCurrentMediaType(audioStream, nullptr, type.Get()), "Decode audio as float");
-    ComPtr<IMFMediaType> actual;
-    check(reader->GetCurrentMediaType(audioStream, &actual), "Read decoded audio format");
-    UINT32 rate = 0, channels = 0;
-    check(actual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate), "Read audio sample rate");
-    check(actual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &channels), "Read audio channels");
-    if (rate < 8000 || rate > 192000 || channels < 1 || channels > 8)
-        throw std::runtime_error("Unsupported decoded audio format");
-    data->rate = int(rate);
-    data->channels = int(channels);
-    while (!cancelled()) {
-        DWORD flags = 0;
-        ComPtr<IMFSample> sample;
-        check(reader->ReadSample(audioStream, 0, nullptr, &flags, nullptr, &sample),
-              "Decode audio sample");
-        if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)
-            throw std::runtime_error("Changing audio format is unsupported");
-        if (sample) {
-            ComPtr<IMFMediaBuffer> buffer;
-            check(sample->ConvertToContiguousBuffer(&buffer), "Read decoded buffer");
-            BYTE *bytes = nullptr;
-            DWORD length = 0;
-            check(buffer->Lock(&bytes, nullptr, &length), "Lock decoded buffer");
-            const std::size_t offset = data->samples.size();
-            data->samples.resize(offset + length / sizeof(float));
-            std::memcpy(data->samples.data() + offset, bytes, length - length % sizeof(float));
-            buffer->Unlock();
-            if (data->samples.size() > std::size_t(rate) * channels * 600)
-                throw std::runtime_error(
-                    "Audio files are limited to 10 minutes; use a shorter clip");
-        }
-        if (flags & MF_SOURCE_READERF_ENDOFSTREAM)
-            break;
-    }
-    if (!cancelled() && data->frames() < 2048)
-        throw std::runtime_error("Audio clip is too short");
+    data->rate = decoded.value().sampleRate;
+    data->channels = decoded.value().channels;
+    data->samples = std::move(decoded.value().samples);
     return data;
 }
 

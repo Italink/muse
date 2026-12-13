@@ -19,7 +19,8 @@ enum class ErrorCode {
     PreparationFailed,
     AllocationFailed,
     InvalidSource,
-    InputFailure
+    InputFailure,
+    Cancelled
 };
 struct Error {
     ErrorCode code = ErrorCode::InvalidConfiguration;
@@ -39,9 +40,17 @@ public:
     {
         return std::holds_alternative<T>(result);
     }
-    const T &value() const
+    const T &value() const &
     {
         return std::get<T>(result);
+    }
+    T &value() &
+    {
+        return std::get<T>(result);
+    }
+    T &&value() &&
+    {
+        return std::get<T>(std::move(result));
     }
     const Error &error() const
     {

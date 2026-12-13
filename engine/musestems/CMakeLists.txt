@@ -11,7 +11,7 @@ target_link_libraries(SpectrumStemRuntime PUBLIC muse PRIVATE spectrum_native_de
 target_compile_options(SpectrumStemRuntime PRIVATE /utf-8 /W4)
 target_compile_definitions(SpectrumStemRuntime PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 set_target_properties(SpectrumStemRuntime PROPERTIES FOLDER "engine" EXPORT_NAME StemsRuntime)
-add_library(museStems STATIC StemAnalyzer.cpp StemPerformancePrivate.h StemTrackAnalysisPrivate.h StemTrackAnalysis.cpp StemAudioExchangePrivate.h ../../include/spectrum/Stems.h)
+add_library(museStems STATIC StemAnalyzer.cpp StemPerformancePrivate.h StemTrackAnalysisPrivate.h StemTrackAnalysis.cpp StemAudioExchangePrivate.h OfflineStems.cpp ../../include/spectrum/Stems.h ../../include/spectrum/OfflineStems.h)
 add_library(muse::Stems ALIAS museStems)
 target_include_directories(museStems PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(museStems PUBLIC muse PRIVATE SpectrumStemRuntime spectrum_native_demucs)
