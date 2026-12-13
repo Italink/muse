@@ -55,7 +55,7 @@ write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/museConfigVersion.c
     VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/museConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/museConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/muse)
-install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md
+install(FILES README.md README.zh-CN.md LICENSE THIRD_PARTY_NOTICES.md
     docs/design/realtime-core.md
     docs/design/realtime-session.md
     docs/design/rhythm-frame.md

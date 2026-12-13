@@ -1,33 +1,192 @@
-# muse
+<p align="center">
+  <img src="apps/muse/assets/muse-icon-source.png" alt="muse logo" width="88" />
+</p>
 
-muse 面向 Windows 桌面壁纸音频可视化。仓库提供 [Qt 6.12.1 产品宿主](apps/muse/README.md)、C++17 Engine 和算法示例。产品使用 Qt Widgets / WebEngine / WebChannel，Windows 桌面挂载和媒体会话隔离为 Platform Adapter。Engine 支持 WASAPI Loopback、麦克风采集、两路混合采集，以及 Ogg Vorbis 和 Media Foundation 文件播放。壁纸使用普通 HTML、CSS 和 JS，可从 [壁纸示例](wallpapers/spectrum-bars/index.html) 直接开始。
+<h1 align="center">muse</h1>
 
-## 工程目录
+<p align="center">
+  <strong>Turn sound into living desktop scenery.</strong>
+</p>
 
-| 目录 | 内容 |
-| --- | --- |
-| `apps/muse/` | Windows 应用的生命周期、Hub 与 Wallpaper Host 设计 |
-| `wallpapers/` | Wallpaper Package 契约和可独立分享的参考包 |
-| `widgets/` | Widget Package 契约及「正在播放」悬浮挂件 |
-| `.agents/skills/` | [muse-design](.agents/skills/muse-design/SKILL.md) 是设计入口，先与用户讨论并确认方案，[muse-wallpaper-loop](.agents/skills/muse-wallpaper-loop/SKILL.md) 制作生成底图和循环动景，[muse-wallpaper](.agents/skills/muse-wallpaper/SKILL.md) 制作壁纸，[muse-widget](.agents/skills/muse-widget/SKILL.md) 制作挂件 |
-| `include/spectrum/` | 安装到 SDK 的公共 C++ 头文件 |
-| `engine/muse/` | Muse 主库，负责采集、播放、PCM、频谱与节奏分析 |
-| `engine/musestems/` | 可选的 Muse Stems 模块，负责分轨及声部分析 |
-| `examples/` | Qt Algorithm Console 算法控制台 |
-| `tests/` | 自动化测试、诊断程序与独立 SDK 消费样例 |
-| `3rdparty/`、`cmake/`、`tools/`、`docs/` | 第三方依赖、CMake 模块、维护脚本和文档 |
+<p align="center">
+  A Windows audio-reactive desktop wallpaper &amp; transparent widget studio powered by a native C++17 DSP engine, open HTML/WebGL2 packages, optional real-time 4-stem separation, deterministic offline MP4 rendering, and an in-process MCP server for AI agents.
+</p>
 
-自有 C++ 代码使用仓库的 `.clang-format`，采用 Qt 风格的 4 空格缩进、函数定义换行大括号、指针与引用符号靠近变量名。自有 C++ 文件采用 PascalCase，私有头文件以 `Private.h` 结尾，公共 include 继续使用 `<spectrum/...>`，SDK 继续提供 `muse::muse` 和 `muse::Stems`。
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square" alt="Platform: Windows 10/11 x64" />
+  <img src="https://img.shields.io/badge/Stack-C%2B%2B17%20%C2%B7%20Qt%206.12%20%C2%B7%20WebGL2-41CD52?style=flat-square" alt="Stack: C++17, Qt 6.12, WebGL2" />
+  <img src="https://img.shields.io/badge/AI%20Native-In--Process%20MCP-0EA5E9?style=flat-square" alt="AI Native: In-Process MCP" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later" /></a>
+</p>
 
-## 构建 Windows 应用
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-在 Visual Studio Developer PowerShell x64 中执行 `./tools/build-muse.ps1`。用 `./tools/package-muse.ps1` 生成 Windows 预览 ZIP。构建环境、使用说明和 Stems 选项见 [muse Windows 应用](apps/muse/README.md)。
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#gallery">Gallery</a> ·
+  <a href="#hub-interface">Hub</a> ·
+  <a href="#create-with-ai-agents">AI Agents &amp; MCP</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#for-developers-c17-sdk--algorithm-console">C++17 SDK</a>
+</p>
 
-## 构建 Algorithm Console
+<p align="center">
+  <img src="docs/assets/hero.jpg" alt="muse Aurora Nocturne live audio-reactive wallpaper" width="100%" />
+</p>
 
-使用 Windows x64、MSVC 2022、Windows SDK、CMake 3.25+、Ninja 和 Qt 6（加载 MSVC 开发环境并设置 `QTDIR` 环境变量）：
+---
+
+## Features
+
+- **Real-time Audio & Independent Rhythm Engine** — Captures Windows system output (WASAPI Loopback), microphone input, or mixed output + input. Drives a 256-band variable-window spectrum (`40–12,000 Hz`, AVX2 runtime dispatch) alongside independent onset, accent, beat phase, and BPM tracking that never resets when visual parameters change. Automatically pauses when fullscreen apps run and optionally launches at Windows login.
+- **Living Wallpapers & Transparent Desktop Widgets** — Pair video, Canvas, or WebGL2 wallpapers with up to four independent floating widgets. Drag, resize, pin always-on-top, and customize horizontal or radial layouts, frequency mirroring, and multi-scale GPU bloom—positions and settings persist across restarts.
+- **Live Media Info & Synced Lyrics** — Reads Windows Media Sessions (GSMTC) for the current track title, artist, album artwork, and playback timeline, paired with on-demand line-synced lyrics.
+- **Optional Real-time 4-Stem Separation (`Stems`)** — Runs SCNet in-process via native C++ / ONNX Runtime / DirectML (no Python runtime required) to separate live music into **Vocals**, **Drums**, **Bass**, **Other**, and **Accompaniment**, with three unified presets (`LowLatency ~0.5 s`, `Balanced ~1 s`, `Quality ~2 s`).
+- **Deterministic Offline Rendering** — Export frame-accurate, audio-synced MP4 videos without real-time screen recording. Combines full-track non-causal analysis, a host-driven `Frame Clock`, explicit track/lyrics metadata, transparent widget compositing, and multi-worker parallel rendering via local `ffmpeg`.
+- **Open Web Package Format** — Build wallpapers and widgets with standard HTML, CSS, JavaScript, and WebGL2. Declare parameters in `wallpaper.json` or `widget.json` to auto-generate Hub controls, preview directly in any browser, and share as self-contained folders.
+
+---
+
+## Gallery
+
+### Wallpapers
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <a href="wallpapers/aurora-night/README.md"><img src="wallpapers/aurora-night/thumbnail.png" alt="Aurora Nocturne" /></a><br />
+      <strong>Aurora Nocturne</strong><br />
+      <sub>4K seamless loop · aurora bars, ribbon &amp; constellation spectrum · dissolving star-dust lyrics</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="wallpapers/rain-glass/README.md"><img src="wallpapers/rain-glass/thumbnail.png" alt="Rainy Record Shop" /></a><br />
+      <strong>Rainy Record Shop</strong><br />
+      <sub>Rain-on-glass refraction · layered city bokeh · behind-glass &amp; surface audio spectrum</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="wallpapers/spectrum-bars/README.md"><img src="wallpapers/spectrum-bars/thumbnail.png" alt="Spectrum Bars" /></a><br />
+      <strong>Spectrum Bars</strong><br />
+      <sub>Clean reference Wallpaper Package v1 · ready to fork and customize</sub>
+    </td>
+  </tr>
+</table>
+
+### Transparent Desktop Widget
+
+<table>
+  <tr>
+    <td width="42%">
+      <a href="widgets/now-playing/README.md"><img src="widgets/now-playing/thumbnail.png" alt="Transparent Spectrum Widget" /></a>
+    </td>
+    <td width="58%">
+      <strong>Transparent Spectrum Widget</strong> (<code>widgets/now-playing</code>)<br /><br />
+      Floating, click-through-ready WebGL2 spectrum widget with 39 manifest-driven controls: horizontal and radial fan layouts, frequency-band mirroring, bar / line / area / dot renderers, and multi-scale GPU bloom. Remembers independent sizes per layout and follows the active audio source automatically.
+    </td>
+  </tr>
+</table>
+
+---
+
+## Hub Interface
+
+Manage installed wallpapers, tweak live manifest parameters, toggle up to four desktop widgets, switch audio capture sources, and flip between Light and Dark themes (`Alt+T`) from a single compact Qt window that stays quietly in the system tray.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/hub-light.png" alt="muse Hub Light Theme" /><br />
+      <sub>Light Theme</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/hub-dark.png" alt="muse Hub Dark Theme" /><br />
+      <sub>Dark Theme</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Create with AI Agents
+
+`muse` is designed to collaborate directly with coding and creative AI agents—no C++ build environment required for creating wallpapers, widgets, or rendered videos.
+
+| Step | Bundled Skills | What Happens |
+| --- | --- | --- |
+| **1. Design** | [`muse-design`](.agents/skills/muse-design/SKILL.md) | Describe the mood, layout, and music reaction you want. The agent interviews you to lock down composition, palette, and parameter structure before writing code. |
+| **2. Create** | [`muse-wallpaper-loop`](.agents/skills/muse-wallpaper-loop/SKILL.md) · [`muse-wallpaper`](.agents/skills/muse-wallpaper/SKILL.md) · [`muse-widget`](.agents/skills/muse-widget/SKILL.md) | Produce seamless video loops or implement self-contained HTML/CSS/JS/WebGL2 Wallpaper and Widget Packages with manifest-driven Hub controls. |
+| **3. Control & Render** | [`muse-control`](.agents/skills/muse-control/SKILL.md) · [`muse-render`](.agents/skills/muse-render/SKILL.md) | Connect directly to the running `muse.exe` via its **in-process Streamable HTTP MCP server** to validate and install packages, apply wallpapers, live-tune parameters, capture real rendered frames, inspect JS errors, and export offline MP4 videos. |
+
+> **Local-only Security Boundary**: The built-in MCP server binds exclusively to `127.0.0.1` and authenticates every request with a random Bearer token stored in an owner-only `%LOCALAPPDATA%/muse/mcp.json` file. Full protocol details live in [docs/muse-mcp.md](docs/muse-mcp.md).
+
+---
+
+## Quick Start
+
+### Option 1: Portable Windows Build (Releases)
+
+Prebuilt Windows 10/11 x64 portable ZIP archives (bundling Qt 6.12.1, Qt WebEngine, and MSVC Runtime—no WebView2 needed) will be published on **[GitHub Releases](https://github.com/Italink/muse/releases)** once tagged.
+
+1. Download and extract the ZIP archive into any folder (keep `muse.exe` together with `hub/`, `wallpapers/`, `widgets/`, and Qt runtime folders).
+2. Double-click `muse.exe` and play music—your desktop reacts immediately.
+3. See [docs/muse-preview-readme.md](docs/muse-preview-readme.md) for everyday usage, adding custom packages, and connecting an AI agent.
+
+### Option 2: Build from Source (Windows 10/11 x64)
+
+Prerequisites: **MSVC 2022+ (Visual Studio Developer PowerShell x64)**, **CMake 3.25+**, **Ninja**, **Qt 6.12.1 MSVC x64** (Widgets, Network, WebChannel, Positioning, Declarative), and the matching **Qt WebEngine 6.140.0 Extension**.
 
 ```powershell
+# Build muse desktop app and run automated tests
+.\tools\build-muse.ps1 -QtRoot <path-to-Qt-6.12.1-msvc2022_64> -EnableTests
+ctest --test-dir build/muse-qt --output-on-failure
+
+# Launch muse
+& .\build\muse-qt\apps\muse\Release\muse.exe
+```
+
+You can also set `MUSE_QT_ROOT` (or `QTDIR`) and omit `-QtRoot`. For optional 4-stem separation builds (`-StemBundle`), preview smoke tests, and ZIP packaging (`tools/package-muse.ps1`), see [apps/muse/README.md](apps/muse/README.md).
+
+---
+
+## For Developers: C++17 SDK & Algorithm Console
+
+Under the hood, `muse` ships a standalone C++17 audio analysis engine (`muse::muse`) and optional stem separation module (`muse::Stems`) with **zero Qt or Windows header dependencies** in the public API.
+
+```cpp
+#include <spectrum/Session.h>
+
+spectrum::AudioSession session;
+auto reader = session.reader();
+
+if (auto started = session.start(spectrum::Source::systemOutput()); !started) {
+    showError(started.error().message);
+}
+
+spectrum::ConfigPatch patch;
+patch.spectrum.peakWidth = 2;
+session.configure(patch);
+
+const auto& state = reader.read();
+```
+
+### Build & Install Core C++ SDK (No Qt Required)
+
+```powershell
+cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF
+cmake --build build/core --parallel 8
+cmake --install build/core --prefix build/sdk
+```
+
+Consume via CMake with `find_package(muse CONFIG REQUIRED)` and link `muse::muse` (or `muse::Stems` when built with `-DSPECTRUM_BUILD_STEMS=ON`).
+
+### Algorithm Console (DSP & Stems Workbench)
+
+The repository also includes a Qt Widgets Algorithm Console (`examples/algorithmconsole/`) for inspecting live spectra, rhythm trackers, microphone/mixed capture, GSMTC lyrics, and 4-stem separation presets:
+
+```powershell
+# In Visual Studio Developer PowerShell x64 with QTDIR set
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure
@@ -35,98 +194,24 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 & .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe
 ```
 
-部署脚本在 `windeployqt` 后递归补齐源码 Qt 的非系统 DLL（包括 Zstandard 和 ICU），并复制 MSVC runtime；部署完成后可直接双击启动，无需开发环境的 PATH。其他构建目录可通过 `-Executable <AlgorithmConsole.exe 路径>` 指定。
+### Repository Map & Documentation
 
-默认捕获 multimedia 默认输出设备。在“输出设备”中可选择扬声器、耳机或虚拟输出；“跟随系统默认”会随默认输出变化重连。指定设备断开时保留绑定并等待恢复，不改变 Windows 的默认音频设置。
+| Path | Description |
+| --- | --- |
+| [`apps/muse/`](apps/muse/README.md) | Qt 6.12 desktop host, Hub UI, Windows desktop & GSMTC adapters, MCP server, offline renderer |
+| [`wallpapers/`](wallpapers/README.md) · [`widgets/`](widgets/README.md) | Open Wallpaper & Widget Package specifications and reference packages |
+| [`.agents/skills/`](.agents/skills/muse-design/SKILL.md) | Bundled agent skills for design, loop creation, implementation, MCP control, and offline rendering |
+| [`include/spectrum/`](include/spectrum/) · [`engine/muse/`](engine/muse/) | Core C++17 audio capture, playback, spectrum, and rhythm analysis SDK (`muse::muse`) |
+| [`engine/musestems/`](engine/musestems/native/README.md) | Optional native C++ / ONNX Runtime / DirectML 4-stem separation module (`muse::Stems`) |
+| [`examples/algorithmconsole/`](examples/algorithmconsole/stems/README.md) | Qt Widgets DSP & 4-stem workbench |
+| [`docs/design/`](docs/design/realtime-core.md) · [`docs/adr/`](docs/adr/) | API design docs (`realtime-core`, `realtime-session`, `rhythm-frame`, `stems-api`, `now-playing`, `microphone-capture`) and Architecture Decision Records |
+| [`CONTEXT.md`](CONTEXT.md) | Canonical domain terminology shared across code, docs, and skills |
 
-系统输出模式增加“正在播放”面板，通过 GSMTC 显示播放器上报的曲名、歌手、封面和进度，支持自动或手动选择 Media Session。歌词优先查询 QQ 音乐、网易云音乐，再由 LRCLIB 补充，逐行高亮并显示来源；缺少歌词或播放位置时降级展示。媒体信息与输出设备混音分别处理，完整说明和验证命令见[当前播放信息与歌词](docs/design/now-playing.md)。
+---
 
-音源切到“麦克风”可实时分析默认或指定输入设备，复用同一频谱、节奏与效果配置。SDK 使用 `Source::microphone()` 或 `Source::microphone(endpointId)`，设备列表通过 `audioInputDevices()` 获取；完整说明见[麦克风采集](docs/design/microphone-capture.md)。
+## License & Community
 
-音源切到“混合采集（输出 + 输入）”后，可分别选择输出和输入设备。两路 PCM 对齐后进入同一套频谱和节奏分析。SDK 使用 `Source::mixed(outputEndpointId, inputEndpointId)`，省略任一 ID 时跟随对应方向的 Windows 默认设备。详见[统一音频会话](docs/design/realtime-session.md#混合采集)。
-
-Qt 的“实时四轨分离”页使用进程内 C++ / ONNX Runtime / DirectML，无 Python 分析服务。性能选择统一为低延迟 / 平衡 / 质量，对应约 0.5 / 1 / 2 s 历史；默认平衡，由 SDK 同时配置处理周期和队列上限。旧模型质量与资源挡位入口已移除，仍支持按需四轨频谱、节奏和对齐录音。详见[分轨部署](examples/algorithmconsole/stems/README.md)与[三个性能挡位](docs/design/stem-performance-presets.md)。
-
-效果面板默认256柱，可调柱数（16–2048，支持任意整数）、频段、峰宽、幅度曲线、谷底阈值、原生谱体比例和变窗响应，支持一键恢复确认默认值。修改参数自动响应，同一次界面刷新中的修改合并提交，由库内 Analysis Tick 统一应用。调参保留音乐播放位置；改变布局或观察窗重新积累频谱，独立节奏继续跟踪。面板显示准备、等待输入及实际应用状态；暂停时可修改目标，恢复输入后生效。
-
-“打开音乐”默认进入系统 Music 文件夹。Ogg Vorbis（`.ogg/.oga`，单/双声道）无需额外 codec；其他文件格式由系统 Media Foundation 决定。文件上限十分钟，支持暂停、片段、循环和无声预览。完整解码只用于播放缓存，频谱随播放位置实时分析。
-
-```powershell
-& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --file 'C:\Music\music.ogg'
-& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --output-device '{0.0.0.00000000}.{endpoint-guid}'
-& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --microphone
-& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --input-device '{0.0.1.00000000}.{endpoint-guid}'
-& .\build\windows-msvc-release\examples\algorithmconsole\AlgorithmConsole.exe --mixed
-```
-
-## 公共 C++ 接口
-
-可选分轨入口 [Stems.h](include/spectrum/Stems.h) 提供 `StemAnalyzer`，按“声部＋Feature”订阅，音频另用 `audioReader()` 读取。Qt 已使用该接口，并提供声部与特征筛选；多 reader 共享按需计算。仅构建原生 module 不需要 Qt，链接 `muse::Stems`；完整语义与安装用法见 [StemAnalyzer 接口](docs/design/stems-api.md)。
-
-性能配置使用 `StemPerformance::LowLatency / Balanced / Quality`，包内对应 `Start-LowLatency.cmd / Start-Balanced.cmd / Start-Quality.cmd`。旧慢 mask 路线已从公开配置移除。
-
-
-正式入口位于 [Realtime.h](include/spectrum/Realtime.h) 和 [Session.h](include/spectrum/Session.h)，不依赖 Qt 或 Windows 头文件。PCM 分析、每线程独立 reader、节奏事件和热配置见[实时核心](docs/design/realtime-core.md)，托管音源、错误与迁移约定见[统一会话](docs/design/realtime-session.md)。
-
-```cpp
-#include <spectrum/Realtime.h>
-
-spectrum::AudioAnalyzer analyzer({48000, 2});
-auto reader = analyzer.reader();
-analyzer.push(interleavedFloatPcm, frameCount);
-const auto& frame = reader.read();
-```
-
-分析器输入为 interleaved float PCM；`push/reset` 由一个指定线程串行使用，每个读取线程持有自己的 reader。返回引用有效到该 reader 下一次读取、移动或销毁；后台不会修改其缓存。最多 16 个用户 reader，独立消费最近 256 条节奏事件并报告丢失。默认输出 256 个 log bands，40–12000 Hz，hop 为 256 samples。输出柱高位于 [0, 1]，低采样率下实际频带受 Nyquist 限制。多声道分别分析后平均功率，反相立体声不会在分析前抵消。
-
-`frame.rhythm` 提供原始低/中/高频能量、音头/重音状态、节拍状态与可选 BPM/相位估计，`frame.events` 提供本次读取期间的类型化事件。节奏使用显示处理前的 FFT power，显示调参和布局重建不会重置已跟踪节奏。Qt 已提供节奏面板；积累数秒且证据足够后才显示 BPM。算法来源与局限见 [RhythmFrame 说明](docs/design/rhythm-frame.md)。
-
-```cpp
-#include <spectrum/Session.h>
-
-spectrum::AudioSession session;
-auto reader = session.reader();
-const auto started = session.start(spectrum::Source::systemOutput());
-if (!started) { showError(started.error().message); }
-
-spectrum::ConfigPatch patch;
-patch.spectrum.peakWidth = 2;
-const auto accepted = session.configure(patch);
-
-const auto& state = reader.read();
-session.stop();
-```
-
-会话构造后停止，启动音源后自行驱动分析。控制命令可跨线程调用，每个读取线程使用独立 reader；销毁前需结束其他成员调用。stop 同步等待旧任务释放，可重复调用并再次启动。暂停期间可准备参数，恢复后在库内 Tick 应用；停止保留目标。循环、重播和换源产生新 streamId，reader 与配置保留。设备运行错误进入 `input.error` 并自动重试，文件错误等待新的请求。`SpectrumAnalyzer`、`SourceConfig` 和会话 `snapshot()` 适配入口继续可用。
-
-仅构建库不需要 Qt：
-
-```powershell
-cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPECTRUM_BUILD_DEMOS=OFF -DBUILD_TESTING=OFF
-cmake --build build/core --parallel 8
-cmake --install build/core --prefix build/sdk
-```
-
-安装后使用 `find_package(muse CONFIG REQUIRED)`，链接 `muse::muse`，并将安装目录加入 `CMAKE_PREFIX_PATH`。静态依赖由 target 传递。公共头路径统一为小写目录，例如 `<spectrum/Session.h>`。
-
-## 验证与打包
-
-普通 CTest 不依赖真实设备或用户音乐，包含确认输出逐帧对照、分块一致性、反相声道、静音收敛、reset、输入校验，以及文件/会话生命周期和 Qt 启动检查。
-
-Release 默认启用运行时 CPU 检测的四频带 AVX2 和可用时的 IPO/LTCG，不支持 AVX2 时自动回退。统一入口处理 30 秒 48 kHz stereo 的交付复测为 0.333 秒；额外 4 reader、双控制线程和热配置为 0.476 秒。稳态及配置应用的分析线程 C++ new/delete 检查为 0。读取复用 reader 缓存；创建 reader 和布局准备属于非实时操作。实际尾部耗时与测量边界见[统一会话说明](docs/design/realtime-session.md)。
-
-```powershell
-cmake --build --preset windows-msvc-release --target museCheck
-& .\build\windows-msvc-release\tests\museCheck.exe --benchmark
-& .\build\windows-msvc-release\tests\museCheck.exe --hardware 300
-.\tools\package.ps1 -QtSource <Qt 源码目录>
-```
-
-打包脚本完成构建、测试、安装、Qt 插件与运行库部署，并收集依赖授权和对应项目源码。产物位于 `build/dist/`，解压后运行 `bin/AlgorithmConsole.exe`；manifest 记录源版本和文件 SHA256。用户音乐与未跟踪文件不进入包。参考 fixture 说明见 [tests/fixtures/README.md](tests/fixtures/README.md)。
-
-## 开源许可与贡献
-
-- **主许可证**：本项目源码采用 **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**，完整协议原文见 [LICENSE](LICENSE)。
-- **第三方许可与声明**：依赖库、字体、图标与运行时授权见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)。
-- **参与贡献**：构建流程、编码规范与提交要求见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- **安全与隐私**：安全边界及漏洞报告方式见 [SECURITY.md](SECURITY.md)。
+- **License**: Distributed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE).
+- **Third-Party Notices**: Full license texts, attribution records, and packaging compliance details are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
+- **Contributing**: Development setup, coding style (`.clang-format`), and PR guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Security**: Security boundaries and vulnerability reporting instructions are in [SECURITY.md](SECURITY.md).

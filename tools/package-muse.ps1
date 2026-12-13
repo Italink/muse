@@ -28,7 +28,7 @@ if ($LASTEXITCODE) { throw 'Could not read the source revision.' }
 $changes = git -C $repository status --porcelain
 if ($LASTEXITCODE) { throw 'Could not read the working tree status.' }
 $sourcePaths = @(
-    'CMakeLists.txt', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md',
+    'CMakeLists.txt', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md', 'SECURITY.md',
     'AGENTS.md', 'CONTEXT.md', 'cmake', 'apps/muse', 'engine', 'include', 'tests',
     'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper', '.agents/skills/muse-wallpaper-loop',
     '.agents/skills/muse-control', '.agents/skills/muse-design', '.agents/skills/muse-render',
