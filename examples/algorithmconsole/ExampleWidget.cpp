@@ -8,6 +8,24 @@
 #include <cmath>
 
 namespace {
+double dotOpacity(double intensity)
+{
+    // Monotone cubic (PCHIP) through (0, 0), (0.3, 0.5), (0.7, 0.9), (1, 1).
+    static constexpr double x[] = {0.0, 0.3, 0.7, 1.0};
+    static constexpr double y[] = {0.0, 0.5, 0.9, 1.0};
+    static constexpr double m[] = {1.9524, 1.2651, 0.4884, 0.0476};
+    const double v = std::clamp(intensity, 0.0, 1.0);
+    int k = 0;
+    while (k < 2 && v > x[k + 1])
+        ++k;
+    const double h = x[k + 1] - x[k];
+    const double t = (v - x[k]) / h;
+    const double t2 = t * t, t3 = t2 * t;
+    const double value = (2 * t3 - 3 * t2 + 1) * y[k] + (t3 - 2 * t2 + t) * h * m[k] +
+                         (-2 * t3 + 3 * t2) * y[k + 1] + (t3 - t2) * h * m[k + 1];
+    return std::clamp(value, 0.0, 1.0);
+}
+
 class SpectrumView : public QWidget {
 public:
     spectrum::SpectrumResult frame;
@@ -23,7 +41,8 @@ public:
         painter.fillRect(rect(), QColor("#14212b"));
         painter.setPen(QColor("#a8bcca"));
         painter.drawText(20, 28, "变窗 · 重叠覆盖");
-        const QRectF area(20, 48, width() - 40, height() - 90);
+        const double dotRow = std::max(18.0, (width() - 40.0) / std::max<size_t>(1, frame.heights.size()) * .7 + 10);
+        const QRectF area(20, 48, width() - 40, height() - 90 - dotRow);
         painter.setPen(QColor("#263b47"));
         for (int i = 0; i <= 4; ++i)
             painter.drawLine(QPointF(area.left(), area.bottom() - area.height() * i / 4),
@@ -41,12 +60,20 @@ public:
                                     step * .7,
                                     value * area.height()));
         }
+        const double dotY = area.bottom() + dotRow / 2 + 2;
+        const double radius = step * .35;
+        for (int i = 0; i < count; ++i) {
+            QColor color("#70dcc4");
+            color.setAlphaF(dotOpacity(frame.heights[i]));
+            painter.setBrush(color);
+            painter.drawEllipse(QPointF(area.left() + step * (i + .5), dotY), radius, radius);
+        }
         painter.setPen(QColor("#8ea7b8"));
         for (int i = 0; i < count; i += std::max(1, count / 8)) {
             const double hz = frame.frequenciesHz[i];
             const QString text =
                 hz >= 1000 ? QString::number(hz / 1000, 'g', 2) + "k" : QString::number(hz, 'f', 0);
-            painter.drawText(QRectF(area.left() + i * step - 10, area.bottom() + 10, 60, 20), text);
+            painter.drawText(QRectF(area.left() + i * step - 10, area.bottom() + dotRow + 10, 60, 20), text);
         }
     }
 };
