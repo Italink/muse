@@ -67,8 +67,10 @@ add_custom_target(museAppAssets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/widgets/README.md" "${app_output}/widgets/README.md"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-control" "${app_output}/.agents/skills/muse-control"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-design" "${app_output}/.agents/skills/muse-design"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-render" "${app_output}/.agents/skills/muse-render"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper" "${app_output}/.agents/skills/muse-wallpaper"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper-loop" "${app_output}/.agents/skills/muse-wallpaper-loop"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-widget" "${app_output}/.agents/skills/muse-widget"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/docs/agents" "${app_output}/docs/agents"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/docs/adr" "${app_output}/docs/adr"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/docs/muse-mcp.md" "${app_output}/docs/muse-mcp.md"
@@ -82,7 +84,8 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/widgets/now-playing" DESTINATION "${CMA
 install(FILES "${PROJECT_SOURCE_DIR}/wallpapers/README.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/wallpapers")
 install(FILES "${PROJECT_SOURCE_DIR}/widgets/README.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/widgets")
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/.agents/skills/muse-control" "${PROJECT_SOURCE_DIR}/.agents/skills/muse-design"
-                  "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper" "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper-loop"
+                  "${PROJECT_SOURCE_DIR}/.agents/skills/muse-render" "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper"
+                  "${PROJECT_SOURCE_DIR}/.agents/skills/muse-wallpaper-loop" "${PROJECT_SOURCE_DIR}/.agents/skills/muse-widget"
         DESTINATION "${CMAKE_INSTALL_BINDIR}/.agents/skills")
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/docs/agents" "${PROJECT_SOURCE_DIR}/docs/adr" DESTINATION "${CMAKE_INSTALL_BINDIR}/docs")
 install(FILES "${PROJECT_SOURCE_DIR}/docs/muse-mcp.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/docs")

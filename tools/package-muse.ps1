@@ -30,7 +30,7 @@ if ($LASTEXITCODE) { throw 'Could not read the working tree status.' }
 $sourcePaths = @(
     'CMakeLists.txt', 'LICENSE', 'README.md', 'AGENTS.md', 'CONTEXT.md', 'cmake', 'apps/muse', 'engine', 'include', 'tests',
     'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper', '.agents/skills/muse-wallpaper-loop',
-    '.agents/skills/muse-control', '.agents/skills/muse-design',
+    '.agents/skills/muse-control', '.agents/skills/muse-design', '.agents/skills/muse-render',
     'widgets/README.md', 'widgets/now-playing', '.agents/skills/muse-widget',
     '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT', '3rdparty/qt-release',
     'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'docs/muse-mcp.md', 'tools/build-muse.ps1',

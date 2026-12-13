@@ -26,14 +26,18 @@ Host 识别数值设置 `windowWidth` 和 `windowHeight`。声明后可以修改
 
 ## Web Bridge
 
-注册 `window.muse` 的 `message` 监听后发送 `{type: 'ready', version: 1}`。Host 使用同一个 C++ Engine 为挂件和壁纸提供音频数据，媒体数据按需求提供。
+注册 `window.muse` 的 `message` 监听后发送 `{"type": "ready", "version": 1, "capabilities": {"frameClock": true, "parallelSlice": true}}`，显式声明支持宿主 **帧时钟（Frame Clock）**（以及可选的多 Worker 切片并行能力 `parallelSlice`）。Host 使用同一个 C++ Engine 为挂件和壁纸提供音频数据与统一帧时钟，媒体数据按需求提供。未声明 `capabilities.frameClock: true` 的挂件包在 **离线渲染（Offline Rendering）** 中会被直接拒绝。
 
 Manifest 可声明 `media: false`，表示纯音频可视化内容不消费媒体/歌词，此时不计入媒体订阅需求，也不接收媒体消息。省略时保持旧包的媒体行为。该字段必须是 boolean；不会影响壁纸或其他包自己的媒体订阅。
 
+- `frame` v1 继承 [Wallpaper 宿主帧时钟](../wallpapers/README.md#宿主帧时钟frame-clock) 契约：包含 `mode`（`"realtime"` 或 `"offline"`）、单调递增时间戳 `timestamp`（秒）与帧间隔 `delta`（秒）；离线模式额外携带 `frameIndex`，采用 **`1-rAF` 配合宿主帧交换事件的确定性同步契约**——挂件完成当帧全部绘制（WebGL 建议 `gl.flush()`）后等待一次 `requestAnimationFrame` 并回复 `{"type": "frameDone", "version": 1, "frameIndex": <n>}`。
+- **切片并行与静默预热（可选）**：当挂件视觉状态仅依赖当前时间戳或可在 `1–2 s` 内收敛的因果滤波（无从 `t = 0` 持续累积的无衰减状态）时，可声明 `ready.capabilities.parallelSlice: true`（默认 `false`）。收到离线预热帧（`mode === "offline" && warmup === true`）时，仅用当帧音频、`mediaPosition`、`timestamp` 与 `delta` 推进因果状态数学，跳过 Canvas/WebGL 重绘与 `requestAnimationFrame`，直接回复 `{"type": "frameDone", "version": 1, "frameIndex": <n>}`；进入正式输出帧后再完整绘制。
+- 宿主模式下，挂件的频谱 **时间响应（Temporal Response）**、**峰值标记（Peak Marker）**、同步歌词推演与过渡动效必须严格消费宿主 `timestamp` 与 `delta`，不得使用墙钟 `requestAnimationFrame` 循环、`performance.now()`、`Date.now()`、超时 watchdog 或墙钟 CSS `animation` / `transition`。仅在无宿主 Bridge 的独立浏览器预览中回退到 `requestAnimationFrame` 驱动同一套内部 `step(timestamp, delta)` 逻辑。
+- 离线模式下目标视频帧率覆盖挂件自身的 `frameRate` 节流，挂件不得跳过任何离线帧。实时模式下挂件可在静音且画面完全静止时发送 `{"type": "frameClock", "version": 1, "idle": true}` 让 Host 暂停推送帧时钟，并在异步重绘需求产生时发送 `idle: false`；音频恢复、设置/主题/视口变化或尺寸调整时 Host 会自动唤醒。
 - `audio` v1 的 `bands`、`streamId` 和 `source` 继承 [Wallpaper Web Bridge](../wallpapers/README.md) 契约，随当前频谱源更新。
 - `settings` v1 在就绪、编辑或恢复默认后提供完整 `values`。
 - `media` v1 提供 `title`、`artist`、`album` 和封面 `cover`。封面可用时为 `data:` URL。
-- 消费媒体且声明并启用布尔设置 `showLyrics` 后，Host 为挂件提供 LRC `lyrics`、查询完成状态 `lyricsResolved` 和 `mediaPosition` v1。歌词与壁纸共享已有查询，按 Media Playback Position 选取当前行；纯频谱示例不请求这些内容。
+- 消费媒体且声明并启用布尔设置 `showLyrics` 后，Host 为挂件提供 LRC `lyrics`、查询完成状态 `lyricsResolved` 和 `mediaPosition` v1。歌词与壁纸共享已有查询，按 Media Playback Position 与宿主帧时钟推演选取当前行；纯频谱示例不请求这些内容。
 - `theme` 的 `light` 布尔值与 Hub 主题同步。
 
 ## 可选渲染扩展（Bridge v1）

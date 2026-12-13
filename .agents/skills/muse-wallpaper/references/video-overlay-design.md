@@ -26,13 +26,16 @@
 - **逐像素风蚀消散（如《对马岛之魂》风感）**：
   - **精确 DOM 逐字测量**：旧句替换前用 `Range.getBoundingClientRect()` 逐字读取实际 DOM 渲染坐标与宽度，并按特效 `<canvas>` 实际 `getBoundingClientRect()` 的 `scaleX / scaleY` 映射后逐字绘制到离屏画布，彻底消除 Canvas `letterSpacing`、字体回退与高 DPI 分数像素缩放造成的宽度偏差。
   - **分层配额防右半段截断**：采样离屏画布关闭 `shadowBlur` 获取纯净笔画，将有机噪点风蚀波分为时间桶（如 64 桶），按各桶有效笔画像素占比**预先分层分配粒子配额**，确保从首字最左到末字最右 `0%–100%` 均匀剥离，避免全局粒子上限在半句处提前打满。
-  - **边散边现与漂移方向**：粒子朝远离主体的暗空飘散并淡出；新句延迟约 `200–260 ms` 从柔光中凝结浮现，兼顾快歌卡拍与飘散余韵，并在 Hub 提供独立开关。
+  - **边散边现与漂移方向**：粒子朝远离主体的暗空飘散并淡出；粒子运动与新句延迟约 `200–260 ms` 的凝结浮现必须统一消费宿主 **帧时钟（Frame Clock）** 的 `delta`（禁止用 `performance.now()`、`setTimeout` 或墙钟 CSS `animation` / `transition` 驱动），兼顾快歌卡拍与飘散余韵，并在 Hub 提供独立开关。
 
-## 5. 视频层、媒体层解耦与空态
+## 5. 视频层、媒体层解耦与帧时钟同步
 
-- **首帧瞬切防双影**：同源 `poster` 仅用于视频就绪前兜底与关闭动态时的静帧；`<video>` 在 `loadeddata` 后立即切显，不做数百毫秒的 `opacity` 慢速淡入，避免视频已起播而透明度未满导致人物发丝双曝光重影。
-- **时钟严格解耦**：手动 `videoSpeed`（如 `0.25×–4.0×`）与 `videoMotion` 只作用于背景视频，绝不干扰同步歌词依赖的 **Media Playback Position**；`document.hidden` 或宿主暂停时立刻停播视频并停止空闲 `rAF`。
-- **静音、暂停与纯音乐空态**：静音且无播放、或播放器暂停（`playing: false` 且无声）时，前景平滑淡出还原纯动态夜景并停绘 Canvas；有声但无歌词（纯音乐、前奏、未匹配 LRC）时保留频谱与轻题签、自动过滤 LRC 作词/作曲制作人署名行且不显示“暂无歌词”提示。
+- **首帧瞬切防双影**：同源 `poster` 仅用于视频就绪前兜底与关闭动态时的静帧；`<video>` 在 `loadeddata` 后立即切显，不做数百毫秒的墙钟 `opacity` 慢速淡入，避免视频已起播而透明度未满导致人物发丝双曝光重影，也避免违背宿主帧时钟约束。
+- **实时与离线时钟严格解耦**：
+  - 实时模式下，手动 `videoSpeed`（如 `0.25×–4.0×`）与 `videoMotion` 只作用于背景视频，绝不干扰同步歌词依赖的 **Media Playback Position**；`document.hidden` 或宿主暂停时立刻暂停视频，完全静止时发送 `{"type":"frameClock","version":1,"idle":true}` 暂停宿主时钟推送（仅无宿主 Bridge 的独立浏览器预览中停止回退 `rAF`）。
+  - 离线模式（`mode === "offline"`）下必须暂停 `<video>` 自动播放（`video.pause()`、`video.loop = false`），优先使用 **WebCodecs `VideoDecoder` 流式顺序解码**（例如参考 `wallpapers/aurora-night/offline-video.js`）按宿主 `timestamp * videoSpeed` 对视频时长取模定位到目标源帧：同源帧复用执行 `0` 次解码，相邻帧 `O(1)` 顺序吐帧，切忌在 GOP 中途逐帧 `flush()`，并在窗口滑过与页面销毁时立即调用 `VideoFrame.close()` 防止显存泄漏（仅在非 WebM 或不支持 WebCodecs 时回退 `<video>.currentTime` + `seeked`）。常规离线帧完成绘制后等待**一次** `requestAnimationFrame` 即回执 `{"type":"frameDone","version":1,"frameIndex":<n>}`；所有前景动效（星空、频谱、歌词进场/淡出与粒子消散）均忽略壁纸自身 `frameRate` 节流并严格按宿主 `timestamp` / `delta` 推进。
+  - **多 Worker 切片并行与静默预热**：若全部程序化氛围层与粒子相位的更新均仅依赖当前时间戳或可在 `1–2 s` 内收敛的因果状态（避免从 `t = 0` 持续累加的离散步进计数或路径积分），在就绪握手中声明 `capabilities: { frameClock: true, parallelSlice: true }`；收到 `warmup: true` 的离线帧时，仅推进音频频谱、星空节奏与歌词/粒子数学状态，跳过视频解码、Canvas 重绘与 `requestAnimationFrame` 并立即回执 `frameDone`。
+- **静音、暂停与纯音乐空态**：静音且无播放、或播放器暂停（`playing: false` 且无声）时，前景按宿主帧时钟 `delta` 平滑淡出还原纯动态夜景并停止重绘 Canvas；有声但无歌词（纯音乐、前奏、未匹配 LRC）时保留频谱与轻题签、自动过滤 LRC 作词/作曲制作人署名行且不显示“暂无歌词”提示。
 
 ## 6. Hub 参数树与大体积视频包实机迭代
 
