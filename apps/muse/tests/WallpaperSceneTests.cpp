@@ -63,8 +63,9 @@ int main(int argc, char** argv)
     view.setWindowTitle("muse Wallpaper QA");
     view.show();
     QTimer audio;
-    bool ready = false, live = true, steady = false;
+    bool ready = false, live = true, steady = false, pageReportedIdle = false;
     int frame = 0;
+    double clockSeconds = 0.0;
     const auto artwork = [](bool warm) {
         QImage image(256, 256, QImage::Format_RGB32);
         QPainter painter(&image);
@@ -96,16 +97,21 @@ int main(int argc, char** argv)
         view.post({{"type", "mediaPosition"}, {"version", 1}, {"position", 1}, {"duration", 120}, {"playing", false}, {"rate", 1}});
     };
     QObject::connect(&audio, &QTimer::timeout, &app, [&] {
-        if (!ready || !live) return;
-        nlohmann::json bands = nlohmann::json::array();
-        for (int i = 0; i < 256; ++i) {
-            const auto p = i / 255.0;
-            const auto t = steady ? 1.0 : frame * 0.016;
-            const auto a = 0.1 + 0.75 * std::pow(std::max(0.0, std::sin(p * 17 + t * 1.8)), 8);
-            const auto envelope = 0.25 + 0.55 * std::pow(std::sin(p * 3.14159265), 2);
-            bands.push_back(a * envelope);
+        if (!ready) return;
+        const double delta = clockSeconds == 0.0 ? 0.0 : 0.016;
+        if (live) {
+            nlohmann::json bands = nlohmann::json::array();
+            for (int i = 0; i < 256; ++i) {
+                const auto p = i / 255.0;
+                const auto t = steady ? 1.0 : frame * 0.016;
+                const auto a = 0.1 + 0.75 * std::pow(std::max(0.0, std::sin(p * 17 + t * 1.8)), 8);
+                const auto envelope = 0.25 + 0.55 * std::pow(std::sin(p * 3.14159265), 2);
+                bands.push_back(a * envelope);
+            }
+            view.post({{"type", "audio"}, {"version", 1}, {"streamId", "qa:1"}, {"bands", bands}, {"timeSeconds", frame++ * 0.016}});
         }
-        view.post({{"type", "audio"}, {"version", 1}, {"streamId", "qa:1"}, {"bands", bands}, {"timeSeconds", frame++ * 0.016}});
+        view.sendFrame(clockSeconds, delta);
+        clockSeconds += 0.016;
     });
     view.receive = [&](const nlohmann::json& message) {
         if (message.value("type", "") == "ready") {
@@ -113,6 +119,8 @@ int main(int argc, char** argv)
             view.post({{"type", "settings"}, {"version", 1}, {"values", values}});
             media("cool");
             audio.start(16);
+        } else if (message.value("type", "") == "frameClock" && message.value("version", 0) == 1 && message.contains("idle") && message["idle"].is_boolean()) {
+            pageReportedIdle = message["idle"].get<bool>();
         } else if (message.value("type", "") == "qa") {
             const auto op = message.value("op", "");
             if (op == "media") media(message.value("scene", "cool"));
@@ -152,6 +160,7 @@ int main(int argc, char** argv)
                 palette:window.museAmbient?.source === 'artwork',
                 mirror:settings.spectrumMirror && heights.every((v,i)=>Math.abs(v-heights[heights.length-1-i])<1e-8)}))", [&](const QVariant& value) {
                 const auto record = value.toMap();
+                check(view.supportsFrameClock(), "wallpaper declares frameClock capability");
                 check(record.value("mirror").toBool(),"wallpaper frequency mirror defaults to symmetric bands");
                 check(record.value("ambient").toBool() && record.value("lower").toBool(), "cinematic background and lower composition");
                 check(record.value("active").toBool() && record.value("palette").toBool(), "real Bridge drives spectrum and artwork palette");
@@ -184,7 +193,7 @@ int main(int argc, char** argv)
                 draws = record.value("frames").toInt(); phase = 2; pending = false; elapsed.restart();
             });
             else view.evaluate("window.museSceneStats.spectrumFrames", [&](const QVariant& value) {
-                check(value.toInt() == draws, "idle spectrum stops drawing");
+                check(value.toInt() == draws && pageReportedIdle, "idle spectrum stops drawing");
                 validation.stop(); app.exit(failures ? 1 : 0);
             });
         });

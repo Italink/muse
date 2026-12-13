@@ -14,8 +14,9 @@
   const frozenTime = query.has('time') && Number.isFinite(Number(query.get('time'))) ? Number(query.get('time')) : null;
   let gl, programs, cityTexture, photoTexture, bandTexture, environmentTexture, targets = [], vao, cityCanvas, bokeh;
   let filmTexture = null, exhibitGL = null;
-  let last = 0, rainTime = 17.4, sceneTime = 7.2, running = true, resizeDirty = true, cityDirty = true;
-  let frameHandle = 0, sampledAt = 0, sampledFrames = 0;
+  let last = null, rainTime = 17.4, sceneTime = 7.2, running = true, resizeDirty = true, cityDirty = true;
+  let frameHandle = 0, sampledAt = null, sampledFrames = 0, previewLastTime = null;
+  let offlineQueue = Promise.resolve();
   let fallbackContext = null, environmentDirty = true;
   function error(message) {
     stats.errors.push(String(message));
@@ -251,53 +252,97 @@
       ctx.beginPath(); ctx.ellipse(x, y, h * .0018, h * .0035, 0, 0, Math.PI * 2); ctx.stroke();
     }
   }
-  function render(ms) {
-    frameHandle = 0;
-    if (!running || document.hidden) return;
-    const now = ms / 1000;
+  function whenImageReady(image) {
+    if (!image || image.complete) return Promise.resolve();
+    return new Promise(resolve => {
+      const done = () => {
+        image.removeEventListener('load', done);
+        image.removeEventListener('error', done);
+        resolve();
+      };
+      image.addEventListener('load', done, {once: true});
+      image.addEventListener('error', done, {once: true});
+    });
+  }
+  function whenPhotosReady() {
+    return Promise.all([whenImageReady(window.rainCityPhoto), whenImageReady(window.rainEnvironmentPhoto)]);
+  }
+  function commitOfflineFrame() {
+    if (document.hidden) return Promise.resolve();
+    return new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  function schedulePreview() {
+    if (!preview || frameHandle || !running || document.hidden) return;
+    frameHandle = requestAnimationFrame(previewTick);
+  }
+  function step(timestamp, delta, mode = 'realtime') {
+    const offline = mode === 'offline';
+    if (!running || (!offline && document.hidden)) return;
     const interval = 1 / Number(settings.frameRate);
-    if (last && now - last < interval - .0006) {frameHandle = requestAnimationFrame(render); return;}
-    const start = performance.now();
-    const elapsed = last ? Math.max(0, now - last) : interval;
-    const dt = Math.min(.1, elapsed);
-    last = now;
-    if (preview) audio.receive(query.get('silent') === '1' ? {streamId: 'silent-preview', bands: []} : RainGlassAudio.synthetic(frozenTime ?? now), now);
-    audio.step(now, elapsed);
+    let elapsed = Math.max(0, Number(delta) || 0);
+    if (!offline) {
+      if (last !== null && timestamp - last < interval - (preview ? .0006 : .003)) {
+        if (preview) schedulePreview();
+        return;
+      }
+      if (last !== null) elapsed = Math.max(0, timestamp - last);
+    }
+    const dt = offline ? Math.max(0, elapsed) : Math.min(.1, elapsed);
+    last = timestamp;
+    if (preview) audio.receive(query.get('silent') === '1' ? {streamId: 'silent-preview', bands: []} : RainGlassAudio.synthetic(frozenTime ?? timestamp), timestamp);
+    audio.step(timestamp, elapsed, mode);
     const reaction = settings.musicReactive ? settings.reactivity : 0;
     rainTime += dt * settings.rainSpeed * (1 + reaction * (audio.energy * .18 + audio.pulse * .35));
     sceneTime += dt*(settings.sceneMotion?settings.motionAmount:0);
     try {
-      window.rainH3Street.clock(settings.sceneMotion,frozenTime);
+      if (!offline) window.rainH3Street.clock(settings.sceneMotion, timestamp, frozenTime);
       if (resizeDirty) resize();
       if (cityDirty) updateCity();
       if (environmentDirty && gl && !fallbackContext) updateEnvironment();
       const photoFrame=window.rainShowroom.frame(canvas.width/canvas.height);
-      exhibit.tick(now,photoFrame,settings);
-      if (fallbackContext) renderFallback(now,photoFrame); else renderGL(now,photoFrame);
+      exhibit.tick(timestamp,photoFrame,settings);
+      if (fallbackContext) renderFallback(timestamp,photoFrame);
+      else {
+        renderGL(timestamp,photoFrame);
+        if (offline && gl) gl.flush();
+      }
     } catch (failure) {
       if (!fallbackContext) fallback(failure.message);
       else error(failure.message);
     }
     stats.frames++;
-    stats.cpuMs = stats.cpuMs * .96 + (performance.now() - start) * .04;
-    if (now - sampledAt >= 1) {
-      stats.fps = (stats.frames - sampledFrames) / (now - sampledAt);
-      sampledAt = now; sampledFrames = stats.frames;
+    if (sampledAt === null) {
+      sampledAt = timestamp;
+      sampledFrames = stats.frames;
+    } else if (timestamp - sampledAt >= 1) {
+      stats.fps = (stats.frames - sampledFrames) / (timestamp - sampledAt);
+      sampledAt = timestamp; sampledFrames = stats.frames;
     }
-    frameHandle = requestAnimationFrame(render);
+    if (preview) schedulePreview();
+  }
+  function previewTick(ms) {
+    frameHandle = 0;
+    const timestamp = ms / 1000;
+    const delta = previewLastTime === null ? 0 : Math.min(0.1, Math.max(0, timestamp - previewLastTime));
+    previewLastTime = timestamp;
+    step(timestamp, delta, 'realtime');
   }
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault(); running = false; stats.contextLosses++;
-    cancelAnimationFrame(frameHandle);
+    if (frameHandle) { cancelAnimationFrame(frameHandle); frameHandle = 0; }
   });
   canvas.addEventListener('webglcontextrestored', () => {
-    try {initializeGL(); running = true; last = 0; frameHandle = requestAnimationFrame(render);} catch (failure) {fallback(failure.message); running = true; frameHandle = requestAnimationFrame(render);}
+    try {initializeGL(); running = true; last = null; if (preview) schedulePreview();} catch (failure) {fallback(failure.message); running = true; if (preview) schedulePreview();}
   });
   window.addEventListener('resize', () => {resizeDirty = true;});
   window.addEventListener('rain-city-ready', () => {cityDirty = true;});
   window.addEventListener('rain-environment-ready', () => {environmentDirty = true;});
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && running && !frameHandle) {last = 0; frameHandle = requestAnimationFrame(render);}
+    if (!document.hidden && running) {
+      last = null;
+      previewLastTime = null;
+      if (preview) schedulePreview();
+    }
   });
   window.museRain = Object.freeze({
     snapshot: () => ({...stats, errors: [...stats.errors], width: canvas.width, height: canvas.height, rainTime,sceneTime,streetFilm:window.rainH3Street.state(),
@@ -310,10 +355,26 @@
     bridge.addEventListener('message', ({data}) => {
       if (data?.version !== 1) return;
       if (data.type === 'settings' && data.values && typeof data.values === 'object') updateSettings(data.values);
-      else if (data.type === 'audio') audio.receive(data, performance.now() / 1000);
-      else if (data.type === 'media' || data.type === 'mediaPosition') exhibit.receive(data, performance.now()/1000);
+      else if (data.type === 'audio') audio.receive(data, null);
+      else if (data.type === 'media' || data.type === 'mediaPosition') exhibit.receive(data, null);
+      else if (data.type === 'frame' && Number.isFinite(data.timestamp) && Number.isFinite(data.delta)) {
+        if (data.mode === 'offline') {
+          const frameIndex = data.frameIndex;
+          const ts = data.timestamp;
+          const dt = data.delta;
+          offlineQueue = offlineQueue.then(async () => {
+            await Promise.all([whenPhotosReady(), exhibit.whenReady(), window.rainH3Street.syncOffline(settings.sceneMotion, ts)]);
+            step(ts, dt, 'offline');
+            await commitOfflineFrame();
+            if (Number.isInteger(frameIndex)) bridge.postMessage({type: 'frameDone', version: 1, frameIndex});
+          });
+        } else {
+          step(data.timestamp, data.delta, 'realtime');
+        }
+      }
     });
-    bridge.postMessage({type: 'ready', version: 1});
+    try {initializeGL();} catch (failure) {fallback(failure.message);}
+    bridge.postMessage({type: 'ready', version: 1, capabilities: {frameClock: true}});
   } else {
     const values = {};
     for (const item of window.museWallpaperSchema) if (query.has(item.key)) {
@@ -323,9 +384,9 @@
     updateSettings(values);
     if(query.get('exhibitDemo')==='1'&&query.get('empty')!=='1'){
       const demo=document.createElement('script');demo.src='exhibit-preview.js';
-      demo.onload=()=>{const t=performance.now()/1000;
-        exhibit.receive(window.rainShopDemo(),t);
-        exhibit.receive({type:'mediaPosition',version:1,position:frozenTime??3,duration:180,rate:1,playing:frozenTime===null},t);
+      demo.onload=()=>{
+        exhibit.receive(window.rainShopDemo(),null);
+        exhibit.receive({type:'mediaPosition',version:1,position:frozenTime??3,duration:180,rate:1,playing:frozenTime===null},null);
       };document.head.append(demo);
     }
     if(query.get('previewControls')==='1'){
@@ -340,7 +401,7 @@
       }
       document.body.append(controls);
     }
+    try {initializeGL();} catch (failure) {fallback(failure.message);}
+    schedulePreview();
   }
-  try {initializeGL();} catch (failure) {fallback(failure.message);}
-  frameHandle = requestAnimationFrame(render);
 })();

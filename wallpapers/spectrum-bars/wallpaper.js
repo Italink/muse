@@ -11,15 +11,31 @@ let barCount = settings.barCount;
 let heights = new Float64Array(barCount);
 const previewBands = new Float32Array(256);
 let bands = preview ? previewBands : [];
-let streamId = null, previousFrame = -Infinity, audioReceivedAt = -Infinity;
-let dirty = true, mediaBottom = 0, frame = 0, watchdog = 0, pixelRatio = 1;
+let streamId = null, clockTime = 0, lastRealtimeFrame = -Infinity, audioReceivedAt = -Infinity;
+let audioPendingStamp = false, hostIdle = false, previewLastTime = null;
+let dirty = true, mediaBottom = 0, frame = 0, pixelRatio = 1;
 let settingsSignature = '';
+let offlineQueue = Promise.resolve();
 const layer = document.createElement('canvas');
 const ink = layer.getContext('2d');
 let tones = [settings.accentColor, settings.spectrumEndColor];
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+function notifyHostActive() {
+  if (!bridge || !hostIdle) return;
+  hostIdle = false;
+  bridge.postMessage({type: 'frameClock', version: 1, idle: false});
+}
+function notifyHostIdle() {
+  if (!bridge || hostIdle) return;
+  hostIdle = true;
+  bridge.postMessage({type: 'frameClock', version: 1, idle: true});
+}
 function invalidate() {
-  if (!frame && !document.hidden) frame = requestAnimationFrame(render);
+  if (bridge) {
+    notifyHostActive();
+    return;
+  }
+  if (!frame && !document.hidden) frame = requestAnimationFrame(previewTick);
 }
 function measureMedia() {
   const visible = [...mediaOverlay.children].some(item => !item.hidden);
@@ -64,15 +80,8 @@ function updateSettings(values) {
 function receiveAudio(data) {
   const changed = streamId !== data.streamId || bands.length !== data.bands.length || data.bands.some((v, i) => v !== bands[i]);
   if (streamId !== data.streamId) { heights.fill(0); dirty = true; }
-  streamId = data.streamId; bands = data.bands; audioReceivedAt = performance.now();
+  streamId = data.streamId; bands = data.bands; audioPendingStamp = true;
   if (changed) invalidate();
-  if (!watchdog && bands.length) watchdog = setTimeout(expireAudio, 510);
-}
-function expireAudio() {
-  watchdog = 0;
-  const remaining = 505 - (performance.now() - audioReceivedAt);
-  if (remaining > 0 && bands.length) watchdog = setTimeout(expireAudio, remaining);
-  else if (bands.length || heights.some(value => value !== 0)) { bands = []; dirty = true; invalidate(); }
 }
 function resize() {
   pixelRatio = Math.min(window.devicePixelRatio || 1, settings.pixelRatio);
@@ -86,7 +95,7 @@ function resize() {
 function drawSpectrum(base, step, scale, pad) {
   const mode = settings.displayMode, path = mode === 'line' || mode === 'area';
   const span = Math.max(.5, step * settings.barWidth / 100), radius = settings.spectrumRadius * pixelRatio;
-  if (path) ink.beginPath();
+  if (path || radius) ink.beginPath();
   let visible = false;
   for (let i = 0; i < barCount; i++) {
     const x = pad + (i + .5) * step, h = scale * heights[i], y = base + h;
@@ -95,29 +104,52 @@ function drawSpectrum(base, step, scale, pad) {
     else if (h !== 0) {
       const height = mode === 'dots' ? Math.max(pixelRatio, span) : Math.abs(h);
       const top = mode === 'dots' ? y : Math.min(base, y);
-      if (radius) { ink.beginPath(); ink.roundRect(x - span / 2, top, span, height, Math.min(radius, span / 2, height / 2)); ink.fill(); }
+      if (radius) ink.roundRect(x - span / 2, top, span, height, Math.min(radius, span / 2, height / 2));
       else ink.fillRect(x - span / 2, top, span, height);
     }
   }
-  if (!path || !visible) return;
+  if (!visible) return;
+  if (!path) {
+    if (radius) ink.fill();
+    return;
+  }
   ink.lineWidth = settings.spectrumLineWidth * pixelRatio; ink.lineJoin = 'round';
   if (mode === 'line') ink.stroke();
   else { ink.lineTo(pad + (barCount - .5) * step, base); ink.lineTo(pad + .5 * step, base); ink.closePath(); ink.fill(); }
 }
-function render(time) {
-  frame = 0;
-  const elapsed = time - previousFrame, interval = 1000 / Number(settings.frameRate) - .5;
-  if (elapsed < interval) { invalidate(); return; }
-  previousFrame = time;
-  const startTime = performance.now();
+function step(timestamp, delta, mode = 'realtime', warmup = false) {
+  const offline = mode === 'offline';
+  clockTime = timestamp;
+  if (audioPendingStamp) {
+    audioReceivedAt = timestamp;
+    audioPendingStamp = false;
+  }
+  let elapsed = Math.max(0, Number(delta) || 0);
+  if (!offline) {
+    const interval = 1 / Number(settings.frameRate) - (preview ? 0.0005 : 0.003);
+    const since = timestamp - lastRealtimeFrame;
+    if (lastRealtimeFrame !== -Infinity && since < interval) {
+      if (preview) invalidate();
+      return;
+    }
+    if (lastRealtimeFrame !== -Infinity) elapsed = Math.max(0, since);
+  }
+  lastRealtimeFrame = timestamp;
+  const ambientMoving = window.museAmbient.step(timestamp, elapsed, warmup);
+  const lyricsMoving = window.museNowPlaying ? window.museNowPlaying.step(timestamp, warmup) : false;
   if (preview && !silent) {
     for (let i = 0; i < previewBands.length; i++) {
       const p = i / 255;
-      previewBands[i] = (.06 + .66 * Math.pow(Math.max(0, Math.sin(p * 18 - time / 900)), 6)) * (.22 + .7 * Math.pow(Math.sin(p * Math.PI), 2));
+      previewBands[i] = (.06 + .66 * Math.pow(Math.max(0, Math.sin(p * 18 - timestamp / .9)), 6)) * (.22 + .7 * Math.pow(Math.sin(p * Math.PI), 2));
     }
   }
-  const active = (preview && !silent) || time - audioReceivedAt < 505;
-  const decay = settings.releaseMs > 0 && active ? Math.exp(-Math.min(elapsed, 1000) / settings.releaseMs) : 0;
+  if (!preview && !offline && bands.length && timestamp - audioReceivedAt >= 0.505) {
+    bands = [];
+    dirty = true;
+  }
+  const fresh = (preview && !silent) || offline || timestamp - audioReceivedAt < 0.505;
+  const active = fresh && ((preview && !silent) || bands.length > 0);
+  const decay = settings.releaseMs > 0 && fresh ? Math.exp(-Math.min(elapsed, 1) * 1000 / settings.releaseMs) : 0;
   let falling = false;
   for (let i = 0; i < barCount; i++) {
     const unique = settings.spectrumMirror ? Math.ceil(barCount / 2) : barCount;
@@ -131,7 +163,7 @@ function render(time) {
     falling ||= value > target;
     if (heights[i] !== value) { heights[i] = value; dirty = true; }
   }
-  if (dirty) {
+  if (!warmup && dirty) {
     dirty = false;
     const width = canvas.width * settings.plotWidth / 100;
     const base = clamp(canvas.height * settings.baseline / 100, 0, canvas.height);
@@ -168,13 +200,30 @@ function render(time) {
       context.drawImage(canvas,0,0,half,canvas.height,0,0,half,canvas.height);
       context.restore();
     }
-    stats.spectrumFrames++; const cost = performance.now() - startTime;
-    stats.drawMs += cost; stats.maxDrawMs = Math.max(stats.maxDrawMs, cost);
+    stats.spectrumFrames++;
   }
-  if ((preview && !silent) || falling) invalidate();
+  if (preview) {
+    if (!silent || falling || ambientMoving || lyricsMoving || dirty) invalidate();
+  } else if (!offline) {
+    const needsClock = ambientMoving || lyricsMoving || falling || dirty || (bands.length > 0 && timestamp - audioReceivedAt < 0.505);
+    if (!needsClock) notifyHostIdle();
+    else hostIdle = false;
+  }
+}
+function previewTick(ms) {
+  frame = 0;
+  const timestamp = ms / 1000;
+  const delta = previewLastTime === null ? 0 : Math.min(0.1, Math.max(0, timestamp - previewLastTime));
+  previewLastTime = timestamp;
+  step(timestamp, delta, 'realtime');
+}
+function commitOfflineFrame() {
+  if (document.hidden) return Promise.resolve();
+  return new Promise(resolve => requestAnimationFrame(resolve));
 }
 window.addEventListener('resize', resize);
 window.addEventListener('muse:palette', event => { tones = event.detail; if (settings.spectrumPalette === 'artwork') {dirty = true; invalidate();} });
+window.addEventListener('muse:activity', () => invalidate());
 window.addEventListener('visibilitychange', () => { if (!document.hidden) {dirty = true; invalidate();} });
 new ResizeObserver(measureMedia).observe(mediaOverlay);
 if (bridge) {
@@ -182,8 +231,24 @@ if (bridge) {
     if (data?.version !== 1) return;
     if (data.type === 'settings' && data.values) updateSettings(data.values);
     else if (data.type === 'audio' && Array.isArray(data.bands)) receiveAudio(data);
+    else if (data.type === 'frame' && Number.isFinite(data.timestamp) && Number.isFinite(data.delta)) {
+      if (data.mode === 'offline') {
+        const frameIndex = data.frameIndex;
+        const ts = data.timestamp;
+        const dt = data.delta;
+        const warmup = Boolean(data.warmup);
+        offlineQueue = offlineQueue.then(async () => {
+          if (!warmup) await Promise.all([window.museAmbient.whenReady(), window.museNowPlaying?.whenReady()]);
+          step(ts, dt, 'offline', warmup);
+          if (!warmup) await commitOfflineFrame();
+          if (Number.isInteger(frameIndex)) bridge.postMessage({type: 'frameDone', version: 1, frameIndex});
+        });
+      } else if (!document.hidden) {
+        step(data.timestamp, data.delta, 'realtime');
+      }
+    }
   });
-  bridge.postMessage({type:'ready', version:1});
+  bridge.postMessage({type: 'ready', version: 1, capabilities: {frameClock: true, parallelSlice: true}});
 } else {
   const values = {};
   for (const item of window.museWallpaperSchema) {

@@ -1,4 +1,5 @@
 #include "App.h"
+#include "OfflineRenderWorker.h"
 #include "WebSurface.h"
 #include <QApplication>
 #include <QCommandLineParser>
@@ -10,9 +11,90 @@
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QStandardPaths>
+#include <QStringList>
+#include <cstring>
+#include <optional>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
+namespace {
+
+std::optional<QString> detectRenderWorkerManifest(int argc, char** argv)
+{
+#ifdef _WIN32
+    int wargc = 0;
+    LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+    if (wargv) {
+        std::optional<QString> result;
+        for (int i = 1; i < wargc; ++i) {
+            if (std::wcscmp(wargv[i], L"--render-worker") == 0) {
+                if (i + 1 < wargc) result = QString::fromWCharArray(wargv[i + 1]);
+                else result = QString();
+                break;
+            }
+        }
+        LocalFree(wargv);
+        return result;
+    }
+#endif
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--render-worker") == 0) {
+            if (i + 1 < argc) return QString::fromLocal8Bit(argv[i + 1]);
+            return QString();
+        }
+    }
+    return std::nullopt;
+}
+
+void configureRenderWorkerEnvironment()
+{
+    qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
+    qunsetenv("QT_SCALE_FACTOR");
+    qunsetenv("QT_SCREEN_SCALE_FACTORS");
+    qunsetenv("QT_AUTO_SCREEN_SCALE_FACTOR");
+    qunsetenv("QT_SCALE_FACTOR_ROUNDING_POLICY");
+
+    QStringList flags = qEnvironmentVariable("QTWEBENGINE_CHROMIUM_FLAGS")
+        .split(' ', Qt::SkipEmptyParts);
+    const QStringList requiredFlags = {
+        QStringLiteral("--force-device-scale-factor=1"),
+        QStringLiteral("--disable-frame-rate-limit"),
+        QStringLiteral("--disable-gpu-vsync"),
+    };
+    for (const QString& flag : requiredFlags) {
+        const QString prefix = flag.contains('=') ? flag.left(flag.indexOf('=') + 1) : flag;
+        flags.erase(std::remove_if(flags.begin(), flags.end(), [&](const QString& existing) {
+            return existing == flag || (flag.contains('=') && existing.startsWith(prefix));
+        }), flags.end());
+        flags.append(flag);
+    }
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags.join(' ').toUtf8());
+}
+
+} // namespace
 
 int main(int argc, char** argv)
 {
+    if (const auto manifest = detectRenderWorkerManifest(argc, argv)) {
+        if (manifest->isEmpty()) return 2;
+        configureRenderWorkerEnvironment();
+        WebSurface::registerScheme();
+        QApplication application(argc, argv);
+        QApplication::setApplicationName("muse-render-worker");
+        QApplication::setApplicationVersion("0.3.1");
+        QApplication::setQuitOnLastWindowClosed(false);
+        return runOfflineRenderWorker(*manifest);
+    }
+
     WebSurface::registerScheme();
     QApplication application(argc, argv);
     QApplication::setApplicationName("muse");

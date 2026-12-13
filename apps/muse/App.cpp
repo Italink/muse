@@ -5,6 +5,7 @@
 #include "LoginStartupPrivate.h"
 #include "McpServer.h"
 #include "NowPlaying.h"
+#include "OfflineRenderer.h"
 #include "PackageWriter.h"
 #include "Packages.h"
 #include "StateStore.h"
@@ -33,24 +34,99 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace {
 constexpr size_t widgetLimit = 4;
 std::string utf8(const wchar_t* text) { return QString::fromWCharArray(text).toStdString(); }
 
+int configuredFrameRate(const Json& settings)
+{
+    const auto item = settings.find("frameRate");
+    if (item == settings.end()) return 60;
+    if (item->is_number()) return std::clamp(static_cast<int>(std::lround(item->get<double>())), 1, 120);
+    if (item->is_string()) {
+        try { return std::clamp(std::stoi(item->get<std::string>()), 1, 120); }
+        catch (const std::exception&) {}
+    }
+    return 60;
+}
+
+bool audioHasEnergy(const Json& frame)
+{
+    if (frame.value("beatPulse", 0.0) > 0.0 || frame.value("onsetPulse", 0.0) > 0.0) return true;
+    const auto bands = frame.find("bands");
+    if (bands == frame.end() || !bands->is_array()) return false;
+    return std::any_of(bands->begin(), bands->end(), [](const Json& value) {
+        return value.is_number() && value.get<double>() > 0.0;
+    });
+}
+
+struct FrameClock {
+    double timestamp = 0.0;
+    qint64 lastTickNs = -1;
+    qint64 wakeUntilNs = 0;
+    bool idle = false;
+    int targetFps = 60;
+    void reset()
+    {
+        timestamp = 0.0;
+        lastTickNs = -1;
+        wakeUntilNs = 0;
+        idle = false;
+        targetFps = 60;
+    }
+    void wake(qint64 nowNs)
+    {
+        idle = false;
+        wakeUntilNs = nowNs + 250'000'000LL;
+    }
+    void pause() { lastTickNs = -1; }
+    void setIdle(bool value, qint64 nowNs)
+    {
+        if (value) {
+            if (nowNs >= wakeUntilNs) {
+                idle = true;
+                lastTickNs = -1;
+            }
+        } else {
+            wake(nowNs);
+        }
+    }
+};
+
 struct View {
     QPointer<WebSurface> window;
     bool ready = false;
     unsigned generation = 0;
+    FrameClock frameClock;
     void close()
     {
         ++generation;
         ready = false;
+        frameClock.reset();
         if (window) { window->retire(); window->hide(); window->deleteLater(); window = nullptr; }
     }
     void post(const Json& message) const { if (ready && window) window->post(message); }
     void postJson(const std::string& text) const { if (ready && window) window->postJson(text); }
+    bool tickFrame(qint64 nowNs)
+    {
+        if (!ready || !window) return false;
+        if (frameClock.idle && nowNs >= frameClock.wakeUntilNs) return false;
+        const double minInterval = 1.0 / std::clamp(frameClock.targetFps, 1, 120);
+        double delta = 0.0;
+        if (frameClock.lastTickNs >= 0) {
+            const double elapsed = static_cast<double>(nowNs - frameClock.lastTickNs) * 1e-9;
+            if (elapsed < minInterval - 0.002) return false;
+            delta = std::clamp(elapsed, 0.0, 0.1);
+            frameClock.timestamp += delta;
+        }
+        frameClock.lastTickNs = nowNs;
+        window->sendFrame(frameClock.timestamp, delta);
+        return true;
+    }
 };
 struct Widget {
     const Package* package = nullptr;
@@ -77,18 +153,20 @@ public:
     explicit App(AppOptions options)
         : options(std::move(options)), directory(nativePath(QCoreApplication::applicationDirPath())),
           data(nativePath(this->options.dataDirectory)), stateStore(data / "settings.json"), audio(directory),
-          loginStartup(this->options.loginRegistryRoot, this->options.loginProfile)
+          loginStartup(this->options.loginRegistryRoot, this->options.loginProfile),
+          offlineRender(directory, data, this)
     {
         clock.start();
         persistence.setSingleShot(true);
         persistence.setInterval(200);
         connect(&persistence, &QTimer::timeout, this, [this] { persist(); });
         connect(&timer, &QTimer::timeout, this, [this] { tick(); });
-        connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { persist(); });
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { offlineRender.shutdown(); persist(); });
     }
     ~App() override
     {
         mcp.stop();
+        offlineRender.shutdown();
         timer.stop();
         persistence.stop();
         widgetToolbar.hide();
@@ -336,6 +414,116 @@ private:
                 result["content"].push_back({{"type", "image"}, {"mimeType", "image/png"}, {"data", png.toBase64().toStdString()}});
                 return result;
             });
+        const Json pathText{{"type", "string"}, {"maxLength", 4096}};
+        const Json jobIdText{{"type", "string"}, {"maxLength", 128}};
+        const Json audioSourceEnum{{"type", "string"}, {"enum", {"mix", "vocals", "drums", "bass", "other", "accompaniment"}}};
+        const Json widgetOverlaySchema{
+            {"type", "object"},
+            {"required", {"id"}},
+            {"additionalProperties", false},
+            {"properties", {
+                {"id", text},
+                {"settings", {{"type", "object"}}},
+                {"resetSettings", {{"type", "boolean"}}},
+                {"width", {{"type", "integer"}}},
+                {"height", {{"type", "integer"}}},
+                {"x", {{"type", "integer"}}},
+                {"y", {{"type", "integer"}}},
+                {"relativeX", {{"type", "number"}}},
+                {"relativeY", {{"type", "number"}}},
+            }}
+        };
+        const Json trackSchema{
+            {"type", "object"},
+            {"additionalProperties", false},
+            {"properties", {
+                {"title", {{"type", "string"}, {"maxLength", 512}}},
+                {"artist", {{"type", "string"}, {"maxLength", 512}}},
+                {"album", {{"type", "string"}, {"maxLength", 512}}},
+                {"artwork", {{"type", "string"}, {"maxLength", 2097152}}},
+                {"lyrics", {{"type", "string"}, {"maxLength", 524288}}},
+                {"lyricsPath", pathText},
+            }}
+        };
+        add("muse_start_render",
+            "Start an asynchronous offscreen offline render job that renders a wallpaper and 0-4 transparent display-mode widgets against a local audio file and muxes an audio-synced MP4 via local ffmpeg. Single-job exclusive: busy calls are rejected with the active job status. Does not alter live desktop wallpaper, widgets, or settings.json. Default overwrite is false. Local ffmpeg is searched in <appDir>/ffmpeg.exe, <appDir>/tools/ffmpeg.exe, MUSE_FFMPEG_PATH, then PATH (no fallback encoder).",
+            {
+                {"audioPath", pathText},
+                {"outputPath", pathText},
+                {"overwrite", {{"type", "boolean"}}},
+                {"wallpaperId", text},
+                {"wallpaperSettings", {{"type", "object"}}},
+                {"resetWallpaperSettings", {{"type", "boolean"}}},
+                {"width", {{"type", "integer"}}},
+                {"height", {{"type", "integer"}}},
+                {"fps", {{"type", "number"}}},
+                {"startSeconds", {{"type", "number"}}},
+                {"endSeconds", {{"type", "number"}}},
+                {"audioSource", audioSourceEnum},
+                {"theme", {{"type", "string"}, {"enum", {"dark", "light"}}}},
+                {"widgets", {{"type", "array"}, {"maxItems", widgetLimit}, {"items", widgetOverlaySchema}}},
+                {"track", trackSchema},
+            },
+            {"audioPath", "outputPath"},
+            false,
+            [this](const Json& args) -> Json {
+                auto spec = buildOfflineRenderSpec(args);
+                const auto started = offlineRender.startJob(std::move(spec));
+                if (!started.started) {
+                    if (started.busy) {
+                        Json body{{"error", started.error}, {"busy", true}, {"activeJob", started.payload}};
+                        return {{"content", Json::array({{{"type", "text"}, {"text", body.dump()}}})},
+                                {"structuredContent", std::move(body)},
+                                {"isError", true}};
+                    }
+                    throw std::runtime_error(started.error);
+                }
+                return McpServer::result(started.payload);
+            });
+        add("muse_get_render_status",
+            "Poll the current or most recent offline render job status, stage, progress, timings, warnings, errors, composition summary, and output summary.",
+            {{"jobId", jobIdText}},
+            Json::array(),
+            true,
+            [this](const Json& args) {
+                std::optional<std::string> requestedId;
+                if (args.contains("jobId")) requestedId = args.at("jobId").get<std::string>();
+                return McpServer::result(offlineRender.statusJson(requestedId));
+            });
+        add("muse_cancel_render",
+            "Cancel the currently running offline render job, terminate local ffmpeg, and clean up temporary files.",
+            {{"jobId", jobIdText}},
+            Json::array(),
+            false,
+            [this](const Json& args) {
+                std::optional<std::string> requestedId;
+                if (args.contains("jobId")) requestedId = args.at("jobId").get<std::string>();
+                return McpServer::result(offlineRender.cancelJob(requestedId));
+            });
+        add("muse_get_render_frame",
+            "Capture and return a real composited sample frame PNG from the running or completed offline render job.",
+            {{"jobId", jobIdText}, {"sample", {{"type", "string"}, {"enum", {"auto", "latest", "representative"}}}}},
+            Json::array(),
+            true,
+            [this](const Json& args) {
+                std::optional<std::string> requestedId;
+                if (args.contains("jobId")) requestedId = args.at("jobId").get<std::string>();
+                const auto sample = offlineRender.sampleFrame(requestedId, args.value("sample", std::string("auto")));
+                if (!sample.available) throw std::runtime_error(sample.error);
+                auto result = McpServer::result({
+                    {"jobId", sample.jobId},
+                    {"stage", sample.stage},
+                    {"sample", sample.kind},
+                    {"frameIndex", sample.frameIndex},
+                    {"timestampSeconds", sample.timestampSeconds},
+                    {"width", sample.width},
+                    {"height", sample.height},
+                    {"sha256", sample.sha256},
+                });
+                result["content"].push_back({{"type", "image"}, {"mimeType", "image/png"},
+                                             {"data", sample.pngBytes.toBase64().toStdString()}});
+                return result;
+            });
         auto document = [this](const char* relative) {
             QFile file(qpath(directory / relative));
             if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error("Bundled documentation is missing");
@@ -347,10 +535,12 @@ private:
             const Json manifest{{"schemaVersion", 1}, {"bridgeVersion", 1}, {"id", "io.muse.agent-example"}, {"name", "Agent example"},
                 {"entry", "index.html"}, {"settings", Json::array({{{"key", "accentColor"}, {"label", "Accent color"}, {"type", "color"}, {"default", "#62D9FF"}}})}};
             const std::string html = R"HTML(<!doctype html><html><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#101722}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas><script>
-const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');let bands=[],color='#62D9FF';
-window.muse.addEventListener('message',({data:m})=>{if(m.type==='audio')bands=m.bands;if(m.type==='settings')color=m.values.accentColor;});
-window.muse.postMessage({type:'ready',version:1});
-function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#101722';ctx.fillRect(0,0,w,h);ctx.fillStyle=color;const n=bands.length;for(let i=0;i<n;i++){const v=bands[i]*h*.5;ctx.fillRect(i*w/n,h*.8-v,Math.max(1,w/n-2),v);}requestAnimationFrame(draw);}draw();
+const bridge=window.muse??window.chrome?.webview,canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+let bands=[],color='#62D9FF',lastTime=0,offlineQueue=Promise.resolve();
+const commit=()=>document.hidden?Promise.resolve():new Promise(r=>requestAnimationFrame(r));
+function draw(timestamp,delta){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,1.5);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#101722';ctx.fillRect(0,0,w,h);ctx.fillStyle=color;const n=bands.length;for(let i=0;i<n;i++){const v=bands[i]*h*.5;ctx.fillRect(i*w/n,h*.8-v,Math.max(1,w/n-2),v);}}
+if(bridge){bridge.addEventListener('message',({data:m})=>{if(m?.version!==1)return;if(m.type==='audio'&&Array.isArray(m.bands))bands=m.bands;else if(m.type==='settings'&&m.values)color=m.values.accentColor;else if(m.type==='frame'){if(m.mode==='offline'){const idx=m.frameIndex,ts=m.timestamp,dt=m.delta,warmup=Boolean(m.warmup);offlineQueue=offlineQueue.then(async()=>{if(!warmup){draw(ts,dt);await commit();}if(Number.isInteger(idx))bridge.postMessage({type:'frameDone',version:1,frameIndex:idx});});}else if(!document.hidden)draw(m.timestamp,m.delta);}});bridge.postMessage({type:'ready',version:1,capabilities:{frameClock:true,parallelSlice:true}});}
+else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTime)):0;lastTime=t;bands=Array.from({length:64},(_,i)=>.15+.55*Math.pow(Math.max(0,Math.sin(i/63*12-t*2)),4));draw(t,dt);requestAnimationFrame(loop);};requestAnimationFrame(loop);}
 </script></html>)HTML";
             return QString::fromStdString(Json{{"kind", "wallpaper"}, {"files", Json::array({{{"path", "wallpaper.json"}, {"text", manifest.dump(2)}}, {{"path", "index.html"}, {"text", html}}})}}.dump(2));
         });
@@ -387,7 +577,12 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         hubChrome->setTheme(lightTheme);
         menu.setTheme(lightTheme);
         hub.post({{"type", "theme"}, {"light", lightTheme}});
-        for (const auto& widget : widgets) widget.view.post({{"type", "theme"}, {"light", lightTheme}});
+        const qint64 nowNs = clock.nsecsElapsed();
+        for (auto& widget : widgets) {
+            if (!widget.view.ready) continue;
+            widget.view.post({{"type", "theme"}, {"light", lightTheme}});
+            widget.view.frameClock.wake(nowNs);
+        }
         widgetToolbar.setTheme(lightTheme);
     }
     void changeTheme(bool light)
@@ -425,8 +620,9 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
                 else { closeWallpaper(); recoverAt = clock.elapsed() + 5000; status(L"无法启动壁纸 · 等待恢复"); }
             });
         };
-        view.window->geometryChanged = [this, widget] {
+        view.window->geometryChanged = [this, &view, widget, isPackage = package != nullptr] {
             persistence.start(); widgetToolbar.reposition();
+            if (isPackage) view.frameClock.wake(clock.nsecsElapsed());
             if (widget) sendWidgetViewport(*widget);
         };
     }
@@ -472,6 +668,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             mounted = true;
             wall.window->show();
             desktop.fit(*wall.window);
+            wall.frameClock.wake(clock.nsecsElapsed());
             status(L"桌面壁纸");
         }
         for (auto& widget : widgets) if (widget.view.window)
@@ -538,6 +735,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     void sendWidgetViewport(Widget& widget)
     {
         widget.view.post({{"type","viewport"},{"version",1},{"renderPadding",widget.renderPadding}});
+        widget.view.frameClock.wake(clock.nsecsElapsed());
     }
     void placeWidgetContent(Widget& widget, QRect content)
     {
@@ -648,10 +846,16 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     {
         if (widget.view.ready) {
             if (const auto padding = widgetRenderPaddingRequest(message)) updateWidgetRenderPadding(widget,*padding);
+            else if (message.value("type", "") == "frameClock" && message.value("version", 0) == 1
+                     && message.contains("idle") && message["idle"].is_boolean()) {
+                widget.view.frameClock.setIdle(message["idle"].get<bool>(), clock.nsecsElapsed());
+            }
             return;
         }
         if (widget.view.ready || message.value("type", "") != "ready" || message.value("version", 0) != 1) return;
         widget.view.ready = true;
+        widget.view.frameClock.reset();
+        widget.view.frameClock.wake(clock.nsecsElapsed());
         widget.readyDeadline = 0;
         sendWidgetViewport(widget);
         widget.view.post({{"type", "theme"}, {"light", lightTheme}});
@@ -767,7 +971,9 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             widgetMediaRevision.reset();
             widgetPositionRevision.reset();
         }
+        widget.view.frameClock.targetFps = configuredFrameRate(current);
         widget.view.post({{"type", "settings"}, {"version", 1}, {"values", current}});
+        widget.view.frameClock.wake(clock.nsecsElapsed());
         updateMediaDemand();
     }
     void changeWidgetSettings(const Json& message, bool reset)
@@ -793,9 +999,13 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         mediaEnabled = wall.ready && (lyrics || settingEnabled(current, "showNowPlaying") ||
                                       settingEnabled(current, "showCover") ||
                                       current.value("ambientPalette", std::string()) == "artwork");
+        wall.frameClock.targetFps = configuredFrameRate(current);
         updateMediaDemand();
         updateMediaStatus(nowPlaying.snapshot());
-        if (!wallPaused) wall.post({{"type", "settings"}, {"version", 1}, {"values", current}});
+        if (!wallPaused) {
+            wall.post({{"type", "settings"}, {"version", 1}, {"values", current}});
+            wall.frameClock.wake(clock.nsecsElapsed());
+        }
     }
 
     void updateMediaStatus(const std::shared_ptr<const MediaFrame>& frame)
@@ -854,21 +1064,26 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
 
     void sendWidgetMedia(const MediaFrame& frame)
     {
+        const qint64 nowNs = clock.nsecsElapsed();
         if (widgetMediaRevision != frame.detailsRevision) {
             widgetMediaRevision = frame.detailsRevision;
             std::string tracks, syncedLyrics;
-            for (const auto& widget : widgets) {
+            for (auto& widget : widgets) {
                 if (!widget.view.ready || !widget.package->card.value("media",true)) continue;
                 auto& payload = widget.showLyrics ? syncedLyrics : tracks;
                 if (payload.empty()) payload = mediaDetails(frame, widget.showLyrics).dump();
                 widget.view.postJson(payload);
+                widget.view.frameClock.wake(nowNs);
             }
         }
         if (widgetPositionRevision == frame.revision || !widgetLyricsNeeded()) return;
         widgetPositionRevision = frame.revision;
         const auto payload = mediaPosition(frame).dump();
-        for (const auto& widget : widgets) {
-            if (widget.showLyrics) widget.view.postJson(payload);
+        for (auto& widget : widgets) {
+            if (widget.showLyrics) {
+                widget.view.postJson(payload);
+                widget.view.frameClock.wake(nowNs);
+            }
         }
     }
 
@@ -886,6 +1101,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             wall.post(mediaDetails(*frame, true));
         }
         wall.post(mediaPosition(*frame));
+        wall.frameClock.wake(clock.nsecsElapsed());
     }
 
 
@@ -954,9 +1170,12 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
         if (!wall.ready || !wall.window || paused == wallPaused) return;
         wallPaused = paused;
         wall.window->setWallpaperPaused(paused);
-        if (!paused) {
+        if (paused) {
+            wall.frameClock.pause();
+        } else {
             mediaRevision = mediaDetailsRevision = 0;
             audio.invalidate();
+            wall.frameClock.wake(clock.nsecsElapsed());
             sendSettings();
         }
     }
@@ -986,6 +1205,8 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
                 hub.post(hubNavigation);
             } else if (message.value("version", 0) == 1) {
                 wall.ready = true;
+                wall.frameClock.reset();
+                wall.frameClock.wake(clock.nsecsElapsed());
                 audio.invalidate();
                 mediaRevision = mediaDetailsRevision = 0;
                 sendSettings();
@@ -993,7 +1214,14 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             }
             return;
         }
-        if (!isHub || !hub.ready) return;
+        if (!isHub) {
+            if (wall.ready && type == "frameClock" && message.value("version", 0) == 1
+                && message.contains("idle") && message["idle"].is_boolean()) {
+                wall.frameClock.setIdle(message["idle"].get<bool>(), clock.nsecsElapsed());
+            }
+            return;
+        }
+        if (!hub.ready) return;
         if (type == "navigation" && message.contains("library")) {
             hubChrome->setNavigationState(message["library"] == "widgets", message.value("settings", false));
         } else if (type == "togglePause") {
@@ -1062,10 +1290,209 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             catch (const std::exception&) {}
         }
     }
+    OfflineRenderJobSpec buildOfflineRenderSpec(const Json& args) const
+    {
+        const auto rawAudio = args.at("audioPath").get<std::string>();
+        const auto rawOutput = args.at("outputPath").get<std::string>();
+        if (rawAudio.empty() || rawAudio.find('\0') != std::string::npos) {
+            throw std::runtime_error("Invalid audioPath");
+        }
+        if (rawOutput.empty() || rawOutput.find('\0') != std::string::npos) {
+            throw std::runtime_error("Invalid outputPath");
+        }
+
+        OfflineRenderJobSpec spec;
+        spec.audioPath = nativePath(QString::fromStdString(rawAudio));
+        spec.outputPath = nativePath(QString::fromStdString(rawOutput));
+        spec.overwrite = args.value("overwrite", false);
+        spec.width = args.value("width", 1920);
+        spec.height = args.value("height", 1080);
+        spec.fps = args.value("fps", 60.0);
+        spec.startSeconds = args.value("startSeconds", 0.0);
+        if (args.contains("endSeconds")) {
+            spec.endSeconds = args.at("endSeconds").get<double>();
+        }
+        spec.lightTheme = args.contains("theme") ? (args.at("theme").get<std::string>() == "light") : lightTheme;
+
+        const Package* wallpaper = nullptr;
+        if (args.contains("wallpaperId")) {
+            wallpaper = &controlPackage("wallpaper", args.at("wallpaperId").get<std::string>());
+        } else {
+            if (selected >= packages.size()) throw std::runtime_error("No wallpaper package is installed");
+            wallpaper = &packages[selected];
+        }
+        spec.wallpaperPackage = *wallpaper;
+
+        const bool resetWallpaper = args.value("resetWallpaperSettings", false);
+        auto wpValues = resetWallpaper
+            ? packageValues(*wallpaper, Json::object())
+            : packageValues(*wallpaper, stateStore.value("values"));
+        if (args.contains("wallpaperSettings")) {
+            const auto& patch = args.at("wallpaperSettings");
+            const auto& schema = wallpaper->card.at("settings");
+            for (const auto& [key, value] : patch.items()) {
+                const auto setting = std::find_if(schema.begin(), schema.end(),
+                    [&](const Json& item) { return item.at("key") == key; });
+                if (setting == schema.end() || !validValue(*setting, value)) {
+                    throw std::runtime_error("Invalid wallpaper setting: " + key);
+                }
+                wpValues[key] = value;
+            }
+        }
+        spec.wallpaperSettings = std::move(wpValues);
+
+        if (args.contains("audioSource")) {
+            spec.audioSource = args.at("audioSource").get<std::string>();
+        } else {
+            auto fromSettings = spec.wallpaperSettings.value("audioSource", std::string("mix"));
+            if (fromSettings != "vocals" && fromSettings != "drums" && fromSettings != "bass"
+                && fromSettings != "other" && fromSettings != "accompaniment") {
+                fromSettings = "mix";
+            }
+            spec.audioSource = std::move(fromSettings);
+        }
+
+        if (args.contains("track")) {
+            spec.track = OfflineRenderManager::loadTrackMetadata(args.at("track"));
+        }
+
+        if (args.contains("widgets")) {
+            const auto& widgetItems = args.at("widgets");
+            if (widgetItems.size() > widgetLimit) {
+                throw std::runtime_error("At most 4 widgets may be overlaid in an offline render job");
+            }
+            std::vector<std::string> seenIds;
+            const auto* primaryScreen = QGuiApplication::primaryScreen();
+            const QRect primaryArea = primaryScreen ? primaryScreen->availableGeometry() : QRect(0, 0, 1920, 1080);
+
+            for (std::size_t idx = 0; idx < widgetItems.size(); ++idx) {
+                const auto& item = widgetItems[idx];
+                const auto wid = item.at("id").get<std::string>();
+                if (std::find(seenIds.begin(), seenIds.end(), wid) != seenIds.end()) {
+                    throw std::runtime_error("Duplicate widget ID in offline render composition: " + wid);
+                }
+                seenIds.push_back(wid);
+
+                const auto& wPkg = controlPackage("widget", wid);
+                const bool resetWidget = item.value("resetSettings", false);
+                auto wValues = resetWidget
+                    ? packageValues(wPkg, Json::object())
+                    : packageValues(wPkg, stateStore.value("widgetValues"));
+                if (item.contains("settings")) {
+                    const auto& patch = item.at("settings");
+                    const auto& schema = wPkg.card.at("settings");
+                    for (const auto& [key, value] : patch.items()) {
+                        const auto setting = std::find_if(schema.begin(), schema.end(),
+                            [&](const Json& entry) { return entry.at("key") == key; });
+                        if (setting == schema.end() || !validValue(*setting, value)) {
+                            throw std::runtime_error("Invalid widget setting for " + wid + ": " + key);
+                        }
+                        wValues[key] = value;
+                    }
+                }
+
+                QRect desktopContent;
+                const Widget* live = nullptr;
+                for (const auto& activeWidget : widgets) {
+                    if (activeWidget.package == &wPkg) {
+                        live = &activeWidget;
+                        break;
+                    }
+                }
+                if (live && live->view.window) {
+                    desktopContent = widgetContentBounds(live->view.window->geometry(), live->renderPadding);
+                } else {
+                    const auto saved = stateStore.window(wid);
+                    const QSize fallbackSize = saved && saved->size ? *saved->size : wPkg.widgetSize;
+                    const QSize baseSize = widgetSizeFromSettings(wPkg.card, fallbackSize, wValues);
+                    const QPoint basePos = saved ? saved->position
+                        : QPoint(primaryArea.right() - baseSize.width() - 22,
+                                 primaryArea.top() + 28 + static_cast<int>(idx) * (baseSize.height() + 12));
+                    desktopContent = QRect(basePos, baseSize);
+                }
+
+                QSize contentSize = widgetSizeFromSettings(wPkg.card, desktopContent.size(), wValues);
+                const auto limits = widgetSizeLimits(wPkg.card, wValues);
+                const auto [widthKey, heightKey] = widgetDimensionKeys(wPkg.card, wValues);
+                if (item.contains("width")) {
+                    const int overrideW = item.at("width").get<int>();
+                    if (overrideW < limits.minimum.width() || overrideW > limits.maximum.width()) {
+                        throw std::runtime_error("Widget width out of allowed range for " + wid);
+                    }
+                    contentSize.setWidth(overrideW);
+                    if (wValues.contains(widthKey)) wValues[widthKey] = overrideW;
+                }
+                if (item.contains("height")) {
+                    const int overrideH = item.at("height").get<int>();
+                    if (overrideH < limits.minimum.height() || overrideH > limits.maximum.height()) {
+                        throw std::runtime_error("Widget height out of allowed range for " + wid);
+                    }
+                    contentSize.setHeight(overrideH);
+                    if (wValues.contains(heightKey)) wValues[heightKey] = overrideH;
+                }
+
+                if (item.contains("x") && item.contains("relativeX")) {
+                    throw std::runtime_error("Specify either x or relativeX for widget " + wid + ", not both");
+                }
+                if (item.contains("y") && item.contains("relativeY")) {
+                    throw std::runtime_error("Specify either y or relativeY for widget " + wid + ", not both");
+                }
+
+                const auto* refScreen = QGuiApplication::screenAt(desktopContent.center());
+                if (!refScreen) refScreen = primaryScreen;
+                const QRect screenGeom = refScreen ? refScreen->geometry() : QRect(0, 0, 1920, 1080);
+                const double desktopAvailW = std::max(1, screenGeom.width() - desktopContent.width());
+                const double desktopAvailH = std::max(1, screenGeom.height() - desktopContent.height());
+                const double desktopU = static_cast<double>(desktopContent.left() - screenGeom.left()) / desktopAvailW;
+                const double desktopV = static_cast<double>(desktopContent.top() - screenGeom.top()) / desktopAvailH;
+
+                int targetX = 0;
+                if (item.contains("x")) {
+                    targetX = item.at("x").get<int>();
+                } else if (item.contains("relativeX")) {
+                    const double rx = item.at("relativeX").get<double>();
+                    if (!std::isfinite(rx) || rx < 0.0 || rx > 1.0) {
+                        throw std::runtime_error("Widget relativeX must be a finite number in [0, 1]");
+                    }
+                    targetX = static_cast<int>(std::lround(rx * std::max(0, spec.width - contentSize.width())));
+                } else {
+                    targetX = static_cast<int>(std::lround(desktopU * std::max(0, spec.width - contentSize.width())));
+                }
+
+                int targetY = 0;
+                if (item.contains("y")) {
+                    targetY = item.at("y").get<int>();
+                } else if (item.contains("relativeY")) {
+                    const double ry = item.at("relativeY").get<double>();
+                    if (!std::isfinite(ry) || ry < 0.0 || ry > 1.0) {
+                        throw std::runtime_error("Widget relativeY must be a finite number in [0, 1]");
+                    }
+                    targetY = static_cast<int>(std::lround(ry * std::max(0, spec.height - contentSize.height())));
+                } else {
+                    targetY = static_cast<int>(std::lround(desktopV * std::max(0, spec.height - contentSize.height())));
+                }
+
+                OfflineRenderWidgetSpec widgetSpec;
+                widgetSpec.package = wPkg;
+                widgetSpec.settings = std::move(wValues);
+                widgetSpec.x = targetX;
+                widgetSpec.y = targetY;
+                widgetSpec.width = contentSize.width();
+                widgetSpec.height = contentSize.height();
+                widgetSpec.mediaCapable = wPkg.card.value("media", true);
+                widgetSpec.showLyrics = widgetSpec.mediaCapable && settingEnabled(widgetSpec.settings, "showLyrics");
+                spec.widgets.push_back(std::move(widgetSpec));
+            }
+        }
+        return spec;
+    }
+
     void finish(int code)
     {
         if (finished) return;
         finished = true;
+        mcp.stop();
+        offlineRender.shutdown();
         persist();
         if (!options.report.isEmpty()) {
             Json widgetWindows = Json::array();
@@ -1178,15 +1605,33 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
             audioStatus = audio.status();
             hub.post({{"type", "audioStatus"}, {"text", audioStatus}});
         }
+        const qint64 nowNs = clock.nsecsElapsed();
         const bool visible = !wallPaused && wall.ready && wall.window && (mounted || wall.window->isVisible());
         const bool active = widgetsReady();
         if (frame) {
             latestAudio = *frame;
             const auto payload = frame->dump();
-            if (visible) wall.postJson(payload);
-            for (const auto& widget : widgets) widget.view.postJson(payload);
+            const bool audioActive = audioHasEnergy(*frame);
+            const auto stream = frame->value("streamId", std::string());
+            const bool wakeForAudio = audioActive || audioActive != lastAudioActive || stream != lastAudioStream;
+            lastAudioActive = audioActive;
+            lastAudioStream = stream;
+            if (visible) {
+                if (wakeForAudio) wall.frameClock.wake(nowNs);
+                if (wakeForAudio || !wall.frameClock.idle) wall.postJson(payload);
+            }
+            for (auto& widget : widgets) {
+                if (!widget.view.ready) continue;
+                if (wakeForAudio) widget.view.frameClock.wake(nowNs);
+                if (wakeForAudio || !widget.view.frameClock.idle) widget.view.postJson(payload);
+            }
         }
         sendMedia(visible, active);
+        if (visible) wall.tickFrame(nowNs);
+        for (auto& widget : widgets) {
+            if (widget.view.ready && widget.view.window && widget.view.window->isVisible())
+                widget.view.tickFrame(nowNs);
+        }
         if (options.smoke) smokeTick();
     }
     AppOptions options;
@@ -1195,6 +1640,7 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     AudioRuntime audio;
     LoginStartup loginStartup;
     McpServer mcp;
+    OfflineRenderManager offlineRender;
     NowPlaying nowPlaying;
     DesktopHost desktop;
     QTimer timer, persistence;
@@ -1216,7 +1662,8 @@ function draw(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,1.5
     bool mediaEnabled = false, mediaLyricsEnabled = false;
     std::uint64_t mediaRevision = 0, mediaDetailsRevision = 0;
     std::optional<std::uint64_t> widgetMediaRevision, widgetPositionRevision;
-    std::string mediaStatus, statusText, widgetStatus, audioStatus;
+    std::string mediaStatus, statusText, widgetStatus, audioStatus, lastAudioStream;
+    bool lastAudioActive = false;
     Json hubNavigation{{"type", "navigate"}, {"panel", "wallpapers"}}, lastCapture;
     Json latestAudio = nullptr;
     qint64 recoverAt = 0, smokeWait = 0;

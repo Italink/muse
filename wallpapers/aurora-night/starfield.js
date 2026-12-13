@@ -101,7 +101,8 @@
       const [nx, ny, tier] = anchors[i];
       const mask = skyVisibility(nx, ny);
       if (mask <= 0.15) continue;
-      const color = STAR_PALETTE[Math.floor(rand() * STAR_PALETTE.length)];
+      const colorIdx = Math.floor(rand() * STAR_PALETTE.length);
+      const color = STAR_PALETTE[colorIdx];
       catalog.push({
         nx,
         ny,
@@ -113,6 +114,7 @@
         phase: rand() * Math.PI * 2,
         rhythmGroup: i % 4,
         rhythmWeight: 0.55 + rand() * 0.45,
+        colorIdx,
         color
       });
     }
@@ -153,6 +155,7 @@
             ? 0.40 + rand() * 0.24
             : 0.25 + rand() * 0.26;
 
+      const colorIdx = Math.floor(rand() * STAR_PALETTE.length);
       catalog.push({
         nx,
         ny,
@@ -164,7 +167,8 @@
         phase: rand() * Math.PI * 2,
         rhythmGroup: Math.floor(rand() * 4),
         rhythmWeight: 0.35 + rand() * 0.65,
-        color: STAR_PALETTE[Math.floor(rand() * STAR_PALETTE.length)]
+        colorIdx,
+        color: STAR_PALETTE[colorIdx]
       });
     }
 
@@ -182,8 +186,6 @@
     let rhythmPulse = 0;
     let accentGlow = 0;
     let smoothEnergy = 0;
-    let beatCycle = 0;
-    let lastPulseEdge = 0;
     let framesDrawn = 0;
     let activeCount = 0;
 
@@ -224,68 +226,76 @@
       const deltaEnergy = Math.max(0, energy - smoothEnergy) * 2.4;
       const impulse = clamp(Math.max(beat, onset * 0.92, deltaEnergy), 0, 1);
 
-      // Rotate rhythm group gently on distinct rhythm peaks so stars cascade instead of strobing together.
-      if (impulse > 0.38 && lastPulseEdge <= 0.25) {
-        beatCycle = (beatCycle + 1) % 4;
-      }
-      lastPulseEdge = impulse;
-
       const decay = Math.exp(-dtMs / 360);
       rhythmPulse = Math.max(impulse, rhythmPulse * decay);
       const accentDecay = Math.exp(-dtMs / 240);
       accentGlow = Math.max(Math.max(onset, beat * 0.85), accentGlow * accentDecay);
     }
 
-    function drawStar(star, x, y, alpha, scaleBoost, spikeBoost) {
-      const [r, g, b] = star.color;
-      const rad = star.radius * dpr * scaleBoost;
+    const SPRITE_CELL = 64;
+    const SPRITE_BASE_R = 4.0;
+    const spriteAtlas = document.createElement('canvas');
+    spriteAtlas.width = STAR_PALETTE.length * SPRITE_CELL;
+    spriteAtlas.height = 3 * SPRITE_CELL;
+    const spriteCtx = spriteAtlas.getContext('2d');
+    for (let c = 0; c < STAR_PALETTE.length; c++) {
+      const [r, g, b] = STAR_PALETTE[c];
+      for (let tier = 0; tier < 3; tier++) {
+        const cx = c * SPRITE_CELL + SPRITE_CELL * 0.5;
+        const cy = tier * SPRITE_CELL + SPRITE_CELL * 0.5;
+        if (tier >= 1) {
+          const haloR = SPRITE_BASE_R * (tier === 2 ? 4.4 : 3.2);
+          const grad = spriteCtx.createRadialGradient(cx, cy, 0, cx, cy, haloR);
+          grad.addColorStop(0, `rgba(${r},${g},${b},0.55)`);
+          grad.addColorStop(0.42, `rgba(${r},${g},${b},0.18)`);
+          grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          spriteCtx.fillStyle = grad;
+          spriteCtx.beginPath();
+          spriteCtx.arc(cx, cy, haloR, 0, Math.PI * 2);
+          spriteCtx.fill();
+        }
+        if (tier === 2) {
+          const arm = SPRITE_BASE_R * 4.8;
+          const thin = SPRITE_BASE_R * 0.34;
+          const hGrad = spriteCtx.createLinearGradient(cx - arm, cy, cx + arm, cy);
+          hGrad.addColorStop(0, `rgba(${r},${g},${b},0)`);
+          hGrad.addColorStop(0.5, 'rgba(250,253,255,0.88)');
+          hGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          spriteCtx.fillStyle = hGrad;
+          spriteCtx.fillRect(cx - arm, cy - thin * 0.5, arm * 2, thin);
 
-      if (star.tier >= 1 || scaleBoost > 1.12) {
-        const haloR = rad * (star.tier === 2 ? 4.4 : 3.2);
-        const grad = ctx.createRadialGradient(x, y, 0, x, y, haloR);
-        grad.addColorStop(0, `rgba(${r},${g},${b},${clamp(alpha * 0.55, 0, 0.85).toFixed(3)})`);
-        grad.addColorStop(0.42, `rgba(${r},${g},${b},${clamp(alpha * 0.18, 0, 0.45).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(x, y, haloR, 0, Math.PI * 2);
-        ctx.fill();
+          const vGrad = spriteCtx.createLinearGradient(cx, cy - arm, cx, cy + arm);
+          vGrad.addColorStop(0, `rgba(${r},${g},${b},0)`);
+          vGrad.addColorStop(0.5, 'rgba(250,253,255,0.88)');
+          vGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          spriteCtx.fillStyle = vGrad;
+          spriteCtx.fillRect(cx - thin * 0.5, cy - arm, thin, arm * 2);
+        }
+        spriteCtx.fillStyle = 'rgba(252,254,255,1)';
+        spriteCtx.beginPath();
+        spriteCtx.arc(cx, cy, SPRITE_BASE_R * 0.72, 0, Math.PI * 2);
+        spriteCtx.fill();
       }
-
-      if (star.tier === 2) {
-        const arm = rad * (3.6 + 2.4 * spikeBoost);
-        const thin = Math.max(0.65 * dpr, rad * 0.34);
-        ctx.save();
-        ctx.translate(x, y);
-        const hGrad = ctx.createLinearGradient(-arm, 0, arm, 0);
-        hGrad.addColorStop(0, `rgba(${r},${g},${b},0)`);
-        hGrad.addColorStop(0.5, `rgba(250,253,255,${clamp(alpha * 0.88, 0, 0.96).toFixed(3)})`);
-        hGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-        ctx.fillStyle = hGrad;
-        ctx.fillRect(-arm, -thin * 0.5, arm * 2, thin);
-
-        const vGrad = ctx.createLinearGradient(0, -arm, 0, arm);
-        vGrad.addColorStop(0, `rgba(${r},${g},${b},0)`);
-        vGrad.addColorStop(0.5, `rgba(250,253,255,${clamp(alpha * 0.88, 0, 0.96).toFixed(3)})`);
-        vGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-        ctx.fillStyle = vGrad;
-        ctx.fillRect(-thin * 0.5, -arm, thin, arm * 2);
-        ctx.restore();
-      }
-
-      ctx.fillStyle = `rgba(252,254,255,${clamp(alpha, 0, 1).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(x, y, Math.max(0.55 * dpr, rad * 0.72), 0, Math.PI * 2);
-      ctx.fill();
     }
 
-    function draw(nowMs, dtMs, settings, signal) {
+    function drawStar(star, x, y, alpha, scaleBoost, spikeBoost) {
+      const rad = star.radius * dpr * scaleBoost;
+      const tier = star.tier >= 1 ? star.tier : (scaleBoost > 1.12 ? 1 : 0);
+      const spikeScale = tier === 2 ? (1 + spikeBoost * 0.25) : 1;
+      const drawSize = (rad / SPRITE_BASE_R) * SPRITE_CELL * spikeScale;
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      ctx.drawImage(spriteAtlas, star.colorIdx * SPRITE_CELL, tier * SPRITE_CELL, SPRITE_CELL, SPRITE_CELL,
+        x - drawSize * 0.5, y - drawSize * 0.5, drawSize, drawSize);
+    }
+
+    function draw(nowMs, dtMs, settings, signal, warmup = false) {
       if (!settings.showStars) {
-        if (activeCount > 0) clear();
+        if (!warmup && activeCount > 0) clear();
         return;
       }
 
       updateRhythm(dtMs, signal);
+      if (warmup) return;
       ctx.clearRect(0, 0, width, height);
 
       const count = clamp(Math.round(BASE_STARS * settings.starDensity), 18, catalog.length);
@@ -295,6 +305,7 @@
       const ambientScale = 0.65 + 0.35 * brightness;
 
       let drawn = 0;
+      const prevAlpha = ctx.globalAlpha;
       for (let i = 0; i < count; i++) {
         const star = catalog[i];
         const x = cover.offsetX + star.nx * cover.drawW;
@@ -302,7 +313,8 @@
         if (x < -16 || x > width + 16 || y < -16 || y > height + 16) continue;
 
         const naturalTwinkle = 0.68 + 0.32 * Math.sin(t * star.twinkleSpeed + star.phase);
-        const groupMatch = star.rhythmGroup === beatCycle ? 1 : star.rhythmGroup === (beatCycle + 2) % 4 ? 0.55 : 0.25;
+        const wave = 0.5 + 0.5 * Math.cos(t * 1.6 - star.rhythmGroup * (Math.PI * 0.5));
+        const groupMatch = 0.25 + 0.75 * Math.pow(wave, 1.2);
         const shimmer = (rhythmPulse * groupMatch * 0.92 + smoothEnergy * 0.32) * star.rhythmWeight * rhythmStrength;
         const spikeLift = (accentGlow * groupMatch * 1.05 + smoothEnergy * 0.28) * star.rhythmWeight * rhythmStrength;
 
@@ -318,6 +330,7 @@
         drawn++;
       }
 
+      ctx.globalAlpha = prevAlpha;
       activeCount = drawn;
       framesDrawn++;
     }

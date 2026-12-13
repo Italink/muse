@@ -4,6 +4,13 @@
   const stats = window.museSceneStats = {backgroundUpdates: 0, paletteExtractions: 0, spectrumFrames: 0, drawMs: 0, maxDrawMs: 0};
   let options = {...window.museWallpaperDefaults};
   let colors = [], source = 'default', artwork = '', revision = 0, plane = 0, signature = '';
+  let opacities = [0, 0], fadeActive = false, fadeElapsed = 0, fadeDuration = 0, fadeFromOpacity = 0, planesDirty = false;
+  let pendingArtwork = Promise.resolve();
+  const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  function syncPlanes() {
+    planes[0].style.opacity = opacities[0].toFixed(4);
+    planes[1].style.opacity = opacities[1].toFixed(4);
+  }
   function hsl(r, g, b) {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
@@ -46,27 +53,66 @@
     ambient.style.filter = `brightness(${options.ambientBrightness / 100})`;
     ambient.style.setProperty('--texture-opacity', options.ambientTexture / 100);
     ambient.style.setProperty('--vignette-opacity', options.ambientVignette / 100);
-    ambient.style.setProperty('--ambient-transition', options.ambientTransitionMs + 'ms');
+    const outgoing = plane;
     plane = 1 - plane;
     planes[plane].style.background = background;
-    planes[plane].style.transitionDuration = signature && transition ? '' : '0ms';
-    planes[plane].classList.add('active'); planes[1 - plane].classList.remove('active');
+    const durationSec = signature && transition && !reducedMotion()
+      ? Math.max(0, Number(options.ambientTransitionMs) || 0) / 1000 : 0;
+    if (durationSec <= 0) {
+      fadeActive = false;
+      opacities[plane] = 1;
+      opacities[outgoing] = 0;
+    } else {
+      fadeActive = true;
+      fadeElapsed = 0;
+      fadeDuration = durationSec;
+      fadeFromOpacity = opacities[outgoing];
+      opacities[plane] = 0;
+      window.dispatchEvent(new Event('muse:activity'));
+    }
+    syncPlanes();
     signature = key; stats.backgroundUpdates++;
     window.dispatchEvent(new CustomEvent('muse:palette', {detail: tones}));
+  }
+  function step(timestamp, delta, warmup = false) {
+    if (!fadeActive) {
+      if (!warmup && planesDirty) { syncPlanes(); planesDirty = false; }
+      return false;
+    }
+    fadeElapsed += Math.max(0, Number(delta) || 0);
+    const t = fadeDuration > 0 ? Math.min(1, fadeElapsed / fadeDuration) : 1;
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    opacities[plane] = eased;
+    opacities[1 - plane] = fadeFromOpacity * (1 - eased);
+    if (t >= 1) {
+      fadeActive = false;
+      opacities[plane] = 1;
+      opacities[1 - plane] = 0;
+    }
+    if (warmup) planesDirty = true;
+    else { syncPlanes(); planesDirty = false; }
+    return fadeActive;
   }
   function setArtwork(value) {
     const valid = /^data:image\/(png|jpeg);base64,/.test(value || '') ? value : '';
     if (artwork === valid) return;
     artwork = valid; const current = ++revision;
-    if (!valid) { colors = []; paint(true); return; }
+    if (!valid) { colors = []; pendingArtwork = Promise.resolve(); paint(true); return; }
     const image = new Image();
-    image.onload = () => {
-      if (current !== revision) return;
-      try { colors = palette(image); stats.paletteExtractions++; } catch { colors = []; }
-      paint(true);
-    };
-    image.onerror = () => { if (current === revision) { colors = []; paint(true); } };
-    image.src = valid;
+    pendingArtwork = new Promise(resolve => {
+      image.onload = () => {
+        if (current === revision) {
+          try { colors = palette(image); stats.paletteExtractions++; } catch { colors = []; }
+          paint(true);
+        }
+        resolve();
+      };
+      image.onerror = () => {
+        if (current === revision) { colors = []; paint(true); }
+        resolve();
+      };
+      image.src = valid;
+    });
   }
   const grain = document.createElement('canvas'); grain.width = grain.height = 128;
   const noise = grain.getContext('2d'), pixels = noise.createImageData(128,128);
@@ -77,7 +123,8 @@
   }
   noise.putImageData(pixels,0,0);
   ambient.querySelector('.grain').style.backgroundImage = `url(${grain.toDataURL()})`;
-  window.museAmbient = {configure(values) {options = {...options,...values}; paint();}, setArtwork,
-    get source() {return source;}, get colors() {return colors;}};
+  window.museAmbient = {configure(values) {options = {...options,...values}; paint();}, setArtwork, step,
+    whenReady: () => pendingArtwork,
+    get source() {return source;}, get colors() {return colors;}, get transitioning() {return fadeActive;}};
   paint();
 })();

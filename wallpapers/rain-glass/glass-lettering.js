@@ -13,11 +13,11 @@
   const secondaryInset=18;
   // Canvas measures from the pen origin, not the first painted pixel.
   const penX=(ctx,s)=>inkGuard+(ctx.measureText(s).actualBoundingBoxLeft||0);
-  let faceState=0;
+  let faceState=0,facePromise=null;
   function loadFace(){
     if(faceState||!document.fonts)return;
     faceState=1;
-    document.fonts.load('40px ShopPress').then(f=>{faceState=f.length?2:3;},()=>{faceState=3;});
+    facePromise=document.fonts.load('40px ShopPress').then(f=>{faceState=f.length?2:3;},()=>{faceState=3;});
   }
   function fit(ctx,s,w,ellipsis=true){
     if(ctx.measureText(s).width<=w)return s;
@@ -84,5 +84,5 @@
     }
     ctx.putImageData(im,0,0);slot.flatRev=slot.rev;slot.flatFrost=q;return out;
   }
-  window.rainLettering=Object.freeze({inkGuard,plaque,dewMask,flatFog,loadFace,fontRevision:()=>faceState});
+  window.rainLettering=Object.freeze({inkGuard,plaque,dewMask,flatFog,loadFace,fontRevision:()=>faceState,whenReady:()=>facePromise||Promise.resolve()});
 })();

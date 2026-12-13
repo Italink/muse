@@ -18,6 +18,7 @@
       this.lightPulse = 0;
       this.streamId = null;
       this.receivedAt = -Infinity;
+      this.pendingStamp = false;
       this.energy = this.pulse = this.level = this.flux = 0;
       this.beat = this.onset = 0;
       this.active = false;
@@ -28,7 +29,7 @@
       this.spectrumSettings = '';
     }
     invalidate() { this.spectrumDirty = true; }
-    receive(data, now) {
+    receive(data, now = null) {
       if (!Array.isArray(data.bands)) return;
       const bands = data.bands.slice(0, 8192).map(clamp);
       if (this.streamId !== data.streamId || this.bands.length !== bands.length || bands.some((value, i) => value !== this.bands[i])) this.spectrumDirty = true;
@@ -40,19 +41,28 @@
       }
       this.streamId = data.streamId;
       this.bands = bands;
-      this.receivedAt = now;
+      if (Number.isFinite(now)) {
+        this.receivedAt = now;
+        this.pendingStamp = false;
+      } else {
+        this.pendingStamp = true;
+      }
       this.beat = clamp(data.beatPulse);
       this.onset = clamp(data.onsetPulse);
       const level = this.bands.length ? Math.sqrt(this.bands.reduce((sum, v) => sum + v * v, 0) / this.bands.length) : 0;
       this.flux = Math.max(0, level - this.level) * 3;
       this.level = level;
     }
-    step(now, dt) {
+    step(now, dt, mode = 'realtime') {
+      if (this.pendingStamp) {
+        this.receivedAt = now;
+        this.pendingStamp = false;
+      }
       const elapsed = Math.max(0, dt);
-      dt = Math.min(.1, elapsed);
+      dt = mode === 'offline' ? elapsed : Math.min(.1, elapsed);
       const settings = this.settings;
       const count = this.heights.length;
-      const fresh = now - this.receivedAt < .505;
+      const fresh = mode === 'offline' ? true : now - this.receivedAt < .505;
       this.active = fresh && this.bands.length > 0;
       const n = this.active ? this.bands.length : 0;
       const unique = settings.spectrumMirror ? Math.ceil(count / 2) : count;

@@ -41,7 +41,8 @@ body {
 }
 
 #poster,
-#bg-video {
+#bg-video,
+#bg-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -52,11 +53,13 @@ body {
   pointer-events: none;
 }
 
-#bg-video {
+#bg-video,
+#bg-canvas {
   opacity: 0;
 }
 
-#bg-video.is-ready {
+#bg-video.is-ready,
+#bg-canvas.is-ready {
   opacity: 1;
 }
 
@@ -109,7 +112,6 @@ body {
   gap: calc(36px * var(--stage-scale));
   margin-bottom: calc(26px * var(--stage-scale));
   opacity: 1;
-  transition: opacity 540ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #media-zone.is-hidden {
@@ -125,7 +127,6 @@ body {
   gap: calc(6px * var(--stage-scale));
   height: calc(68px * var(--stage-scale));
   opacity: 1;
-  transition: opacity 420ms ease;
 }
 
 #plaque.is-empty {
@@ -196,25 +197,6 @@ body {
 
 .lyric-current.is-blank {
   opacity: 0;
-}
-
-.lyric-current.is-entering {
-  animation: lyricEmerge 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.lyric-current.is-entering-staggered {
-  animation: lyricEmerge 520ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
-}
-
-@keyframes lyricEmerge {
-  0% {
-    opacity: 0;
-    filter: blur(2px);
-  }
-  100% {
-    opacity: 1;
-    filter: blur(0);
-  }
 }
 
 #spectrum-zone {

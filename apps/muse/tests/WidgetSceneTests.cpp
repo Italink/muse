@@ -86,18 +86,24 @@ int main(int argc, char** argv)
     }
     bool ready = false, live = true, steady = false, zero = false;
     int frame = 0, failures = 0;
+    double clockSeconds = 0.0;
     const auto check = [&](bool condition, const char* label) {
         std::cout << (condition ? "PASS " : "FAIL ") << label << '\n';
         if (!condition) ++failures;
     };
     QObject::connect(&audio, &QTimer::timeout, &app, [&] {
-        if (!ready || !live) return;
-        nlohmann::json bands = nlohmann::json::array();
-        for (int i = 0; i < 256; ++i) {
-            const auto p = i / 255.0, t = steady ? 1.0 : frame * .016;
-            bands.push_back(zero ? 0 : (.1 + .75 * std::pow(std::max(0.0, std::sin(p * 14 + t * 1.4)), 6)) * (1 - .65 * p));
+        if (!ready) return;
+        const double delta = clockSeconds == 0.0 ? 0.0 : 0.016;
+        if (live) {
+            nlohmann::json bands = nlohmann::json::array();
+            for (int i = 0; i < 256; ++i) {
+                const auto p = i / 255.0, t = steady ? 1.0 : frame * .016;
+                bands.push_back(zero ? 0 : (.1 + .75 * std::pow(std::max(0.0, std::sin(p * 14 + t * 1.4)), 6)) * (1 - .65 * p));
+            }
+            view.post({{"type","audio"},{"version",1},{"source","mix"},{"streamId","widget:qa"},{"timeSeconds",frame++ * .016},{"bands",bands}});
         }
-        view.post({{"type","audio"},{"version",1},{"source","mix"},{"streamId","widget:qa"},{"timeSeconds",frame++ * .016},{"bands",bands}});
+        view.sendFrame(clockSeconds, delta);
+        clockSeconds += 0.016;
     });
     view.receive = [&](const nlohmann::json& message) {
         if (message.value("type", "") == "ready") {
@@ -123,6 +129,7 @@ int main(int argc, char** argv)
             mirror:settings.spectrumMirror===true,active:Math.max(...levels)>0,
             transparent:getComputedStyle(document.body).backgroundColor==='rgba(0, 0, 0, 0)'}))", [&](const QVariant& value) {
             const auto state = value.toMap();
+            check(view.supportsFrameClock(), "widget declares frameClock capability");
             check(state.value("pure").toBool() && state.value("transparent").toBool(), "one spectrum element on transparent background");
             check(state.value("mirror").toBool() && state.value("active").toBool(), "Bridge drives mirrored spectrum");
             check(view.grab().toImage().pixelColor(0, 0).alpha() == 0, "actual widget corner is alpha transparent");

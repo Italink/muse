@@ -62,19 +62,25 @@
   function create(){
     const copy=pair(),sleeve=pair(true,true),mist=pair(true),letter=window.rainLettering;
     let meta={title:'',artist:'',album:''},identity='',raw='',cues=[],clock=null,source='',stamp=0,art=null;
+    let pendingCover=Promise.resolve(),resolveCover=null,lastNow=0;
     let key='',artDone=null,lastCopy='',lastLine='',rects=null,mistKey='',blanking=false,seek=false,mistSpan=.72;
     let metrics={title:'',lines:[],titleSize:0,credit:'',typeface:''},lyricSize=22,verseLines=[];
     const counts={letterings:0,inscriptions:0,jackets:0,uploads:0};
+    function settleCover(){
+      if(!resolveCover)return;
+      const done=resolveCover;resolveCover=null;done();
+    }
     function cover(src){
       if(src===source)return;
-      const token=++stamp;source=src;art=null;artDone=null;clearPair(sleeve);
-      if(!src)return;
+      const token=++stamp;source=src;art=null;artDone=null;clearPair(sleeve);settleCover();
+      if(!src){pendingCover=Promise.resolve();return;}
       const image=new Image();
-      image.onload=()=>{if(stamp===token&&image.naturalWidth&&image.naturalHeight)art=image;};
-      image.onerror=()=>{if(stamp===token)art=null;};
+      pendingCover=new Promise(resolve=>{resolveCover=resolve;});
+      image.onload=()=>{if(stamp===token&&image.naturalWidth&&image.naturalHeight)art=image;if(stamp===token)settleCover();};
+      image.onerror=()=>{if(stamp===token){art=null;settleCover();}};
       image.src=src;
     }
-    function receive(data,now){
+    function receive(data,now=null){
       if(data?.version!==1)return;
       if(data.type==='media'){
         const next={title:clean(data.title),artist:clean(data.artist),album:clean(data.album)};
@@ -85,13 +91,16 @@
         const src=typeof data.cover==='string'&&data.cover.length<=1500000&&/^data:image\/(?:png|jpeg);base64,/i.test(data.cover)?data.cover:'';
         cover(src);
       }else if(data.type==='mediaPosition'){
-        if(clock&&Number.isFinite(data.position)&&Math.abs(clock.t+(now-clock.now)*clock.rate-data.position)>1.1)seek=true;
-        clock=Number.isFinite(data.position)?{t:data.position,now,duration:data.duration>0?data.duration:Infinity,rate:data.playing?(Number.isFinite(data.rate)?data.rate:1):0}:null;
+        const refNow=Number.isFinite(now)?now:lastNow;
+        if(clock&&clock.now!==null&&Number.isFinite(data.position)&&Math.abs(clock.t+Math.max(0,refNow-clock.now)*clock.rate-data.position)>1.1)seek=true;
+        clock=Number.isFinite(data.position)?{t:data.position,now:Number.isFinite(now)?now:null,pendingStamp:!Number.isFinite(now),duration:data.duration>0?data.duration:Infinity,rate:data.playing?(Number.isFinite(data.rate)?data.rate:1):0}:null;
       }
     }
     function tick(now,f,settings){
+      lastNow=now;
+      if(clock&&clock.pendingStamp){clock.now=now;clock.pendingStamp=false;}
       const identified=settings.showNowPlaying&&(meta.title||meta.artist||meta.album);
-      const t=clock?Math.max(0,Math.min(clock.duration,clock.t+(now-clock.now)*clock.rate)):null;
+      const t=clock?Math.max(0,Math.min(clock.duration,clock.t+Math.max(0,now-(clock.now??now))*clock.rate)):null;
       const words=settings.showLyrics&&t!==null&&(meta.title||meta.artist||meta.album)?lineAt(cues,t):'';
       lastLine=words;
       if(!identified&&!words&&!(settings.showNowPlaying&&art)){
@@ -229,7 +238,11 @@
       }
       return {drawInk,bindMist,bindSleeve,scatterPrint,transfer};
     }
-    return {receive,tick,gpu,flat,inkVisible:()=>copy.has,state:()=>({copy:copy.has||mist.has,plaque:copy.has,fog:mist.has,cover:sleeve.has,text:lastCopy,line:lastLine,rects,titleSize:copy.has?metrics.titleSize:0,lyricSize,face:copy.has?metrics.typeface:'',writing:copy.has?'horizontal':'',titleLines:copy.has?metrics.lines:[],byline:copy.has?metrics.credit:'',verseLines:lastLine?verseLines:[],...counts})};
+    function whenReady(){
+      if(meta.title||meta.artist||meta.album)letter.loadFace();
+      return Promise.all([pendingCover,letter.whenReady()]);
+    }
+    return {receive,tick,gpu,flat,whenReady,inkVisible:()=>copy.has,state:()=>({copy:copy.has||mist.has,plaque:copy.has,fog:mist.has,cover:sleeve.has,text:lastCopy,line:lastLine,rects,titleSize:copy.has?metrics.titleSize:0,lyricSize,face:copy.has?metrics.typeface:'',writing:copy.has?'horizontal':'',titleLines:copy.has?metrics.lines:[],byline:copy.has?metrics.credit:'',verseLines:lastLine?verseLines:[],...counts})};
   }
   const vertex='#version 300 es\n'+[
     'precision highp float;uniform vec4 uFrame,uRect;out vec2 vUV;',

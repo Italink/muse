@@ -6,7 +6,9 @@ const canvas = document.querySelector('#spectrum');
 const settings = {...window.museWidgetDefaults};
 const stats = window.museWidgetStats = {frames:0, drawMs:0, maxDrawMs:0};
 let bands = [], streamId = '', levels = new Float64Array(settings.barCount);
-let hubLight = false, frame = 0, watchdog = 0, dirty = true, lastPaint = -Infinity, receivedAt = -Infinity;
+let hubLight = false, frame = 0, dirty = true, lastRealtimePaint = -Infinity, receivedAt = -Infinity;
+let clockTime = 0, audioPendingStamp = false, hostIdle = false, previewLastTime = null;
+let offlineQueue = Promise.resolve();
 let width = 0, height = 0, ratio = 1, settingsSignature = '';
 let renderPadding = 0, requestedPadding = -1, hostViewport = false;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -14,8 +16,22 @@ const tau = Math.PI * 2;
 const gpu = window.museWidgetRenderer = new window.MuseSpectrumGpu(canvas,() => {dirty=true; invalidate();});
 stats.renderer = gpu.info;
 if (preview) root.dataset.preview = '';
+function notifyHostActive() {
+  if (!bridge || !hostIdle) return;
+  hostIdle = false;
+  bridge.postMessage({type: 'frameClock', version: 1, idle: false});
+}
+function notifyHostIdle() {
+  if (!bridge || hostIdle) return;
+  hostIdle = true;
+  bridge.postMessage({type: 'frameClock', version: 1, idle: true});
+}
 function invalidate() {
-  if (!frame && !document.hidden) frame = requestAnimationFrame(render);
+  if (bridge) {
+    notifyHostActive();
+    return;
+  }
+  if (!frame && !document.hidden) frame = requestAnimationFrame(previewTick);
 }
 function resize() {
   const rect = canvas.getBoundingClientRect();
@@ -64,15 +80,8 @@ function applySettings(values) {
 function receiveAudio(data) {
   const changed = streamId !== data.streamId || bands.length !== data.bands.length || data.bands.some((v,i) => v !== bands[i]);
   if (streamId !== data.streamId) { levels.fill(0); dirty = true; }
-  streamId = data.streamId; bands = data.bands; receivedAt = performance.now();
+  streamId = data.streamId; bands = data.bands; audioPendingStamp = true;
   if (changed && settings.showSpectrum) invalidate();
-  if (!watchdog && bands.length) watchdog = setTimeout(expireAudio,510);
-}
-function expireAudio() {
-  watchdog = 0;
-  const remaining = 505 - (performance.now() - receivedAt);
-  if (remaining > 0 && bands.length) watchdog = setTimeout(expireAudio,remaining);
-  else if (bands.length || levels.some(value => value !== 0)) { bands = []; dirty = true; invalidate(); }
 }
 function frequencyIndex(index) {
   const count = levels.length;
@@ -127,25 +136,61 @@ function palette() {
   return settings.frequencyReverse ? colors.reverse() : colors;
 }
 function paint() {
-  const began=performance.now(), g=geometry();
+  const g=geometry();
   window.museWidgetGeometry=g;
   if (!gpu.draw(g,levels,settings,palette())) return;
   stats.frames++;
-  const cost=performance.now()-began;
-  stats.drawMs+=cost; stats.maxDrawMs=Math.max(stats.maxDrawMs,cost);
 }
-function render(time) {
-  frame = 0;
-  const elapsed = time - lastPaint;
-  if (elapsed < 1000 / Number(settings.frameRate) - .5) {invalidate(); return;}
-  lastPaint = time;
-  if (preview && !silent && settings.showSpectrum) {
-    bands = Array.from({length:256},(_,i) => (.08 + .7 * Math.pow(Math.max(0,Math.sin(i / 255 * 13 - time / 850)),6)) * (1 - .65 * i / 255));
+function step(timestamp, delta, mode = 'realtime', warmup = false) {
+  const offline = mode === 'offline';
+  clockTime = timestamp;
+  if (audioPendingStamp) {
+    receivedAt = timestamp;
+    audioPendingStamp = false;
   }
-  const active = (preview && !silent) || (bands.length > 0 && time - receivedAt < 505);
-  const falling = updateLevels(elapsed,active);
-  if (dirty) {dirty = false; paint();}
-  if ((preview && !silent && settings.showSpectrum) || falling) invalidate();
+  let elapsed = Math.max(0, Number(delta) || 0);
+  if (!offline) {
+    const interval = 1 / Number(settings.frameRate) - (preview ? 0.0005 : 0.003);
+    const since = timestamp - lastRealtimePaint;
+    if (lastRealtimePaint !== -Infinity && since < interval) {
+      if (preview) invalidate();
+      return;
+    }
+    if (lastRealtimePaint !== -Infinity) elapsed = Math.max(0, since);
+  }
+  lastRealtimePaint = timestamp;
+  if (preview && !silent && settings.showSpectrum) {
+    bands = Array.from({length:256},(_,i) => (.08 + .7 * Math.pow(Math.max(0,Math.sin(i / 255 * 13 - timestamp / .85)),6)) * (1 - .65 * i / 255));
+  }
+  if (!preview && !offline && bands.length && timestamp - receivedAt >= 0.505) {
+    bands = [];
+    dirty = true;
+  }
+  const active = (preview && !silent) || (bands.length > 0 && (offline || timestamp - receivedAt < 0.505));
+  const falling = updateLevels(elapsed * 1000, active);
+  if (!warmup && dirty) {
+    dirty = false;
+    paint();
+    if (offline && gpu.gl) gpu.gl.flush();
+  }
+  if (preview) {
+    if ((!silent && settings.showSpectrum) || falling || dirty) invalidate();
+  } else if (!offline) {
+    const needsClock = falling || dirty || (bands.length > 0 && timestamp - receivedAt < 0.505);
+    if (!needsClock) notifyHostIdle();
+    else hostIdle = false;
+  }
+}
+function previewTick(ms) {
+  frame = 0;
+  const timestamp = ms / 1000;
+  const delta = previewLastTime === null ? 0 : Math.min(0.1, Math.max(0, timestamp - previewLastTime));
+  previewLastTime = timestamp;
+  step(timestamp, delta, 'realtime');
+}
+function commitOfflineFrame() {
+  if (document.hidden) return Promise.resolve();
+  return new Promise(resolve => requestAnimationFrame(resolve));
 }
 new ResizeObserver(resize).observe(canvas);
 window.addEventListener('resize',resize);
@@ -162,8 +207,23 @@ if (bridge) {
       if (changed) { resize(); dirty = true; invalidate(); }
     } else if (data.type === 'settings' && data.values) applySettings(data.values);
     else if (data.type === 'audio' && Array.isArray(data.bands)) receiveAudio(data);
+    else if (data.type === 'frame' && Number.isFinite(data.timestamp) && Number.isFinite(data.delta)) {
+      if (data.mode === 'offline') {
+        const frameIndex = data.frameIndex;
+        const ts = data.timestamp;
+        const dt = data.delta;
+        const warmup = Boolean(data.warmup);
+        offlineQueue = offlineQueue.then(async () => {
+          step(ts, dt, 'offline', warmup);
+          if (!warmup) await commitOfflineFrame();
+          if (Number.isInteger(frameIndex)) bridge.postMessage({type: 'frameDone', version: 1, frameIndex});
+        });
+      } else if (!document.hidden) {
+        step(data.timestamp, data.delta, 'realtime');
+      }
+    }
   });
-  bridge.postMessage({type:'ready',version:1});
+  bridge.postMessage({type:'ready',version:1,capabilities:{frameClock:true,parallelSlice:true}});
 } else {
   const values = {};
   for (const item of window.museWidgetSchema) {

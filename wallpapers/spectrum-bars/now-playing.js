@@ -3,7 +3,14 @@
   const track = document.querySelector('#media-track'), cover = document.querySelector('#media-cover');
   const text = document.querySelector('#media-text'), title = document.querySelector('#media-title');
   const artist = document.querySelector('#media-artist'), lyric = document.querySelector('#media-lyric');
-  let options = {...settings}, media = {}, timeline = {}, lines = [], timer = 0;
+  let options = {...settings}, media = {}, timeline = null, lines = [];
+  let pendingCover = Promise.resolve(), resolveCover = null, lastTimestamp = 0;
+  function settleCover() {
+    if (!resolveCover) return;
+    const done = resolveCover;
+    resolveCover = null;
+    done();
+  }
   function parseLrc(body) {
     const offset = Number(body.match(/\[offset\s*:\s*([+-]?\d+)\]/i)?.[1] || 0) / 1000;
     const result = [];
@@ -18,9 +25,20 @@
   function paintMedia() {
     const image = options.showCover && /^data:image\/(png|jpeg);base64,/.test(media.cover || '') ? media.cover : '';
     if (image) {
-      if (cover.getAttribute('src') !== image) {cover.hidden = true; cover.src = image;}
-      else cover.hidden = !cover.complete || !cover.naturalWidth;
-    } else { cover.removeAttribute('src'); cover.hidden = true; }
+      if (cover.getAttribute('src') !== image) {
+        cover.hidden = true;
+        settleCover();
+        pendingCover = new Promise(resolve => { resolveCover = resolve; });
+        cover.src = image;
+      } else {
+        cover.hidden = !cover.complete || !cover.naturalWidth;
+      }
+    } else {
+      settleCover();
+      pendingCover = Promise.resolve();
+      cover.removeAttribute('src');
+      cover.hidden = true;
+    }
     title.textContent = media.title || '';
     artist.textContent = [media.artist,media.album].filter(Boolean).join(' · ');
     artist.hidden = !artist.textContent;
@@ -29,33 +47,48 @@
     window.museAmbient.setArtwork(media.cover || '');
     measureMedia();
   }
-  function paintLyrics() {
-    clearTimeout(timer); timer = 0;
+  function paintLyrics(timestamp = lastTimestamp, advance = false, warmup = false) {
+    if (advance) lastTimestamp = timestamp;
     let words = '';
-    if (options.showLyrics && lines.length && Number.isFinite(timeline.position)) {
+    let ticking = false;
+    if (options.showLyrics && lines.length && timeline && Number.isFinite(timeline.position)) {
+      if (advance && timeline.pendingStamp) {
+        timeline.received = timestamp;
+        timeline.pendingStamp = false;
+      }
+      if (warmup) return false;
       const rate = timeline.playing && Number.isFinite(timeline.rate) ? timeline.rate : 0;
-      const position = Math.max(0, Math.min(timeline.duration || Infinity, timeline.position + (performance.now() - timeline.received) / 1000 * rate)) + options.lyricsOffsetMs / 1000;
+      const elapsed = advance && timeline.received !== null ? Math.max(0, timestamp - timeline.received) : 0;
+      const position = Math.max(0, Math.min(timeline.duration || Infinity, timeline.position + elapsed * rate)) + options.lyricsOffsetMs / 1000;
       let first = 0, last = lines.length;
       while (first < last) {const mid = (first + last) >>> 1; if (lines[mid].time <= position) first = mid + 1; else last = mid;}
       words = lines[first - 1]?.words || '';
       const upcoming = lines[first];
-      if (rate > 0 && upcoming && upcoming.time <= (timeline.duration || Infinity) + options.lyricsOffsetMs / 1000)
-        timer = setTimeout(paintLyrics, Math.max(16, Math.min(2147483647, (upcoming.time - position) * 1000 / rate)));
+      ticking = rate > 0 && Boolean(upcoming && upcoming.time <= (timeline.duration || Infinity) + options.lyricsOffsetMs / 1000);
     }
-    if (lyric.textContent !== words) lyric.textContent = words;
-    lyric.hidden = !words;
-    measureMedia();
+    if (warmup) return false;
+    if (lyric.textContent !== words || lyric.hidden !== !words) {
+      lyric.textContent = words;
+      lyric.hidden = !words;
+      measureMedia();
+    }
+    return ticking;
   }
   function receive(data) {
     if (data?.version !== 1) return;
-    if (data.type === 'media') {media = data; lines = parseLrc(data.lyrics || ''); timeline = {}; paintMedia();}
-    else if (data.type === 'mediaPosition') timeline = {...data,received:performance.now()};
+    if (data.type === 'media') {media = data; lines = parseLrc(data.lyrics || ''); timeline = null; paintMedia();}
+    else if (data.type === 'mediaPosition') timeline = {...data, received: null, pendingStamp: true};
     else return;
-    paintLyrics();
+    paintLyrics(lastTimestamp, false);
+    window.dispatchEvent(new Event('muse:activity'));
   }
-  cover.addEventListener('load', paintMedia);
-  cover.addEventListener('error', () => {cover.hidden = true; track.hidden = text.hidden; measureMedia();});
-  window.addEventListener('muse:settings', event => {options = {...event.detail}; paintMedia(); paintLyrics();});
+  cover.addEventListener('load', () => { paintMedia(); settleCover(); window.dispatchEvent(new Event('muse:activity')); });
+  cover.addEventListener('error', () => { cover.hidden = true; track.hidden = text.hidden; measureMedia(); settleCover(); window.dispatchEvent(new Event('muse:activity')); });
+  window.addEventListener('muse:settings', event => { options = {...event.detail}; paintMedia(); paintLyrics(lastTimestamp, false); });
+  window.museNowPlaying = {
+    step(timestamp, warmup = false) { return paintLyrics(timestamp, true, warmup); },
+    whenReady: () => pendingCover,
+  };
   if (port) port.addEventListener('message', ({data}) => receive(data));
   else if (query.get('empty') !== '1') {
     const art = document.createElement('canvas'); art.width = art.height = 256;

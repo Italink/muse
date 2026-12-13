@@ -59,6 +59,51 @@
     '[00:28.00]把喧嚣留在云层之外'
   ].join('\n');
 
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+  function cubicBezierY(t, p1x, p1y, p2x, p2y) {
+    const x = clamp(t, 0, 1);
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let u = x;
+    for (let i = 0; i < 6; i++) {
+      const inv = 1 - u;
+      const bx = 3 * inv * inv * u * p1x + 3 * inv * u * u * p2x + u * u * u;
+      const dx = 3 * inv * inv * p1x + 6 * inv * u * (p2x - p1x) + 3 * u * u * (1 - p2x);
+      if (Math.abs(dx) < 1e-6) break;
+      u = clamp(u - (bx - x) / dx, 0, 1);
+    }
+    const inv = 1 - u;
+    return clamp(3 * inv * inv * u * p1y + 3 * inv * u * u * p2y + u * u * u, 0, 1);
+  }
+
+  function createFade(duration, p1x, p1y, p2x, p2y) {
+    return {current: 0, from: 0, target: 0, elapsed: 0, duration, active: false, p1x, p1y, p2x, p2y};
+  }
+
+  function setFadeTarget(fade, target) {
+    const clamped = target ? 1 : 0;
+    if (fade.target === clamped) return;
+    fade.from = fade.current;
+    fade.target = clamped;
+    fade.elapsed = 0;
+    fade.active = Math.abs(fade.current - clamped) > 0.0005;
+    if (!fade.active) fade.current = clamped;
+  }
+
+  function advanceFade(fade, dt) {
+    if (!fade.active) return false;
+    fade.elapsed += dt;
+    const progress = fade.duration > 0 ? clamp(fade.elapsed / fade.duration, 0, 1) : 1;
+    const eased = cubicBezierY(progress, fade.p1x, fade.p1y, fade.p2x, fade.p2y);
+    fade.current = fade.from + (fade.target - fade.from) * eased;
+    if (progress >= 1) {
+      fade.current = fade.target;
+      fade.active = false;
+    }
+    return fade.active;
+  }
+
   function createController(options, callbacks = {}) {
     const mediaZone = document.querySelector('#media-zone');
     const plaque = document.querySelector('#plaque');
@@ -74,24 +119,46 @@
     let cues = [];
     let timeline = null;
     let audioActive = false;
-    let timer = 0;
+    let lastTimestamp = 0;
+    let hasClock = false;
     let lastCurrentText = '';
+    let lastArtistText = '';
+    let lastZoneOpacityStr = '0';
+    let lastPlaqueOpacityStr = '0';
     let previewLoop = false;
     let suppressNextDissolve = false;
+
+    const zoneFade = createFade(0.54, 0.22, 1, 0.36, 1);
+    const plaqueFade = createFade(0.42, 0.25, 0.1, 0.25, 1);
+    const lyricEnter = {
+      active: false,
+      elapsed: 0,
+      delay: 0,
+      duration: 0.46,
+      progress: 0,
+      opacity: 0,
+      blur: 0,
+      staggered: false
+    };
+
     let state = {
       visible: false,
       playing: false,
       hasPlaque: false,
       hasLyrics: false,
-      currentLine: ''
+      currentLine: '',
+      zoneOpacity: 0,
+      plaqueOpacity: 0,
+      enterProgress: 0,
+      enterOpacity: 0,
+      enterBlur: 0,
+      enterStaggered: false
     };
 
-    function clearTimer() {
-      if (timer) {
-        clearTimeout(timer);
-        timer = 0;
-      }
-    }
+    mediaZone.style.opacity = '0';
+    plaque.style.opacity = '0';
+    currentEl.style.opacity = '0';
+    currentEl.style.filter = 'none';
 
     function fitTextVar(element, container, varName, minScale) {
       const rootStyle = document.documentElement.style;
@@ -110,10 +177,11 @@
       fitTextVar(currentEl, lyricsZone, '--line-fit', 0.65);
     }
 
-    function currentPosition(now) {
+    function currentPosition(timestamp) {
       if (!timeline || !Number.isFinite(timeline.position)) return null;
       const rate = timeline.playing && Number.isFinite(timeline.rate) ? timeline.rate : 0;
-      let pos = timeline.position + ((now - timeline.received) / 1000) * rate;
+      const elapsed = timeline.received !== null ? Math.max(0, timestamp - timeline.received) : 0;
+      let pos = timeline.position + elapsed * rate;
       if (previewLoop && timeline.duration > 0 && rate > 0) {
         pos = ((pos % timeline.duration) + timeline.duration) % timeline.duration;
       } else {
@@ -135,13 +203,39 @@
 
     function triggerDissolveIfNeeded(departingText) {
       if (!departingText || !onLineLeave || !settings.lyricDissolve || suppressNextDissolve) return false;
-      if (mediaZone.classList.contains('is-hidden') || currentEl.classList.contains('is-blank')) return false;
+      if (zoneFade.current <= 0.05 || currentEl.classList.contains('is-blank') || lyricEnter.opacity <= 0.05) return false;
       return Boolean(onLineLeave(departingText, currentEl));
     }
 
-    function render() {
-      clearTimer();
-      const now = performance.now();
+    function applyLyricEnterStyle() {
+      const raw = lyricEnter.elapsed <= lyricEnter.delay
+        ? 0
+        : clamp((lyricEnter.elapsed - lyricEnter.delay) / lyricEnter.duration, 0, 1);
+      const eased = cubicBezierY(raw, 0.22, 1, 0.36, 1);
+      const blur = (1 - eased) * 2;
+      lyricEnter.progress = raw;
+      lyricEnter.opacity = eased;
+      lyricEnter.blur = blur;
+      currentEl.style.opacity = eased.toFixed(4);
+      currentEl.style.filter = blur > 0.01 ? `blur(${blur.toFixed(2)}px)` : 'none';
+      if (raw >= 1) {
+        lyricEnter.active = false;
+        lyricEnter.opacity = 1;
+        lyricEnter.blur = 0;
+        currentEl.style.opacity = '1';
+        currentEl.style.filter = 'none';
+      }
+    }
+
+    function step(timestamp = lastTimestamp, delta = 0) {
+      lastTimestamp = timestamp;
+      hasClock = true;
+      const dt = Math.max(0, Number(delta) || 0);
+      if (timeline && timeline.pendingStamp) {
+        timeline.received = timestamp;
+        timeline.pendingStamp = false;
+      }
+
       const hasMeta = Boolean(meta.title || meta.artist);
       const mediaPlaying = Boolean(timeline && timeline.playing);
       // Hide media overlay when playback is paused and no audio is active.
@@ -155,10 +249,13 @@
           titleEl.textContent = primary;
           fitTextVar(titleEl, plaque, '--title-fit', 0.6);
         }
-        artistEl.textContent = secondary;
-        artistEl.classList.toggle('is-hidden', !secondary);
-        plaque.classList.remove('is-empty');
-      } else {
+        if (lastArtistText !== secondary || artistEl.textContent !== secondary) {
+          lastArtistText = secondary;
+          artistEl.textContent = secondary;
+          artistEl.classList.toggle('is-hidden', !secondary);
+        }
+        if (plaque.classList.contains('is-empty')) plaque.classList.remove('is-empty');
+      } else if (!plaque.classList.contains('is-empty')) {
         plaque.classList.add('is-empty');
       }
 
@@ -166,26 +263,11 @@
       let hasLyricDisplay = false;
 
       if (settings.showLyrics && sessionActive && cues.length && timeline) {
-        const pos = currentPosition(now);
+        const pos = currentPosition(timestamp);
         if (pos !== null) {
           const index = findCueIndex(pos);
           currentText = index >= 0 ? cues[index].text : '';
           hasLyricDisplay = Boolean(currentText);
-
-          const rate = timeline.playing && Number.isFinite(timeline.rate) ? timeline.rate : 0;
-          if (rate > 0) {
-            const upcoming = cues[index + 1];
-            let delayMs = 0;
-            if (upcoming) {
-              delayMs = ((upcoming.time - pos) * 1000) / rate;
-            } else if (previewLoop && timeline.duration > 0) {
-              const untilWrap = Math.max(0.05, timeline.duration - (pos - (settings.lyricsOffsetMs || 0) / 1000));
-              delayMs = (untilWrap * 1000) / rate;
-            }
-            if (delayMs > 0) {
-              timer = setTimeout(render, Math.max(16, Math.min(2147483647, Math.ceil(delayMs))));
-            }
-          }
         }
       }
 
@@ -195,32 +277,73 @@
       }
       suppressNextDissolve = false;
 
+      let justEntered = false;
       if (hasLyricDisplay) {
         if (currentText !== lastCurrentText || currentEl.textContent !== currentText) {
           currentEl.textContent = currentText;
           fitTextVar(currentEl, lyricsZone, '--line-fit', 0.65);
-          currentEl.classList.remove('is-blank', 'is-entering', 'is-entering-staggered');
-          void currentEl.offsetWidth;
-          currentEl.classList.add(dissolved ? 'is-entering-staggered' : 'is-entering');
+          currentEl.classList.remove('is-blank');
+          lyricEnter.active = true;
+          lyricEnter.elapsed = 0;
+          lyricEnter.delay = dissolved ? 0.25 : 0;
+          lyricEnter.duration = dissolved ? 0.52 : 0.46;
+          lyricEnter.staggered = dissolved;
+          justEntered = true;
         }
         lastCurrentText = currentText;
+        if (lyricEnter.active) {
+          if (!justEntered) lyricEnter.elapsed += dt;
+          applyLyricEnterStyle();
+        }
       } else {
-        currentEl.textContent = '';
-        currentEl.classList.add('is-blank');
-        currentEl.classList.remove('is-entering', 'is-entering-staggered');
+        if (lastCurrentText !== '' || currentEl.textContent !== '') currentEl.textContent = '';
+        if (!currentEl.classList.contains('is-blank')) currentEl.classList.add('is-blank');
+        if (lyricEnter.opacity !== 0 || currentEl.style.opacity !== '0') currentEl.style.opacity = '0';
+        if (lyricEnter.blur !== 0 || currentEl.style.filter !== 'none') currentEl.style.filter = 'none';
+        lyricEnter.active = false;
+        lyricEnter.elapsed = 0;
+        lyricEnter.progress = 0;
+        lyricEnter.opacity = 0;
+        lyricEnter.blur = 0;
+        lyricEnter.staggered = false;
         lastCurrentText = '';
       }
 
       const zoneVisible = showPlaque || hasLyricDisplay;
-      mediaZone.classList.toggle('is-hidden', !zoneVisible);
+      if (mediaZone.classList.contains('is-hidden') === zoneVisible) {
+        mediaZone.classList.toggle('is-hidden', !zoneVisible);
+      }
+
+      setFadeTarget(zoneFade, zoneVisible);
+      setFadeTarget(plaqueFade, showPlaque);
+      const zoneAnimating = advanceFade(zoneFade, dt);
+      const plaqueAnimating = advanceFade(plaqueFade, dt);
+      const zoneOpacityStr = zoneFade.current.toFixed(4);
+      const plaqueOpacityStr = plaqueFade.current.toFixed(4);
+      if (lastZoneOpacityStr !== zoneOpacityStr) {
+        lastZoneOpacityStr = zoneOpacityStr;
+        mediaZone.style.opacity = zoneOpacityStr;
+      }
+      if (lastPlaqueOpacityStr !== plaqueOpacityStr) {
+        lastPlaqueOpacityStr = plaqueOpacityStr;
+        plaque.style.opacity = plaqueOpacityStr;
+      }
 
       state = {
         visible: zoneVisible,
         playing: mediaPlaying,
         hasPlaque: showPlaque,
         hasLyrics: hasLyricDisplay,
-        currentLine: currentText
+        currentLine: currentText,
+        zoneOpacity: Number(zoneFade.current.toFixed(4)),
+        plaqueOpacity: Number(plaqueFade.current.toFixed(4)),
+        enterProgress: Number(lyricEnter.progress.toFixed(4)),
+        enterOpacity: Number(lyricEnter.opacity.toFixed(4)),
+        enterBlur: Number(lyricEnter.blur.toFixed(3)),
+        enterStaggered: lyricEnter.staggered
       };
+
+      return zoneAnimating || plaqueAnimating || lyricEnter.active || (settings.showLyrics && sessionActive && cues.length > 0 && mediaPlaying);
     }
 
     function receive(data) {
@@ -241,11 +364,10 @@
           rawLyrics = lyricsBody;
           cues = parseLrc(lyricsBody);
         }
-        render();
       } else if (data.type === 'mediaPosition') {
-        if (timeline && Number.isFinite(data.position)) {
+        if (timeline && hasClock && timeline.received !== null && Number.isFinite(data.position)) {
           const rate = timeline.playing && Number.isFinite(timeline.rate) ? timeline.rate : 0;
-          const predicted = timeline.position + ((performance.now() - timeline.received) / 1000) * rate;
+          const predicted = timeline.position + Math.max(0, lastTimestamp - timeline.received) * rate;
           if (Math.abs(predicted - data.position) > 1.8) {
             suppressNextDissolve = true;
           }
@@ -256,24 +378,20 @@
               duration: data.duration > 0 ? data.duration : Infinity,
               playing: Boolean(data.playing),
               rate: Number.isFinite(data.rate) ? data.rate : 1,
-              received: performance.now()
+              received: null,
+              pendingStamp: true
             }
           : null;
-        render();
       }
     }
 
     function setSettings(next) {
       settings = {...next};
-      render();
       fitSingleLine();
     }
 
     function setAudioActive(active) {
-      const flag = Boolean(active);
-      if (flag === audioActive) return;
-      audioActive = flag;
-      render();
+      audioActive = Boolean(active);
     }
 
     function startPreview(mode) {
@@ -302,14 +420,12 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearTimer();
-      else {
+      if (!document.hidden) {
         suppressNextDissolve = true;
-        render();
       }
     });
 
-    return Object.freeze({receive, setSettings, setAudioActive, startPreview, getState, render, fitSingleLine});
+    return Object.freeze({receive, setSettings, setAudioActive, startPreview, getState, step, fitSingleLine});
   }
 
   window.museAuroraMedia = Object.freeze({createController, parseLrc, isCreditLine});

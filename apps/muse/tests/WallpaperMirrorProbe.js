@@ -8,7 +8,7 @@
         releaseMs:0,showNowPlaying:false,showCover:false,showLyrics:false,spectrumGlow:0,showBaseline:false,
         baseline:50,plotHeight:30,plotWidth:80,spectrumPalette:'gradient'});
       receiveAudio({streamId:'wallpaper-mirror-probe',bands:Array.from({length:256},(_,i)=>(i+1)/256)});
-      previousFrame=-Infinity; render(performance.now());
+      step(clockTime + 0.016, 0.016, 'offline');
       const symmetric=heights.every((v,i)=>Math.abs(v-heights[heights.length-1-i])<1e-8);
       if (!mirror) {check(!symmetric,`${count}/${mode}/${direction}: original band order restored`);continue;}
       const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;

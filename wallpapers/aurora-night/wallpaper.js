@@ -17,6 +17,8 @@
 
   const poster = document.querySelector('#poster');
   const video = document.querySelector('#bg-video');
+  const bgCanvas = document.querySelector('#bg-canvas');
+  const bgCtx = bgCanvas.getContext('2d', {alpha: false});
   const starCanvas = document.querySelector('#starfield');
   const lyricFxCanvas = document.querySelector('#lyric-fx');
   const skyStage = document.querySelector('#sky-stage');
@@ -26,6 +28,16 @@
 
   const glowCanvas = document.createElement('canvas');
   const glowCtx = glowCanvas.getContext('2d');
+  const BAR_ATLAS_H = 128;
+  const PEAK_BUCKETS = 32;
+  const PEAK_CELL = 48;
+  const PEAK_BASE_ARM = 19;
+  const barAtlas = document.createElement('canvas');
+  const barAtlasCtx = barAtlas.getContext('2d');
+  const peakStarAtlas = document.createElement('canvas');
+  const peakStarAtlasCtx = peakStarAtlas.getContext('2d');
+  let barAtlasKey = '';
+  let peakAtlasKey = '';
 
   const settings = {...window.museAuroraSettings.defaults};
   const starfield = window.museAuroraStarfield.createStarfield(starCanvas);
@@ -33,9 +45,9 @@
   let stageScale = 1;
   const media = window.museAuroraMedia.createController(settings, {
     onLineLeave(oldText, element) {
-      if (!settings.lyricDissolve || document.hidden) return false;
+      if (!settings.lyricDissolve || (!inOfflineMode && document.hidden)) return false;
       const started = dissolve.spawn(oldText, element, stageScale);
-      if (started) scheduleFrame();
+      if (started && preview) schedulePreview();
       return started;
     }
   });
@@ -51,17 +63,27 @@
   let bands = preview && !previewSilent && !previewPaused ? previewBands : [];
   let streamId = null;
   let audioReceivedAt = -Infinity;
+  let audioPendingStamp = false;
   let beatPulse = 0;
   let onsetPulse = 0;
-  let previousFrame = -Infinity;
+  let clockTime = 0;
+  let lastRealtimeFrame = -Infinity;
+  let previewLastTime = null;
   let rafId = 0;
-  let watchdog = 0;
   let dpr = 1;
   let presence = 0;
   let videoPlayAttempt = false;
   let lastPlayTry = -1e5;
+  let inOfflineMode = false;
+  let allowRealtimeVideo = false;
   let videoError = '';
+  let offlineVideo = null;
+  let offlineFrameIndex = -1;
+  let offlineCanvasDirty = true;
+  let offlineVideoSuspended = false;
+  let bgCanvasReady = false;
   let framesDrawn = 0;
+  let offlineQueue = Promise.resolve();
   let stageRect = {left: 0, top: 0, width: 0, height: 0, mode: 'landscape'};
 
   function hexToRgb(hex) {
@@ -110,13 +132,73 @@
     return mixRgb(stops[idx], stops[idx + 1], scaled - idx);
   }
 
-  function applyVideoState() {
+  function ensureOfflineCanvasSize() {
+    const bw = Math.max(1, Math.round(window.innerWidth * dpr));
+    const bh = Math.max(1, Math.round(window.innerHeight * dpr));
+    if (bgCanvas.width !== bw || bgCanvas.height !== bh) {
+      bgCanvas.width = bw;
+      bgCanvas.height = bh;
+      offlineCanvasDirty = true;
+    }
+  }
+
+  function drawOfflineVideoFrame(frame) {
+    ensureOfflineCanvasSize();
+    const cw = bgCanvas.width;
+    const ch = bgCanvas.height;
+    const fw = frame.displayWidth || frame.codedWidth || SRC_W;
+    const fh = frame.displayHeight || frame.codedHeight || SRC_H;
+    const srcAspect = fw / Math.max(1, fh);
+    const dstAspect = cw / Math.max(1, ch);
+    let sx = 0;
+    let sy = 0;
+    let sw = fw;
+    let sh = fh;
+    if (srcAspect > dstAspect) {
+      sw = fh * dstAspect;
+      sx = (fw - sw) * 0.5;
+    } else if (srcAspect < dstAspect) {
+      sh = fw / dstAspect;
+      sy = (fh - sh) * 0.5;
+    }
+    bgCtx.drawImage(frame, sx, sy, sw, sh, 0, 0, cw, ch);
+    offlineCanvasDirty = false;
+  }
+
+  function disposeOfflineVideo() {
+    if (offlineVideo) {
+      offlineVideo.close();
+      offlineVideo = null;
+    }
+    offlineFrameIndex = -1;
+    offlineCanvasDirty = true;
+    offlineVideoSuspended = false;
+    bgCanvasReady = false;
+    bgCanvas.classList.remove('is-ready');
+  }
+
+  function applyVideoState(nowSec = clockTime) {
     video.muted = true;
     video.defaultMuted = true;
     video.loop = true;
     const rate = clamp(settings.videoSpeed, 0.25, 4);
     if (Math.abs(video.playbackRate - rate) > 0.001) {
       video.playbackRate = rate;
+    }
+    if (inOfflineMode) {
+      if (!video.paused) video.pause();
+      video.classList.remove('is-ready');
+      if (!settings.videoMotion) {
+        bgCanvasReady = false;
+        bgCanvas.classList.remove('is-ready');
+        offlineFrameIndex = -1;
+      }
+      return;
+    }
+    if (!allowRealtimeVideo) {
+      if (!video.paused) video.pause();
+      video.classList.toggle('is-ready', Boolean(settings.videoMotion && video.readyState >= 2));
+      return;
     }
     if (!settings.videoMotion || document.hidden) {
       if (!video.paused) video.pause();
@@ -126,8 +208,8 @@
     if (video.readyState >= 2) {
       video.classList.add('is-ready');
     }
-    if (video.paused && !videoPlayAttempt && !video.error && performance.now() - lastPlayTry > 500) {
-      lastPlayTry = performance.now();
+    if (video.paused && !videoPlayAttempt && !video.error && nowSec - lastPlayTry > 0.5) {
+      lastPlayTry = nowSec;
       videoPlayAttempt = true;
       const promise = video.play();
       if (promise && typeof promise.then === 'function') {
@@ -135,6 +217,11 @@
           .then(() => {
             videoPlayAttempt = false;
             videoError = '';
+            if (inOfflineMode) {
+              if (!video.paused) video.pause();
+              video.classList.remove('is-ready');
+              return;
+            }
             if (settings.videoMotion && video.readyState >= 2) video.classList.add('is-ready');
           })
           .catch(err => {
@@ -147,13 +234,65 @@
     }
   }
 
+  async function syncVideoOffline(timestamp) {
+    if (!offlineVideoSuspended) {
+      offlineVideoSuspended = true;
+      video.muted = true;
+      video.defaultMuted = true;
+      video.loop = false;
+      if (!video.paused) video.pause();
+      video.classList.remove('is-ready');
+    }
+    if (!settings.videoMotion) {
+      if (bgCanvasReady) {
+        bgCanvasReady = false;
+        bgCanvas.classList.remove('is-ready');
+      }
+      offlineFrameIndex = -1;
+      return false;
+    }
+    try {
+      if (!offlineVideo) {
+        offlineVideo = window.museOfflineVideo.create(video.getAttribute('src') || 'assets/aurora-loop.webm');
+      }
+      const speed = clamp(settings.videoSpeed, 0.25, 4);
+      const sample = await offlineVideo.getFrameAt(timestamp * speed);
+      if (!sample || !sample.frame) {
+        if (bgCanvasReady) {
+          bgCanvasReady = false;
+          bgCanvas.classList.remove('is-ready');
+        }
+        return false;
+      }
+      if (offlineCanvasDirty || sample.index !== offlineFrameIndex) {
+        drawOfflineVideoFrame(sample.frame);
+        offlineFrameIndex = sample.index;
+      }
+      videoError = '';
+      if (!bgCanvasReady) {
+        bgCanvasReady = true;
+        bgCanvas.classList.add('is-ready');
+      }
+      return true;
+    } catch (err) {
+      videoError = String(err?.message ?? err);
+      if (bgCanvasReady) {
+        bgCanvasReady = false;
+        bgCanvas.classList.remove('is-ready');
+      }
+      offlineFrameIndex = -1;
+      return false;
+    }
+  }
+
   video.addEventListener('loadeddata', () => {
     video.playbackRate = clamp(settings.videoSpeed, 0.25, 4);
-    if (settings.videoMotion) video.classList.add('is-ready');
+    if (!inOfflineMode && settings.videoMotion) video.classList.add('is-ready');
     applyVideoState();
   });
-  video.addEventListener('canplay', applyVideoState);
+  video.addEventListener('canplay', () => applyVideoState());
   video.addEventListener('error', () => {
+    if (inOfflineMode) return;
     videoError = 'MediaError ' + String(video.error?.code ?? 'unknown');
     video.classList.remove('is-ready');
   });
@@ -225,17 +364,23 @@
     }
     starfield.resize(MAX_DPR);
     dissolve.resize(MAX_DPR);
-    scheduleFrame();
+    offlineCanvasDirty = true;
+    if (inOfflineMode) ensureOfflineCanvasSize();
+    if (preview) schedulePreview();
   }
 
-  function scheduleFrame() {
-    if (!rafId && !document.hidden) {
-      rafId = requestAnimationFrame(render);
+  function schedulePreview() {
+    if (preview && !rafId && !document.hidden) {
+      rafId = requestAnimationFrame(previewTick);
     }
   }
 
-  function fillPreviewBands(timeMs) {
-    const t = timeMs / 1000;
+  function commitOfflineFrame() {
+    if (document.hidden) return Promise.resolve();
+    return new Promise(resolve => requestAnimationFrame(resolve));
+  }
+
+  function fillPreviewBands(t) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 2.1);
     const accent = Math.pow(Math.max(0, Math.sin(t * 2.65)), 6) * 0.34;
     for (let i = 0; i < previewBands.length; i++) {
@@ -313,6 +458,42 @@
     targetCtx.restore();
   }
 
+  function ensureBarSprites() {
+    const bKey = `${barCount}|${settings.spectrumColorMode}|${settings.accentColor}|${settings.spectrumMirror ? 1 : 0}`;
+    if (barAtlasKey !== bKey) {
+      barAtlasKey = bKey;
+      barAtlas.width = Math.max(1, barCount);
+      barAtlas.height = BAR_ATLAS_H;
+      barAtlasCtx.clearRect(0, 0, barAtlas.width, BAR_ATLAS_H);
+      for (let i = 0; i < barCount; i++) {
+        const u = barCount > 1 ? i / (barCount - 1) : 0.5;
+        const color = sampleColor(u);
+        const tipColor = mixRgb(color, [250, 253, 255], 0.72);
+        const grad = barAtlasCtx.createLinearGradient(0, BAR_ATLAS_H, 0, 0);
+        grad.addColorStop(0, rgba(color, 0.07));
+        grad.addColorStop(0.32, rgba(color, 0.55));
+        grad.addColorStop(0.84, rgba(color, 0.92));
+        grad.addColorStop(1, rgba(tipColor, 1));
+        barAtlasCtx.fillStyle = grad;
+        barAtlasCtx.fillRect(i, 0, 1, BAR_ATLAS_H);
+      }
+    }
+    const pKey = `${settings.spectrumColorMode}|${settings.accentColor}|${settings.spectrumMirror ? 1 : 0}`;
+    if (peakAtlasKey !== pKey) {
+      peakAtlasKey = pKey;
+      peakStarAtlas.width = PEAK_BUCKETS * PEAK_CELL;
+      peakStarAtlas.height = PEAK_CELL;
+      peakStarAtlasCtx.clearRect(0, 0, peakStarAtlas.width, PEAK_CELL);
+      for (let b = 0; b < PEAK_BUCKETS; b++) {
+        const u = PEAK_BUCKETS > 1 ? b / (PEAK_BUCKETS - 1) : 0.5;
+        const color = sampleColor(u);
+        const tipColor = mixRgb(color, [250, 253, 255], 0.72);
+        drawPeakStar(peakStarAtlasCtx, b * PEAK_CELL + PEAK_CELL * 0.5, PEAK_CELL * 0.5,
+          PEAK_BASE_ARM, 4.2, tipColor, 1);
+      }
+    }
+  }
+
   function drawBars(targetCtx, width, height, alpha) {
     const padX = width * 0.026;
     const usableW = Math.max(1, width - padX * 2);
@@ -320,9 +501,12 @@
     const maxH = Math.max(8, baseY - Math.round(14 * dpr));
     const step = usableW / barCount;
     const barW = clamp(step * 0.26, 0.85 * dpr, 1.8 * dpr);
-    const radius = barW * 0.5;
 
+    ensureBarSprites();
     drawHorizonThread(targetCtx, width, baseY, alpha * 0.42);
+
+    const baseArm = clamp(step * 0.48, 1.8 * dpr, 3.4 * dpr);
+    const prevAlpha = targetCtx.globalAlpha;
 
     for (let i = 0; i < barCount; i++) {
       const value = heights[i];
@@ -330,37 +514,30 @@
       if (value < 0.002 && peakVal < 0.008) continue;
 
       const u = barCount > 1 ? i / (barCount - 1) : 0.5;
-      // Softly taper the very outer ends so the spectrum dissolves gracefully into night sky.
       const edgeFade = Math.min(1, Math.min(u, 1 - u) * 7.5);
       const localAlpha = alpha * (0.28 + 0.72 * edgeFade);
-      const color = sampleColor(u);
-      const tipColor = mixRgb(color, [250, 253, 255], 0.72);
       const x = padX + (i + 0.5) * step;
 
       if (value >= 0.002) {
         const barH = Math.max(2 * dpr, value * maxH);
         const topY = baseY - barH;
-        const grad = targetCtx.createLinearGradient(x, baseY, x, topY);
-        grad.addColorStop(0, rgba(color, localAlpha * 0.07));
-        grad.addColorStop(0.32, rgba(color, localAlpha * 0.55));
-        grad.addColorStop(0.84, rgba(color, localAlpha * 0.92));
-        grad.addColorStop(1, rgba(tipColor, localAlpha));
-        targetCtx.fillStyle = grad;
-        targetCtx.beginPath();
-        targetCtx.roundRect(x - barW * 0.5, topY, barW, barH, [radius, radius, 0, 0]);
-        targetCtx.fill();
+        targetCtx.globalAlpha = localAlpha;
+        targetCtx.drawImage(barAtlas, i, 0, 1, BAR_ATLAS_H, x - barW * 0.5, topY, barW, barH);
       }
 
       if (peakVal > value + 0.012 && peakVal > 0.018) {
         const lift = clamp((peakVal - value) * 10, 0, 3.2) * dpr;
         const py = baseY - peakVal * maxH - 2.4 * dpr - lift * 0.3;
-        const baseArm = clamp(step * 0.48, 1.8 * dpr, 3.4 * dpr);
         const arm = baseArm * (0.68 + 0.52 * peakVal);
-        const coreR = clamp(barW * 0.56, 0.58 * dpr, 1.0 * dpr);
         const starAlpha = localAlpha * clamp((peakVal - 0.018) * 2.4, 0, 0.92);
-        drawPeakStar(targetCtx, x, py, arm, coreR, tipColor, starAlpha);
+        const bucket = Math.min(PEAK_BUCKETS - 1, Math.floor(u * (PEAK_BUCKETS - 1) + 0.5));
+        const drawSize = arm * (PEAK_CELL / PEAK_BASE_ARM);
+        targetCtx.globalAlpha = starAlpha;
+        targetCtx.drawImage(peakStarAtlas, bucket * PEAK_CELL, 0, PEAK_CELL, PEAK_CELL,
+          x - drawSize * 0.5, py - drawSize * 0.5, drawSize, drawSize);
       }
     }
+    targetCtx.globalAlpha = prevAlpha;
   }
 
   function traceSmoothPath(targetCtx, points) {
@@ -448,29 +625,47 @@
     targetCtx.restore();
   }
 
-  function render(now) {
-    rafId = 0;
-    const minInterval = 1000 / Number(settings.frameRate) - 0.5;
-    const elapsed = now - previousFrame;
-    if (elapsed < minInterval) {
-      scheduleFrame();
-      return;
+  function step(timestamp, delta, mode = 'realtime', warmup = false) {
+    const offline = mode === 'offline';
+    clockTime = timestamp;
+    if (audioPendingStamp) {
+      audioReceivedAt = timestamp;
+      audioPendingStamp = false;
     }
-    const dt = Number.isFinite(elapsed) ? clamp(elapsed, 1, 200) : 16.67;
-    previousFrame = now;
+    let elapsedSec = Math.max(0, Number(delta) || 0);
+    if (!offline) {
+      const minInterval = 1 / Number(settings.frameRate) - (preview ? 0.0005 : 0.003);
+      const since = timestamp - lastRealtimeFrame;
+      if (lastRealtimeFrame !== -Infinity && since < minInterval) {
+        if (preview) schedulePreview();
+        return;
+      }
+      if (lastRealtimeFrame !== -Infinity) elapsedSec = Math.max(0, since);
+    }
+    lastRealtimeFrame = timestamp;
+    const dtSec = offline ? Math.max(0, elapsedSec) : clamp(elapsedSec, 0, 0.2);
+    const dt = dtSec * 1000;
+
+    if (!offline) {
+      allowRealtimeVideo = true;
+      applyVideoState(timestamp);
+    }
 
     const syntheticActive = preview && !previewSilent && !previewPaused;
     let currentBeat = 0;
     let currentOnset = 0;
     if (syntheticActive) {
-      fillPreviewBands(now);
+      fillPreviewBands(timestamp);
       bands = previewBands;
-      const t = now / 1000;
-      currentBeat = Math.pow(Math.max(0, Math.sin(t * 2.65)), 8);
-      currentOnset = Math.pow(Math.max(0, Math.sin(t * 5.3 + 0.4)), 12) * 0.85;
+      currentBeat = Math.pow(Math.max(0, Math.sin(timestamp * 2.65)), 8);
+      currentOnset = Math.pow(Math.max(0, Math.sin(timestamp * 5.3 + 0.4)), 12) * 0.85;
     }
 
-    const liveAudio = syntheticActive || (now - audioReceivedAt < 505 && bands.length > 0);
+    if (!syntheticActive && !offline && bands.length > 0 && timestamp - audioReceivedAt >= 0.505) {
+      bands = [];
+    }
+
+    const liveAudio = syntheticActive || (bands.length > 0 && (offline || timestamp - audioReceivedAt < 0.505));
     if (!syntheticActive) {
       currentBeat = liveAudio ? beatPulse : 0;
       currentOnset = liveAudio ? onsetPulse : 0;
@@ -478,7 +673,7 @@
       onsetPulse *= Math.exp(-dt / 140);
     }
     const decay = settings.releaseMs > 0 ? Math.exp(-dt / settings.releaseMs) : 0;
-    const peakGravity = (dt / 1000) * 1.45;
+    const peakGravity = dtSec * 1.45;
 
     let maxHeight = 0;
     let maxInput = 0;
@@ -498,7 +693,7 @@
         peakVel[i] = 0;
       } else if (peaks[i] > 0) {
         peakVel[i] += peakGravity;
-        peaks[i] = Math.max(nextVal, peaks[i] - peakVel[i] * (dt / 1000));
+        peaks[i] = Math.max(nextVal, peaks[i] - peakVel[i] * dtSec);
         if (peaks[i] < 0.002 && nextVal === 0) {
           peaks[i] = 0;
           peakVel[i] = 0;
@@ -507,14 +702,15 @@
     }
 
     const avgEnergy = clamp(energySum / barCount * 1.65, 0, 1);
-    starfield.draw(now, dt, settings, {
+    starfield.draw(timestamp * 1000, dt, settings, {
       beatPulse: currentBeat,
       onsetPulse: currentOnset,
       energy: liveAudio ? avgEnergy : 0
-    });
+    }, warmup);
 
     const hasEnergy = settings.showSpectrum && (maxInput > 0.004 || maxHeight > 0.004);
     media.setAudioActive(liveAudio && (maxInput > 0.004 || avgEnergy > 0.008));
+    const mediaMoving = media.step(timestamp, dtSec);
 
     if (hasEnergy) {
       presence = Math.min(1, presence + dt / 260);
@@ -522,49 +718,47 @@
       presence = Math.max(0, presence - dt / 680);
     }
 
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+    if (!warmup) {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
 
-    if (presence > 0.002 && settings.showSpectrum) {
-      glowCtx.clearRect(0, 0, w, h);
-      if (settings.spectrumStyle === 'ribbon') {
-        drawRibbon(glowCtx, w, h, presence);
-      } else {
-        drawBars(glowCtx, w, h, presence);
-      }
+      if (presence > 0.002 && settings.showSpectrum) {
+        glowCtx.clearRect(0, 0, w, h);
+        if (settings.spectrumStyle === 'ribbon') {
+          drawRibbon(glowCtx, w, h, presence);
+        } else {
+          drawBars(glowCtx, w, h, presence);
+        }
 
-      if (settings.glowStrength > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.filter = `blur(${(5.5 * dpr).toFixed(2)}px)`;
-        ctx.globalAlpha = clamp(settings.glowStrength * 0.56, 0, 0.92);
+        if (settings.glowStrength > 0.01) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.filter = `blur(${(5.5 * dpr).toFixed(2)}px)`;
+          ctx.globalAlpha = clamp(settings.glowStrength * 0.56, 0, 0.92);
+          ctx.drawImage(glowCanvas, 0, 0);
+          ctx.filter = 'none';
+          ctx.restore();
+        }
+
         ctx.drawImage(glowCanvas, 0, 0);
-        ctx.filter = 'none';
-        ctx.restore();
+        framesDrawn++;
       }
-
-      ctx.drawImage(glowCanvas, 0, 0);
-      framesDrawn++;
     }
 
-    const dissolveActive = settings.lyricDissolve ? dissolve.draw(dt) : false;
-    const stillMoving = settings.showStars || dissolveActive || syntheticActive || presence > 0.002 || maxHeight > 0.001;
-    if (stillMoving) {
-      scheduleFrame();
+    const dissolveActive = settings.lyricDissolve ? dissolve.draw(dt, warmup) : false;
+    const stillMoving = settings.showStars || dissolveActive || mediaMoving || syntheticActive || presence > 0.002 || maxHeight > 0.001;
+    if (!warmup && preview && stillMoving) {
+      schedulePreview();
     }
   }
 
-  function expireAudio() {
-    watchdog = 0;
-    const remaining = 505 - (performance.now() - audioReceivedAt);
-    if (remaining > 0 && bands.length) {
-      watchdog = setTimeout(expireAudio, remaining);
-    } else if (bands.length || presence > 0) {
-      bands = [];
-      media.setAudioActive(false);
-      scheduleFrame();
-    }
+  function previewTick(ms) {
+    rafId = 0;
+    const timestamp = ms / 1000;
+    const delta = previewLastTime === null ? 0 : Math.min(0.1, Math.max(0, timestamp - previewLastTime));
+    previewLastTime = timestamp;
+    step(timestamp, delta, 'realtime');
   }
 
   function receiveAudio(data) {
@@ -577,11 +771,8 @@
     bands = data.bands;
     beatPulse = Math.max(beatPulse, clamp(Number(data.beatPulse) || 0, 0, 1));
     onsetPulse = Math.max(onsetPulse, clamp(Number(data.onsetPulse) || 0, 0, 1));
-    audioReceivedAt = performance.now();
-    scheduleFrame();
-    if (!watchdog && bands.length) {
-      watchdog = setTimeout(expireAudio, 510);
-    }
+    audioPendingStamp = true;
+    if (preview) schedulePreview();
   }
 
   function updateSettings(values) {
@@ -608,7 +799,7 @@
     }
     applyVideoState();
     media.setSettings(settings);
-    scheduleFrame();
+    if (preview) schedulePreview();
   }
 
   window.addEventListener('resize', () => {
@@ -618,13 +809,31 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) dissolve.clear();
     applyVideoState();
-    if (!document.hidden) scheduleFrame();
+    if (!document.hidden && preview) {
+      previewLastTime = null;
+      schedulePreview();
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    disposeOfflineVideo();
   });
 
   window.museAuroraDebug = Object.freeze({
     state() {
+      const wcState = offlineVideo ? offlineVideo.getState() : null;
       return {
-        video: {
+        video: inOfflineMode && wcState ? {
+          readyState: wcState.ready && offlineFrameIndex >= 0 ? 4 : 0,
+          width: wcState.width,
+          height: wcState.height,
+          duration: wcState.duration,
+          currentTime: wcState.currentTime,
+          playbackRate: clamp(settings.videoSpeed, 0.25, 4),
+          paused: true,
+          muted: true,
+          error: videoError || wcState.error
+        } : {
           readyState: video.readyState,
           width: video.videoWidth,
           height: video.videoHeight,
@@ -635,6 +844,7 @@
           muted: video.muted,
           error: videoError
         },
+        offlineVideo: wcState,
         posterLoaded: poster.complete && poster.naturalWidth > 0,
         settings: {...settings},
         media: media.getState(),
@@ -657,10 +867,31 @@
       if (data.type === 'settings' && data.values) updateSettings(data.values);
       else if (data.type === 'audio' && Array.isArray(data.bands)) receiveAudio(data);
       else if (data.type === 'media' || data.type === 'mediaPosition') media.receive(data);
+      else if (data.type === 'frame' && Number.isFinite(data.timestamp) && Number.isFinite(data.delta)) {
+        if (data.mode === 'offline') {
+          const frameIndex = data.frameIndex;
+          const ts = data.timestamp;
+          const dt = data.delta;
+          const warmup = Boolean(data.warmup);
+          offlineQueue = offlineQueue.then(async () => {
+            inOfflineMode = true;
+            allowRealtimeVideo = false;
+            if (!warmup) await syncVideoOffline(ts);
+            step(ts, dt, 'offline', warmup);
+            if (!warmup) await commitOfflineFrame();
+            if (Number.isInteger(frameIndex)) bridge.postMessage({type: 'frameDone', version: 1, frameIndex});
+          });
+        } else if (!document.hidden) {
+          if (inOfflineMode) disposeOfflineVideo();
+          inOfflineMode = false;
+          allowRealtimeVideo = true;
+          step(data.timestamp, data.delta, 'realtime');
+        }
+      }
     });
     updateSettings({});
     layoutStage();
-    bridge.postMessage({type: 'ready', version: 1});
+    bridge.postMessage({type: 'ready', version: 1, capabilities: {frameClock: true, parallelSlice: true}});
   } else {
     updateSettings(window.museAuroraSettings.fromQuery(location.search));
     layoutStage();
@@ -671,6 +902,6 @@
       instrumental: previewInstrumental,
       dissolveDemo: previewDissolveDemo
     });
-    scheduleFrame();
+    schedulePreview();
   }
 })();

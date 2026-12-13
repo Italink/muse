@@ -20,6 +20,8 @@ public:
     nlohmann::json diagnostics() const;
     const std::string& status() const { return statusText; }
     void invalidate() { sent = false; }
+    static spectrum::AnalysisConfig analysisConfigFromSettings(const nlohmann::json& values);
+    static nlohmann::json audioFrameMessage(const spectrum::AnalysisFrame& frame, const std::string& source);
 private:
     void stopStems();
     std::filesystem::path directory;

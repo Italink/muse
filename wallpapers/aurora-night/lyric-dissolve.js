@@ -85,14 +85,31 @@
     return {fullRect, glyphs};
   }
 
-  function samplePairs(pairs, count) {
+  function createRng(seed) {
+    let state = (seed >>> 0) || 1;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }
+
+  function hashText(text, salt) {
+    let h = (2166136261 ^ salt) >>> 0;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h || 1;
+  }
+
+  function samplePairs(pairs, count, rng) {
     const total = pairs.length / 2;
     if (count <= 0 || total === 0) return [];
     if (count >= total) return pairs.slice();
     const out = [];
     const stride = total / count;
     for (let k = 0; k < count; k++) {
-      const idx = Math.min(total - 1, Math.floor((k + Math.random()) * stride));
+      const idx = Math.min(total - 1, Math.floor((k + rng()) * stride));
       out.push(pairs[idx * 2], pairs[idx * 2 + 1]);
     }
     return out;
@@ -105,6 +122,7 @@
     let height = 1;
     const effects = [];
     let particlesSpawnedTotal = 0;
+    let spawnSerial = 0;
     let lastSpawnStats = null;
 
     function resize(maxDpr) {
@@ -233,6 +251,7 @@
         MIN_PARTICLES_PER_LINE,
         MAX_PARTICLES_PER_LINE
       );
+      const rng = createRng(hashText(text, ++spawnSerial));
       const spawnBuckets = Array.from({length: SWEEP_BUCKETS}, () => []);
       let budgetCarry = 0;
       for (let b = 0; b < SWEEP_BUCKETS; b++) {
@@ -242,7 +261,7 @@
         const take = Math.floor(exact);
         budgetCarry = exact - take;
         if (take > 0) {
-          spawnBuckets[b] = samplePairs(bCore, take);
+          spawnBuckets[b] = samplePairs(bCore, take, rng);
         }
       }
 
@@ -277,7 +296,9 @@
         elapsed: 0,
         sweepDuration: 0.44,
         particles: [],
-        glyphDone: false
+        glyphDone: false,
+        dirtyCanvas: false,
+        rng
       });
 
       while (effects.length > MAX_ACTIVE_EFFECTS) {
@@ -287,32 +308,33 @@
     }
 
     function spawnParticleFromPixel(effect, px, py, driftX, driftY) {
+      const rng = effect.rng;
       const s = effect.stageScale * effect.scaleX;
-      const isStar = Math.random() < 0.145;
-      const tint = DRIFT_PALETTE[Math.floor(Math.random() * DRIFT_PALETTE.length)];
-      const speedMul = 0.72 + Math.random() * 0.88;
+      const isStar = rng() < 0.145;
+      const tint = DRIFT_PALETTE[Math.floor(rng() * DRIFT_PALETTE.length)];
+      const speedMul = 0.72 + rng() * 0.88;
 
       // Upper-right breeze drift away from the portrait and aurora tail into the open dark midnight sky.
-      const vx = (40 + Math.random() * 64) * speedMul * s;
-      const vy = -(22 + Math.random() * 48) * speedMul * s;
-      const life = isStar ? 1.0 + Math.random() * 0.58 : 0.8 + Math.random() * 0.6;
+      const vx = (40 + rng() * 64) * speedMul * s;
+      const vy = -(22 + rng() * 48) * speedMul * s;
+      const life = isStar ? 1.0 + rng() * 0.58 : 0.8 + rng() * 0.6;
 
       effect.particles.push({
         x: effect.screenLeft + driftX + px,
         y: effect.screenTop + driftY + py,
         vx,
         vy,
-        ax: (16 + Math.random() * 22) * s,
-        ay: -(12 + Math.random() * 18) * s,
+        ax: (16 + rng() * 22) * s,
+        ay: -(12 + rng() * 18) * s,
         age: 0,
         life,
         isStar,
-        size: isStar ? (2.1 + Math.random() * 1.9) * effect.scaleX : (0.65 + Math.random() * 0.8) * effect.scaleX,
-        coreR: isStar ? (0.62 + Math.random() * 0.42) * effect.scaleX : 0,
-        phase: Math.random() * Math.PI * 2,
-        twinkleFreq: 6.2 + Math.random() * 8.8,
-        curlFreq: 2.0 + Math.random() * 2.6,
-        curlAmp: (11 + Math.random() * 16) * s,
+        size: isStar ? (2.1 + rng() * 1.9) * effect.scaleX : (0.65 + rng() * 0.8) * effect.scaleX,
+        coreR: isStar ? (0.62 + rng() * 0.42) * effect.scaleX : 0,
+        phase: rng() * Math.PI * 2,
+        twinkleFreq: 6.2 + rng() * 8.8,
+        curlFreq: 2.0 + rng() * 2.6,
+        curlAmp: (11 + rng() * 16) * s,
         tint
       });
       particlesSpawnedTotal++;
@@ -354,12 +376,12 @@
       ctx.restore();
     }
 
-    function draw(dtMs) {
+    function draw(dtMs, warmup = false) {
       if (!effects.length) return false;
 
-      const dt = clamp(dtMs, 1, 60) / 1000;
+      const dt = clamp(dtMs, 0, 100) / 1000;
       const drag = Math.pow(0.986, dt * 60);
-      ctx.clearRect(0, 0, width, height);
+      if (!warmup) ctx.clearRect(0, 0, width, height);
 
       for (let eIdx = effects.length - 1; eIdx >= 0; eIdx--) {
         const eff = effects[eIdx];
@@ -405,21 +427,27 @@
             eff.glyphDone = true;
           }
 
-          if (dirty) {
-            eff.ctx.putImageData(eff.imgData, 0, 0);
-          }
-          if (!eff.glyphDone) {
-            ctx.save();
-            ctx.globalAlpha = clamp(Math.pow(1 - targetProgress, 0.72), 0, 1);
-            ctx.drawImage(eff.canvas, eff.screenLeft + driftX, eff.screenTop + driftY);
-            ctx.restore();
+          if (dirty) eff.dirtyCanvas = true;
+          if (!warmup) {
+            if (eff.dirtyCanvas) {
+              eff.ctx.putImageData(eff.imgData, 0, 0);
+              eff.dirtyCanvas = false;
+            }
+            if (!eff.glyphDone) {
+              ctx.save();
+              ctx.globalAlpha = clamp(Math.pow(1 - targetProgress, 0.72), 0, 1);
+              ctx.drawImage(eff.canvas, eff.screenLeft + driftX, eff.screenTop + driftY);
+              ctx.restore();
+            }
           }
         }
 
         // 2) Update and render drifting stardust + pinpoint 4-point star glints.
         const list = eff.particles;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        if (!warmup) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+        }
         for (let i = list.length - 1; i >= 0; i--) {
           const p = list[i];
           p.age += dt;
@@ -435,6 +463,8 @@
           p.vy = (p.vy + (p.ay + curl) * dt) * drag;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
+
+          if (warmup) continue;
 
           const fadeIn = clamp(t / 0.1, 0, 1);
           const fadeOut = Math.pow(1 - t, 1.25);
@@ -453,7 +483,7 @@
             ctx.fill();
           }
         }
-        ctx.restore();
+        if (!warmup) ctx.restore();
 
         if (eff.glyphDone && list.length === 0) {
           effects.splice(eIdx, 1);
@@ -461,7 +491,7 @@
       }
 
       if (!effects.length) {
-        ctx.clearRect(0, 0, width, height);
+        if (!warmup) ctx.clearRect(0, 0, width, height);
         return false;
       }
       return true;

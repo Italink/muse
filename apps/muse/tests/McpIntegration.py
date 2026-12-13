@@ -98,7 +98,7 @@ async def verify(executable, audio, output):
                     package["files"][0]["text"] = json.dumps(manifest)
                     html = package["files"][1]["text"]
                     html = html.replace("ctx.fillStyle=color;", "ctx.fillStyle=color;ctx.fillRect(40,40,80,80);")
-                    package["files"][1]["text"] = html.replace("draw();\n</script>", "draw();console.error('mcp-error-probe');\n</script>")
+                    package["files"][1]["text"] = html.replace("</script>", "console.error('mcp-error-probe');\n</script>")
                     validate = await call("muse_install_package", {**package, "validateOnly": True})
                     check(not validate.structuredContent["installed"], "validateOnly did not install")
                     installed = await call("muse_install_package", package)

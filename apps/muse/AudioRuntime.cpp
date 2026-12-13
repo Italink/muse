@@ -33,23 +33,52 @@ bool AudioRuntime::startFile(const std::filesystem::path& file)
     return started;
 }
 
-void AudioRuntime::configure(const Json& values)
+spectrum::AnalysisConfig AudioRuntime::analysisConfigFromSettings(const Json& values)
 {
     const auto number = [&](const char* key, double fallback, double lo, double hi) {
         const auto item = values.find(key);
         return item != values.end() && item->is_number() ? std::clamp(item->get<double>(), lo, hi) : fallback;
     };
-    const spectrum::AnalysisConfig defaults;
+    spectrum::AnalysisConfig config;
+    const auto adapt = values.find("analysisAdapt");
+    config.adapt = adapt != values.end() && adapt->is_boolean() ? adapt->get<bool>() : config.adapt;
+    config.gainDb = number("analysisGainDb", config.gainDb, -24, 24);
+    config.bandwidthOffset = number("analysisResponse", config.bandwidthOffset, 0, 8);
+    config.peakWidth = number("analysisPeakWidth", config.peakWidth, 0.25, 12);
+    config.contrast = number("analysisContrast", config.contrast, 0.5, 3);
+    config.valleyFloor = number("analysisValleyFloor", config.valleyFloor, 0, 0.3);
+    config.toneWeight = number("analysisToneWeight", config.toneWeight, 0, 1);
+    return config;
+}
+
+Json AudioRuntime::audioFrameMessage(const spectrum::AnalysisFrame& frame, const std::string& source)
+{
+    const auto& clock = frame.clock;
+    const bool ready = frame.input.state != spectrum::InputState::Failed && frame.spectrum.ready;
+    const auto& beat = frame.rhythm.beat;
+    const auto& onset = frame.rhythm.onset.latest;
+    const auto age = onset ? clock.timeSeconds - onset->clock.timeSeconds : 0;
+    const double beatPulse = beat.estimate && beat.state == spectrum::BeatState::Tracking
+        ? std::clamp(1.0 - beat.estimate->phase * 5, 0.0, 1.0) : 0;
+    const double onsetPulse = onset && onset->clock.streamId == clock.streamId && age >= 0 && age < 0.12
+        ? std::clamp(onset->strength, 0.0, 1.0) * std::exp(-age / 0.045) : 0;
+    return Json{{"type", "audio"}, {"version", 1}, {"source", source},
+                {"streamId", source + ":" + std::to_string(clock.streamId)}, {"timeSeconds", clock.timeSeconds},
+                {"beatPulse", beatPulse}, {"onsetPulse", onsetPulse}, {"bands", ready ? Json(frame.spectrum.heights) : Json::array()}};
+}
+
+void AudioRuntime::configure(const Json& values)
+{
+    const auto resolved = analysisConfigFromSettings(values);
     spectrum::ConfigPatch patch;
     auto& target = patch.spectrum;
-    const auto adapt = values.find("analysisAdapt");
-    target.adapt = adapt != values.end() && adapt->is_boolean() ? adapt->get<bool>() : defaults.adapt;
-    target.gainDb = number("analysisGainDb", defaults.gainDb, -24, 24);
-    target.bandwidthOffset = number("analysisResponse", defaults.bandwidthOffset, 0, 8);
-    target.peakWidth = number("analysisPeakWidth", defaults.peakWidth, 0.25, 12);
-    target.contrast = number("analysisContrast", defaults.contrast, 0.5, 3);
-    target.valleyFloor = number("analysisValleyFloor", defaults.valleyFloor, 0, 0.3);
-    target.toneWeight = number("analysisToneWeight", defaults.toneWeight, 0, 1);
+    target.adapt = resolved.adapt;
+    target.gainDb = resolved.gainDb;
+    target.bandwidthOffset = resolved.bandwidthOffset;
+    target.peakWidth = resolved.peakWidth;
+    target.contrast = resolved.contrast;
+    target.valleyFloor = resolved.valleyFloor;
+    target.toneWeight = resolved.toneWeight;
     const Json signature = {*target.adapt, *target.gainDb, *target.bandwidthOffset, *target.peakWidth,
                             *target.contrast, *target.valleyFloor, *target.toneWeight};
     if (signature != shapeSignature) {
@@ -141,16 +170,7 @@ std::optional<Json> AudioRuntime::frame()
     lastStream = clock.streamId;
     lastSample = clock.positionSamples;
     lastReady = ready;
-    const auto& beat = frame.rhythm.beat;
-    const auto& onset = frame.rhythm.onset.latest;
-    const auto age = onset ? clock.timeSeconds - onset->clock.timeSeconds : 0;
-    const double beatPulse = beat.estimate && beat.state == spectrum::BeatState::Tracking
-        ? std::clamp(1.0 - beat.estimate->phase * 5, 0.0, 1.0) : 0;
-    const double onsetPulse = onset && onset->clock.streamId == clock.streamId && age >= 0 && age < 0.12
-        ? std::clamp(onset->strength, 0.0, 1.0) * std::exp(-age / 0.045) : 0;
-    return Json{{"type", "audio"}, {"version", 1}, {"source", source},
-                {"streamId", source + ":" + std::to_string(clock.streamId)}, {"timeSeconds", clock.timeSeconds},
-                {"beatPulse", beatPulse}, {"onsetPulse", onsetPulse}, {"bands", ready ? Json(frame.spectrum.heights) : Json::array()}};
+    return audioFrameMessage(frame, source);
 }
 Json AudioRuntime::captureState() const
 {
