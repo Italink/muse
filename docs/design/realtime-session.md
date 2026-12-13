@@ -69,7 +69,7 @@ Engine 使用 WASAPI 的 QPC 时间戳把两路 PCM 对齐到同一时间线，�
 
 实时帧只携带输入状态标量和 metadata index。输入名称、endpoint 和错误描述保存在固定数量的 descriptor slots 中，生命周期与帧池 cell 引用关联。唯一 publisher 维护 metadata 引用；reader 持有 cell 期间 descriptor 不会被回收。覆盖 cell 只调整计数，不释放字符串；源状态变化时才在 worker 的非实时路径回收无引用 descriptor。reader 自行复制字符串到其缓存。此设计避免换源后在下一个音频 Tick 覆盖旧名称时释放堆内存。
 
-实际 DSP 的分配及尾部耗时沿用[核心测量](realtime-core-performance.json)，交付复测见 `realtime-session-performance.json`。这些是 Windows 普通线程的观测结果，不保证硬实时期限；硬实时回调仍应只写入预分配 PCM queue。
+实际 DSP 的分配及尾部耗时沿用实时核心测量（见 [realtime-core.md](realtime-core.md)），本会话交付复测数据见下文表格。这些是 Windows 普通线程的观测结果，不保证硬实时期限；硬实时回调仍应只写入预分配 PCM queue。
 
 ## Qt
 
@@ -106,7 +106,7 @@ MSVC 中文输出下，CMake 对 `/showIncludes` 的自动前缀检测可能转�
 - 真实 WASAPI 验证默认和指定 endpoint，48 kHz stereo，仓库 fixture 经输出设备捕获的 RMS 为 -25.94 dBFS；捕获中成功应用版本 1、96 柱，并验证切流后配置保留和时钟推进。没有修改默认设备。
 - Qt 截图核对 1200×1040 界面、360 px 谱区、96 柱与已应用状态；截图及原始日志位于 ignored `build/workflow/realtime/`，不包含用户音乐。
 - 部署 ZIP 解压后核对 manifest 中全部文件的 SHA256；在 PATH 仅保留包内 bin 和 Windows 系统目录时，Qt 插件加载、Ogg 分析和截图通过。包内示例直接通过包内 SDK 的 `find_package` 构建运行，不依赖开发树。
-- [双轴审查](realtime-session-review.md)：Standards 0 项；Spec 发现 1 项恢复播放标记的瞬态不一致，已用首次 feed 前更新状态修复。快速 reader 连续观察 16 次暂停/恢复，修前失败、修后通过，独立复核无未解决确认缺陷。
+- 审查与复测：Standards 0 项；Spec 发现 1 项恢复播放标记的瞬态不一致，已用首次 feed 前更新状态修复。快速 reader 连续观察 16 次暂停/恢复，修前失败、修后通过，独立复核无未解决确认缺陷。
 
 本轮同机复测 30 秒 48 kHz stereo，默认频谱最大差为 0：
 

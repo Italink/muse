@@ -62,7 +62,7 @@ configureAnalysis 使用全局单调 revision，指定声部的 frame.config.rev
 
 需要事件驱动消费时，可以用 `waitForUpdate(sequence, timeout)` 等待SDK输出、状态或配置变化；每个观察者持有自己的 `std::uint64_t` cursor。`interruptUpdateWait()` 只唤醒观察者，不停止分离。通知后仍读取status与Feature readiness，timeout返回false；负timeout抛invalid_argument。销毁模块前应打断等待并join所有调用方等待线程，stop会发布状态通知，但不代替调用方join。
 
-`StemStatus.updateSequence` 跨start/stop单调；`nativeReadyAt/analysisPublishedAt` 为进程内steady_clock，`outputWaitMs` 表示Native结果就绪到SDK取出的等待。Qt使用合并通知读取最新状态。时间戳与前后实测范围见[结果通知延迟](stems-notification-latency.md)，它们不表示设备采集或屏幕扫描时间。
+`StemStatus.updateSequence` 跨start/stop单调；`nativeReadyAt/analysisPublishedAt` 为进程内steady_clock，`outputWaitMs` 表示Native结果就绪到SDK取出的等待。Qt使用合并通知读取最新状态。这些时间戳仅表示进程内阶段耗时，不代表设备采集或屏幕扫描时间。
 
 | Stem | 含义 |
 | --- | --- |
@@ -117,4 +117,4 @@ target_link_libraries(MyApp PRIVATE muse::Stems)
 
 单独构建 Stems 不查找 Qt，公共安装头和 consumer 不需要 ORT headers。首次可自动获取固定版本 NuGet headers，也可指定 SPECTRUM_ORT_INCLUDE_DIR。部署模型和 DLL 使用 SPECTRUM_STEM_MODEL_DIR / SPECTRUM_STEM_RUNTIME_DIR，须包含 external weights 与许可。
 
-独立示例位于 tests/sdk-stems-consumer，安装后位于 share/doc/muse/examples/stems-consumer；真实运行依次传入模型目录、runtime 目录和音频文件。缓冲与数值一致性见 [缓冲性能](stems-buffer-performance.md)。历史测试数据不代表新三档的跨设备性能保证。
+独立示例位于 tests/sdk-stems-consumer，安装后位于 share/doc/muse/examples/stems-consumer；真实运行依次传入模型目录、runtime 目录和音频文件。历史测试数据不代表新三档的跨设备性能保证。

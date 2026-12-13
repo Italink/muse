@@ -1,6 +1,6 @@
 # RhythmFrame：流式节奏数据
 
-日期：2026-11-12；任务：[GitHub #6](https://github.com/Italink/muse/issues/6)。基于正式引擎 `829bf9b`，初次接入版本为 0.3.0，当前 SDK 为 0.3.1。[锁定修复](rhythm-lock-fix.md)记录真实音乐反馈后的回归与算法调整。
+日期：2026-11-12；任务：[GitHub #6](https://github.com/Italink/muse/issues/6)。基于正式引擎 `829bf9b`，初次接入版本为 0.3.0，当前 SDK 为 0.3.1。
 
 ## 目标与验收
 
@@ -53,7 +53,7 @@ const auto sessionRhythm = state.rhythm;
 
 ## 算法依据与实现取舍
 
-一手来源见[研究记录](../research/rhythm-frame-sources.md)。代码为本项目的轻量实现，没有复制上游算法源码，也不宣称等价于 aubio、Essentia 或 Ellis。
+代码为本项目的独立轻量实现，参考公开节拍跟踪文献（如 Daniel P. W. Ellis 2007），没有复制上游算法源码，也不宣称等价于 aubio、Essentia 或 Ellis 原实现。
 
 1. 对各声道分别计算已有的 2048 点 Hann FFT，再平均单边功率，避免反相抵消。节奏读取显示 gate、gain、adapt 和谱形处理前的数据。
 2. 固定 32 个 log 频率区域覆盖可用的 30–16000 Hz，计算 `log1p(1000 * sqrt(power))` 的正向变化。首帧只初始化历史；自适应均值与偏差形成阈值，-75 dBFS 门限抑制极低输入，一 hop local peak 和 90 ms 最小间隔选择事件。

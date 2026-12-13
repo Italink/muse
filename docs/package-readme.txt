@@ -14,4 +14,4 @@ Start-Quality.cmd：使用更多历史，约46 ms处理一批新音频，单次�
 
 SCNet用户端候选模型保留MIT、作者权重许可确认和转换来源。HT-Demucs权重仅本机研究，不包含在用户候选包中。源码及FFTW源码位于source/muse-source.zip，第三方许可位于share/licenses/muse。
 
-分离结果完成后直接唤醒SDK，Qt以最多一个待处理通知读取最新结果。同设置短测中，NN输出就绪到paint入口中位数约15.1→7.25 ms；这不包含NN本身、观察窗、音频设备或屏幕延迟，也不代表端到端延迟减半。细节及失败样本见share/doc/muse/stems-notification-latency.md。
+分离结果完成后直接唤醒SDK，Qt以最多一个待处理通知读取最新结果。这不包含NN本身、观察窗、音频设备或屏幕延迟，实际响应取决于具体硬件环境。

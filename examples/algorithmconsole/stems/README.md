@@ -22,12 +22,12 @@
 
 - 订阅声部与分析内容独立配置；同声部多reader共享DSP。仅电平不做频谱/Tempo，仅节拍不生成柱高。未订阅项显示未订阅。单轨主要省其他轨的重建与分析，NN仍联合四轨。
 - 普通画面始终显示最新结果；文件独轨试听自动按timestamp对齐。录音和试听使用完整分离，不改变性能挡位。
-- NN输出完成会直接唤醒SDK，Qt通过合并通知及时读取最新结果，最多一个待处理通知；普通UI定时器继续负责其余控件和试听时序。阶段时间与验证边界见[结果通知延迟](../../../docs/design/stems-notification-latency.md)。
+- NN输出完成会直接唤醒SDK，Qt通过合并通知及时读取最新结果，最多一个待处理通知；普通UI定时器继续负责其余控件和试听时序。
 - 系统输出与麦克风用录制调试，避免试听声再次进入采集。录音生成五路对齐FLOAT WAV与events.jsonl，带sourceTime/streamId/epoch，切流或切档拆段。
 - 默认256柱，启动、CLI默认与恢复默认保持一致。柱数、频段、增益、峰宽和变窗响应等公共配置对四轨生效，独立于性能挡位。变窗响应默认1，保留原谱形；增加会展宽低频峰。
 - 界面显示处理耗时、软件画面落后、排队和丢弃，未包含硬件与屏幕延迟。负载提示使用持续判断，单次超时不反复切提示；不自动更改用户挡位。
 
-PCM由原生worker消费，Qt只取结果。输入有界，输出最多16个1024-frame packets，超限丢旧并计数；缓冲上限不是固定等待时间。环形队列、共享音频Ring Buffer、compact FrameExchange和重采样复用见 [缓冲性能记录](../../../docs/design/stems-buffer-performance.md)。STFT仅在PCM overlap逐字节一致时复用，边界重算，保留DML disable_graph_fusion=1。
+PCM由原生worker消费，Qt只取结果。输入有界，输出最多16个1024-frame packets，超限丢旧并计数；缓冲上限不是固定等待时间。环形队列、共享音频Ring Buffer、compact FrameExchange与重采样复用均在库内实现。STFT仅在PCM overlap逐字节一致时复用，边界重算，保留DML disable_graph_fusion=1。
 
 只有整个历史精确为零才跳NN，静音保留预热session，停用分轨释放session。缺模型或加载失败不会阻止普通混音频谱。
 
@@ -57,4 +57,4 @@ cmake --build --preset windows-msvc-release --parallel 4
 
 包内三个启动入口为 Start-LowLatency.cmd / Start-Balanced.cmd / Start-Quality.cmd。其他调试参数包括 --stem-models、--stem-runtime、--stem-provider directml|cuda|cpu、--stem-device、--stem-log、--record-stems。旧 --stem-model/--stem-hops/--stem-latency/--stem-visual-hops 已移除。
 
-SCNet代码与作者权重已获MIT确认，保留许可证据与provenance；HT-Demucs权重仅本机研究，不放入用户候选包。模型external weights必须与图一起部署。研究原始数据见 [验证与迭代记录](../../../docs/research/native-stems-overnight.md)，慢mask仅 [留档](../../../docs/design/fast-stem-visualization.md)。本机RTX5090D/9950X的短测不代表中低端设备保证。
+SCNet代码与作者权重已获MIT确认，保留许可证据与provenance；HT-Demucs权重仅本机研究，不放入用户候选包。模型external weights必须与图一起部署。慢mask路线已从公开配置移除。本机高频桌面显卡的短测不代表中低端设备保证。

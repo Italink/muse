@@ -27,6 +27,8 @@ target_link_libraries(museWebSurface PUBLIC Qt6::WebEngineWidgets Qt6::WebChanne
 set(app_output "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
 qt_add_executable(museApp WIN32 Main.cpp App.cpp AudioRuntime.cpp FfmpegMuxer.cpp OfflineRenderer.cpp OfflineRenderWorker.cpp WidgetToolbar.cpp HubChrome.cpp PopupStyle.cpp TrayMenu.cpp)
 if(WIN32)
+    set_source_files_properties(platform/windows/NowPlaying.cpp PROPERTIES
+        COMPILE_DEFINITIONS _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
     target_sources(museApp PRIVATE platform/windows/DesktopHost.cpp platform/windows/NowPlaying.cpp Muse.rc)
     target_compile_definitions(museApp PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(museApp PRIVATE user32 shell32 winmm crypt32 windowsapp winhttp)
@@ -89,6 +91,8 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/.agents/skills/muse-control" "${PROJECT
         DESTINATION "${CMAKE_INSTALL_BINDIR}/.agents/skills")
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/docs/agents" "${PROJECT_SOURCE_DIR}/docs/adr" DESTINATION "${CMAKE_INSTALL_BINDIR}/docs")
 install(FILES "${PROJECT_SOURCE_DIR}/docs/muse-mcp.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/docs")
+install(FILES "${PROJECT_SOURCE_DIR}/3rdparty/nlohmann-json/LICENSE.MIT"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/muse" RENAME nlohmann-json-LICENSE.MIT)
 
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter QUIET)

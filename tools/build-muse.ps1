@@ -2,7 +2,7 @@ param(
     [string]$BuildDirectory,
     [string]$Ninja,
     [string]$StemBundle,
-    [string]$QtRoot = $env:QTDIR,
+    [string]$QtRoot = $(if ($env:MUSE_QT_ROOT) { $env:MUSE_QT_ROOT } else { $env:QTDIR }),
     [switch]$EnableTests,
     [switch]$SkipDeploy
 )
@@ -12,7 +12,7 @@ $repository = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'StemBundle.ps1')
 if ($StemBundle) { $StemBundle = Assert-MuseStemBundle -Path $StemBundle }
 if (-not $BuildDirectory) { $BuildDirectory = Join-Path $repository 'build/muse-qt' }
-if (-not $QtRoot) { $QtRoot = 'E:/Qt/6.12.1/msvc2022_64' }
+if (-not $QtRoot) { throw 'Pass -QtRoot (or set MUSE_QT_ROOT / QTDIR) pointing to Qt 6.12.1 MSVC x64.' }
 $QtRoot = (Resolve-Path -LiteralPath $QtRoot).Path
 $qmake = Join-Path $QtRoot 'bin/qmake.exe'
 if (-not (Test-Path -LiteralPath $qmake)) { throw 'Pass -QtRoot with Qt 6.12.1 MSVC x64.' }

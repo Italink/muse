@@ -1,2 +1,24 @@
+# Build outputs & local CMake presets
 /build/
 /CMakeUserPresets.json
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# IDE & editor files
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+.idea/
+
+# OS metadata & temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp

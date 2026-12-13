@@ -1,0 +1,25 @@
+# Third-Party Notices
+
+本项目（muse）自身源码按 **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** 开源，完整协议原文见仓库根目录 [`LICENSE`](LICENSE)。
+
+本项目依赖或包含多项第三方开源组件、字体、图标与运行时库。完整的上游版本、SHA256、许可证文本路径、打包分发义务及算法参考说明统一维护在：
+
+- [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)
+
+## 主要第三方组件速览
+
+| 组件 | 许可证 | 仓库内许可文件 / 说明 |
+| --- | --- | --- |
+| FFTW 3.3.9 | GPL-2.0-or-later | [`3rdparty/fftw3/COPYING`](3rdparty/fftw3/COPYING)、[`COPYRIGHT`](3rdparty/fftw3/COPYRIGHT)、[`AUTHORS`](3rdparty/fftw3/AUTHORS) |
+| stb_vorbis v1.22 | MIT / Public Domain | [`3rdparty/stb_vorbis/LICENSE`](3rdparty/stb_vorbis/LICENSE) |
+| nlohmann/json 3.12.0 | MIT | [`3rdparty/nlohmann-json/LICENSE.MIT`](3rdparty/nlohmann-json/LICENSE.MIT) |
+| Qt Framework 6.12.1 & Qt WebEngine 6.140.0 (Chromium) | LGPL-3.0 / GPL-3.0 / LGPL-2.1 / BSD 等 | [`3rdparty/qt-release/LICENSES/`](3rdparty/qt-release/LICENSES/)、[`WebEngine-Attributions/`](3rdparty/qt-release/WebEngine-Attributions/index.html) |
+| Zstandard 1.5.7（仅源码自建 Qt 需要时） | BSD-3-Clause | [`3rdparty/zstd-runtime/LICENSE`](3rdparty/zstd-runtime/LICENSE) |
+| ONNX Runtime DirectML 1.24.4（可选 Stems） | MIT | 随 Stems Runtime 包 `runtime/licenses/` 分发 |
+| Microsoft DirectML 1.15.4（可选 Stems） | Microsoft Proprietary | 随 Stems Runtime 包 `runtime/licenses/` 分发 |
+| SCNet / demixr-export / sevagh-demucs-onnx（可选 Stems） | MIT | [`engine/musestems/native/licenses/`](engine/musestems/native/licenses/) |
+| pmndrs/postprocessing（挂件辉光滤波核） | zlib | [`widgets/now-playing/THIRD_PARTY_NOTICES.md`](widgets/now-playing/THIRD_PARTY_NOTICES.md) |
+| Feather Icons（Hub 部分 SVG 图标） | MIT | [`apps/muse/hub/THIRD_PARTY_NOTICES.md`](apps/muse/hub/THIRD_PARTY_NOTICES.md) |
+| ZCOOL XiaoWei 站酷小薇体（`wallpapers/rain-glass`） | SIL OFL-1.1 | [`wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt`](wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt) |
+| Microsoft Visual C++ Runtime / DirectX Shader Compiler | Microsoft / UIUC-NCSA | 见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
+| 外部 FFmpeg（离线渲染按需调用，不随包捆绑） | LGPL / GPL（取决于用户本机版本） | 见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |

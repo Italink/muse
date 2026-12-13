@@ -19,7 +19,8 @@ function Require-Rejection([scriptblock]$Action, [string]$Expected) {
 try {
     [void][IO.Directory]::CreateDirectory((Join-Path $bundle 'runtime/licenses'))
     foreach ($asset in @('scnet-0.4875-fp16.onnx', 'scnet-fp16.weights.bin', 'runtime/onnxruntime.dll',
-                         'runtime/DirectML.dll', 'SCNet-LICENSE.txt', 'SCNet-WEIGHTS-LICENSE-EVIDENCE.md')) {
+                         'runtime/DirectML.dll', 'SCNet-LICENSE.txt', 'SCNet-WEIGHTS-LICENSE-EVIDENCE.md',
+                         'SCNet-WEIGHTS-LICENSE-SNAPSHOT.jsonl', 'demixr-export-LICENSE')) {
         [IO.File]::WriteAllText((Join-Path $bundle $asset), 'asset-presence-fixture')
     }
     [IO.File]::WriteAllText((Join-Path $bundle 'manifest.json'), '{"model":"scnet"}')

@@ -9,10 +9,12 @@
 在 Visual Studio Developer PowerShell x64 中运行，PATH 包含 CMake 和 Ninja：
 
 ```powershell
-.\tools\build-muse.ps1 -QtRoot E:/Qt/6.12.1/msvc2022_64 -EnableTests
+.\tools\build-muse.ps1 -QtRoot <Qt 6.12.1 MSVC x64 安装目录> -EnableTests
 ctest --test-dir build/muse-qt --output-on-failure
 & .\build\muse-qt\apps\muse\Release\muse.exe
 ```
+
+也可先设置环境变量 `MUSE_QT_ROOT`（或 `QTDIR`）指向 Qt 6.12.1 安装目录，再省略 `-QtRoot`。
 
 脚本校验 Qt 正式版本，下载并核对 nlohmann/json，通过 `windeployqt` 部署 Qt、WebEngine 子进程、资源和 MSVC Runtime。不再需要 WebView2 SDK 或 Evergreen Runtime。运行和分发时保留完整部署目录，不能只复制 EXE。
 
@@ -62,9 +64,9 @@ Engine 默认值仍来自 `spectrum::AnalysisConfig`；默认 256 个对数频�
 
 ```powershell
 & .\build\muse-qt\apps\muse\Release\muse.exe --smoke --preview `
-  --audio-file E:/Github/SpectrumEngine/tests/fixtures/tone.ogg `
-  --data-dir E:/Github/SpectrumEngine/build/manual-smoke `
-  --report E:/Github/SpectrumEngine/build/manual-smoke.json
+  --audio-file .\tests\fixtures\tone.ogg `
+  --data-dir .\build\manual-smoke `
+  --report .\build\manual-smoke.json
 ```
 
 `--smoke` 操作真实 Hub 页面并检查设置、Engine 参数、频谱、挂件、主题、工具栏、置顶和隐藏行为；`--smoke-stems` 增加真实声部分离检查。`--preview` 禁止挂载桌面，`--audio-file` 使用无声循环文件输入，`--data-dir` 隔离测试设置；`--quit-after <毫秒>` 用于有界观察。报告与截图是本次运行的实际输出。
@@ -74,7 +76,7 @@ Windows 桌面层暂时不可用时提供普通窗口预览，每五秒尝试恢
 ## 打包
 
 ```powershell
-.\tools\package-muse.ps1 -QtRoot E:/Qt/6.12.1/msvc2022_64
+.\tools\package-muse.ps1 -QtRoot <Qt 6.12.1 MSVC x64 安装目录>
 ```
 
 可传 `-StemBundle` 生成分轨版。ZIP 包含 Qt Runtime、WebEngine 子进程和资源、本地内容、构建源码、主要许可、实际 Qt SBOM 及对应 WebEngine 官方文档包中的第三方 Attributions。`build-info.json` 记录 Qt 版本和 WebEngine DLL SHA256，下载旁的 `.sha256` 校验整个 ZIP。

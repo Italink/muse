@@ -1,20 +1,74 @@
-# 第三方依赖与对应源码
+# 第三方依赖与授权声明
 
-- **FFTW 3.3.9**：保留当前 double、单线程 scalar 静态构建所用源码，清理未使用的 generator、Autotools、MPI/threads、SIMD codelets、benchmark 与文档；配置 profile 说明见 [vendor 记录](../3rdparty/fftw3/README.md)。数值实现未修改，完整授权保存在 `3rdparty/fftw3/COPYING`；安装包中为 `share/licenses/muse/FFTW-COPYING`。发布包的源码压缩包包含所用源码及项目构建文件。
-- **stb_vorbis**：固定上游版本、SHA256 和 MIT / Public Domain 双重授权选择见 [vendor 记录](../3rdparty/stb_vorbis/README.md)。安装包保留原 LICENSE。
-- **Qt**：Algorithm Console 沿用本机源码构建 kit；muse 产品宿主固定使用官方 Qt Framework 6.12.1 正式版，动态链接并随包部署。产品包附主要许可原文和实际安装树的 SBOM，对应源码入口与构建记录见 [Qt 依赖说明](../3rdparty/qt-release/README.md)。Qt DLL 可按兼容性与对应授权条件替换；迁移并不改变各依赖的授权。
-- **Microsoft C/C++ Runtime** 使用 Microsoft 的授权。Algorithm Console 与新的 Qt 产品包均随包部署 MSVC Runtime；也可安装官方 [Visual C++ x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)。
-- **Qt WebEngine / Chromium**：产品宿主使用与 Qt 6.12.1 匹配的独立 WebEngine Extension，动态链接 Qt DLL，随包部署子进程和资源。实际依赖、构建编号、主要许可和对应源码入口见 [依赖记录](../3rdparty/qt-release/README.md)。打包时附同一构建的官方第三方 Attributions，并复制 Qt SBOM；产品不再链接 WebView2 Loader。
-- **nlohmann/json 3.12.0** 用于解析 Wallpaper Manifest 和设置。预览 ZIP 附 MIT 许可，源码 ZIP 包含构建所用的单头文件。 [上游许可](https://github.com/nlohmann/json/blob/v3.12.0/LICENSE.MIT)
-- **ONNX Runtime 1.24.4 / DirectML 1.15.4**：可选原生 Stems module 动态加载 DLL，Qt 通过正式接口调用；构建使用固定 NuGet 包与 SHA256，依赖获取逻辑位于 `engine/musestems/native/cmake/`。ORT 为 MIT，DirectML 按其 Microsoft 包内许可再分发，完整 LICENSE / ThirdPartyNotices 随 `bin/stems/runtime/licenses/` 保留。用户端不包含 Python / PyTorch 分析 runtime。
-- **SCNet**：官方源码固定为 `starrytong/SCNet@5d95bf96b19c3eede63248d171efeca8e3abb948`，©2024 starrytong，MIT。作者在[权重许可答复](https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539)中明确 released pretrained weights 与 ONNX 转换再分发均可按 MIT；模型包保留原 LICENSE、答复快照与权重/转换 hash。内部 real-valued DFT 导出 adapter 参考 `demixr/scnet-executorch`，©2026 Demixr contributors，MIT，保留对应归属。
-- **HT-Demucs 研究参照**：Demucs 代码为 MIT，权重许可不能由代码许可推导；作者对 HT v4 的[研究用途声明](https://github.com/facebookresearch/demucs/issues/508#issuecomment-1663033356)和维护仓库说明随本机研究包保留。SCNet 用户端候选包不包含 HT 权重或其派生模型。
-- **Zstandard**：本机 Qt6Core 使用 Miniforge 的 Zstandard 1.5.7 runtime。发布包递归收集该非系统 DLL，并附 [原始 BSD 授权](../3rdparty/zstd-runtime/LICENSE)，包内为 `zstd-LICENSE`。正式频谱静态库不依赖它。
-- **测试素材**：自行合成的 Vorbis fixture 为 CC0，见 [fixture 说明](https://github.com/Italink/muse/blob/a38de3ce71ef12f4610f02fe5b1fd16cb4b4a45e/Tests/fixtures/README.md)。用户的音乐和研究缓存不进入发布包。
-- **Zippy Zaps Shader**：`examples/wallpaper/zippy-zaps.frag` 基于 SnoopethDuckDuck 的 [Shadertoy 原作](https://www.shadertoy.com/view/XXyGzh)及明确署名的 [MisterRooster OpenGL 移植](https://github.com/MisterRooster/ogl-gui-starter/blob/ec0160506ce5330dc2a9f106f6a55648dd696ed3/src/shaders/lightningStorm.frag)。原移植声明“All rights belong to SnoopethDuckDuck”，本地 Demo 保留作者及来源，增加 WebGL2 与音频响应适配，不对原 Shader 另行授予许可。范围与改动见 [Demo 说明](../examples/wallpaper/README.md)。
+本项目自身代码按 **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** 发布，完整许可原文见仓库根目录 [`LICENSE`](../LICENSE)。选择 GPL-3.0-or-later 以同时满足静态链接 FFTW 3.3.9（`GPL-2.0-or-later`）与动态链接 Qt Framework 6.12.1（`LGPL-3.0-only` / `GPL-3.0-only`）的开源合规要求。
 
-Windows 预览 ZIP 包内的第三方授权位于 `licenses/`，对应构建源码位于 `muse-source.zip`。Stems 版本的模型和 Runtime 授权位于 `stems/`。
+## 1. 核心引擎与宿主依赖
 
-## 挂件多尺度辉光滤波核
+- **FFTW 3.3.9**（`GPL-2.0-or-later`）
+  - 仓库保留当前 double、单线程 scalar 静态构建所用源码，配置与裁剪说明见 [`3rdparty/fftw3/README.md`](../3rdparty/fftw3/README.md)。数值实现未修改，完整授权与版权文件保存于 [`3rdparty/fftw3/COPYING`](../3rdparty/fftw3/COPYING)、[`COPYRIGHT`](../3rdparty/fftw3/COPYRIGHT) 与 [`AUTHORS`](../3rdparty/fftw3/AUTHORS)。
+  - 上游完整源码归档见 <https://www.fftw.org/download.html>（版本 3.3.9）。CMake 安装产物保留在 `share/licenses/muse/`，Windows 预览包保留在 `licenses/`，对应源码包包含实际构建所用源码与构建脚本。
+- **stb_vorbis v1.22**（`MIT` / Public Domain 双选）
+  - 固定上游 commit、SHA256 与授权选择见 [`3rdparty/stb_vorbis/README.md`](../3rdparty/stb_vorbis/README.md)，许可原文位于 [`3rdparty/stb_vorbis/LICENSE`](../3rdparty/stb_vorbis/LICENSE)。
+- **nlohmann/json 3.12.0**（`MIT`）
+  - 用于 `apps/muse` 解析 Wallpaper / Widget Manifest、设置状态与 MCP 载荷；固定版本与 SHA256 见 [`3rdparty/nlohmann-json/README.md`](../3rdparty/nlohmann-json/README.md)，许可原文位于 [`3rdparty/nlohmann-json/LICENSE.MIT`](../3rdparty/nlohmann-json/LICENSE.MIT)。
+- **Qt Framework 6.12.1**（`LGPL-3.0-only` / `GPL-2.0-only` / `GPL-3.0-only` 及内置第三方开源组件）
+  - `muse` 桌面宿主动态链接官方 Qt 6.12.1 正式版并随发布包部署；Algorithm Console 可使用本机 Qt 6 构建。
+  - Qt 主许可及 `qtbase` / `qtdeclarative` / `qtsvg` / `qtwebchannel` / `qtpositioning` SBOM 实际涉及的内置第三方库许可（含 IJG / libjpeg、libpng、Zlib、FreeType、PCRE2、HarfBuzz、Unicode 等）均保存于 [`3rdparty/qt-release/LICENSES/`](../3rdparty/qt-release/LICENSES/)，版本来源与源码入口见 [`3rdparty/qt-release/README.md`](../3rdparty/qt-release/README.md)。
+  - Qt DLL 可在兼容 ABI 与对应授权条件下由用户替换。对外公开发行含 Qt / WebEngine 二进制的发行包时，应同时提供对应精确版本的 Qt 与 WebEngine 源码获取方式（源码归档或有效书面要约）。
+- **Qt WebEngine 6.140.0 / Chromium**（`LGPL-3.0` / `GPL-3.0` / `LGPL-2.1` / `BSD-3-Clause` 等）
+  - `muse` 桌面宿主动态链接与 Qt 6.12.1 匹配的 Qt WebEngine 6.140.0 Extension（build `202611110526`），随包部署 `QtWebEngineProcess.exe`、资源与 ICU 数据。
+  - 同一构建官方文档包中的 125 项第三方归属声明与校验清单保存在 [`3rdparty/qt-release/WebEngine-Attributions/`](../3rdparty/qt-release/WebEngine-Attributions/index.html)（含内嵌的 Chromium、FFmpeg LGPL-2.1、WebKit LGPL-2.1、ICU 等许可全文）。
 
-`widgets/now-playing/spectrum-gpu.js` 的降采样 / 上采样滤波核参考并修改自 pmndrs/postprocessing（zlib 许可）。上游固定 revision、修改说明与完整原始许可保存在 `widgets/now-playing/THIRD_PARTY_NOTICES.md`，随 Widget Package 和应用资源一起分发。不直接复制 Froyok 文章或 LearnOpenGL 中未确认适用许可的源码。
+## 2. Windows 运行时与系统工具依赖
+
+- **Microsoft Visual C++ Runtime**（Microsoft 专有许可）
+  - 发行包随应用部署 app-local MSVC CRT DLL；用户也可安装官方 [Visual C++ x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)。
+- **DirectX Shader Compiler 与 D3DCompiler（`d3dcompiler_47.dll`、`dxcompiler.dll`、`dxil.dll`）**
+  - 由 `windeployqt` 随 Qt WebEngine / Qt Quick 渲染后端按需部署。`dxcompiler.dll` 源自 Microsoft DirectXShaderCompiler（UIUC / NCSA / Apache-2.0 with LLVM Exception），`d3dcompiler_47.dll` 与 `dxil.dll` 属于 Microsoft Windows SDK 可再分发组件（Microsoft 专有许可）。
+- **Zstandard 1.5.7 与 ICU（仅源码自建 Qt 的 Algorithm Console 需要时）**
+  - 官方 Qt 6.12.1 正式版 `muse` 包不依赖外部 `zstd.dll`。若本机源码构建的 Qt `Qt6Core.dll` 动态依赖 Zstandard 或 ICU，`tools/deploy-qt.ps1` 会递归收集相关 DLL，并随包附带 [`3rdparty/zstd-runtime/LICENSE`](../3rdparty/zstd-runtime/LICENSE)（BSD-3-Clause）及 Qt 源码树中的 `Unicode-3.0.txt` 等许可文件。
+- **FFmpeg（离线渲染外部工具，不随包捆绑）**
+  - `apps/muse/FfmpegMuxer.cpp` 在离线渲染导出 MP4 时按需调用用户本机提供的外部 `ffmpeg.exe`（依次检查应用目录、`tools/ffmpeg.exe`、`MUSE_FFMPEG_PATH` 与系统 `PATH`），**仓库与默认发行包均不捆绑 FFmpeg 二进制**。
+  - 若第三方再分发者在发行包中额外捆绑含 `libx264` 等 GPL 编码器的 `ffmpeg.exe`，须自行履行 FFmpeg 与相关编码器的开源源码义务及编解码专利合规义务。
+
+## 3. 可选 Stems 分轨模块依赖（`engine/musestems`）
+
+- **ONNX Runtime DirectML 1.24.4**（`MIT`）与 **Microsoft DirectML 1.15.4**（Microsoft 专有许可）
+  - 可选原生分轨模块在构建时从 NuGet 获取固定版本并校验 SHA256（见 `engine/musestems/native/cmake/FetchOnnxRuntime.cmake`），运行时通过 `LoadLibraryEx` 动态加载，不包含 Python / PyTorch 运行时。完整 `LICENSE` / `ThirdPartyNotices.txt` 随 `stems/runtime/licenses/` 保留。
+  - **GPLv3 与专有 DirectML 合规说明**：由于本项目静态链接 FFTW 3.3.9，在严格 GPLv3 审查场景下，将专有 NuGet `DirectML.dll` 与 GPLv3 可执行文件捆绑分发可能存在许可证边界争议（相比依赖 Windows 10 1903+ 系统内置的 `System32\DirectML.dll`）。默认 `mix` 发行包不含 Stems 与 `DirectML.dll`；若公开分发 `stems` 发行包，请结合目标分发策略评估系统库加载或独立进程隔离方案。
+- **SCNet**（`MIT`）
+  - 官方源码固定为 `starrytong/SCNet@5d95bf96b19c3eede63248d171efeca8e3abb948`（©2024 starrytong，MIT）。作者在 [Issue #35 答复](https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539) 中确认预训练权重与 ONNX 导出再分发均可按 MIT 处理。完整原文与证据保存在 [`engine/musestems/native/licenses/`](../engine/musestems/native/licenses/)。
+- **demixr/scnet-executorch**（`MIT`）
+  - `engine/musestems/native/tools/export_scnet_core.py` 的实数 DFT 矩阵参考 `demixr/scnet-executorch@89f043bb...`（©2026 Demixr contributors，MIT），完整许可见 [`engine/musestems/native/licenses/demixr-export-LICENSE`](../engine/musestems/native/licenses/demixr-export-LICENSE)。
+- **sevagh/demucs.onnx**（`MIT`）与 **HT-Demucs（仅本地研究）**
+  - `engine/musestems/native/tools/export_demucs_core.py` 的 STFT/iSTFT 图外切分参考 `sevagh/demucs.onnx@81fa192e6fcc88e35e887f6e6ccce91227f4e6f5`（©2024 Sevag H，MIT），完整许可见 [`engine/musestems/native/licenses/sevagh-demucs-onnx-LICENSE`](../engine/musestems/native/licenses/sevagh-demucs-onnx-LICENSE)。
+  - Demucs 代码为 MIT（[`DEMUCS-LICENSE`](../engine/musestems/native/licenses/DEMUCS-LICENSE)），但 HT-Demucs v4 预训练权重按作者声明仅限研究用途（[`DEMUCS-WEIGHTS-NOTICE.md`](../engine/musestems/native/licenses/DEMUCS-WEIGHTS-NOTICE.md)），`tools/StemBundle.ps1` 禁止将其打入用户发行包。
+
+## 4. UI 图标、字体、Shader 与壁纸素材
+
+- **Feather Icons**（`MIT`）
+  - `apps/muse/hub/index.html` 中部分内联线性 SVG 图标路径（如 `#icon-settings`、`#icon-sun`、`#icon-copy`）参考或源自 Feather Icons（©2013-2023 Cole Bemis，MIT），完整声明位于 [`apps/muse/hub/THIRD_PARTY_NOTICES.md`](../apps/muse/hub/THIRD_PARTY_NOTICES.md) 并随 Hub 资源分发。
+- **pmndrs/postprocessing**（`zlib`）
+  - `widgets/now-playing/spectrum-gpu.js` 的多尺度辉光降采样 / 上采样 GLSL 滤波核修改自 `pmndrs/postprocessing`（©2015 Raoul van Rüschen，zlib）。固定 revision、改动说明与完整原文保存在 [`widgets/now-playing/THIRD_PARTY_NOTICES.md`](../widgets/now-playing/THIRD_PARTY_NOTICES.md) 并随挂件包与应用资源分发。
+- **ZCOOL XiaoWei 站酷小薇体**（`SIL OFL-1.1`）
+  - `wallpapers/rain-glass/press-type.css` 内嵌了子集化（4001 字形）的 WOFF2 离线字体，完整版权与 SIL Open Font License 1.1 原文保留于 [`wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt`](../wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt)。分发 `wallpapers/rain-glass` 时须保留该许可文件。
+- **壁纸媒体素材说明**
+  - `wallpapers/spectrum-bars/` 为纯程序化绘制参考包，无外部音视频素材。
+  - `wallpapers/rain-glass/`（含内嵌背景与人流素材）与 `wallpapers/aurora-night/`（含 `assets/aurora-loop.webm`）中的生成式视频/图像素材并非纯代码产物，公开二次分发前请同时核对各壁纸包 `README.md` 中的素材来源与使用条款。
+- **测试音频素材**
+  - [`tests/fixtures/tone.ogg`](../tests/fixtures/README.md) 为自行合成的 440 Hz 正弦音，按 **CC0-1.0** 释放。
+
+## 5. 算法文献与开源思路致谢（未拷贝上游源码）
+
+- **变窗频谱带宽规则**：`engine/muse/Analysis.cpp` 的带宽决定窗长思想参考了 Brown (1991) Constant-Q 理论及 TF3RDL → [`stuerp/foo_vis_spectrum_analyzer`](https://github.com/stuerp/foo_vis_spectrum_analyzer)（MIT）的变窗思路，引擎采用独立的因果末端取窗与 AVX2 实现。
+- **实时节奏跟踪**：`engine/muse/private/RhythmTracker.cpp` 为独立实现的轻量流式节奏算法，算法原理参考 Daniel P. W. Ellis (2007) 等公开论文，不拷贝外部库源码。
+
+## 6. 在线歌词查询接口免责说明
+
+`apps/muse/platform/windows/NowPlaying.cpp` 与 `examples/algorithmconsole/nowplaying/LyricsClient.cpp` 在运行时按需通过公开 HTTPS 接口查询 LRCLIB、QQ 音乐与网易云音乐以获取逐行同步歌词。歌词内容版权归原权利人所有，本项目仅做实时展示而不缓存或再分发歌词库；使用者与再分发者应自行遵守对应第三方服务的条款与适用法律。
+
+---
+
+**发行包内许可证位置**：
+- `muse` Windows 预览 ZIP：根目录 `LICENSE`、第三方许可位于 `licenses/`（Qt 许可与 SBOM 位于 `licenses/Qt/`），对应源码归档为 `muse-source.zip`；Stems 模型与 Runtime 许可位于 `stems/`。
+- SDK / Algorithm Console 发行包（`cmake --install` / `tools/package.ps1`）：`share/licenses/muse/`。

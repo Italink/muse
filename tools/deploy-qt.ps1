@@ -48,7 +48,7 @@ $deploymentTool = Join-Path $deploymentQtBin 'windeployqt.exe'
 $nativeErrorPreference = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'
-    & $deploymentTool --release --compiler-runtime --no-translations --include-plugins qoffscreen `
+    & $deploymentTool --release --no-compiler-runtime --no-translations --include-plugins qoffscreen `
         --skip-plugin-types $SkipPluginTypes --dir $deploymentBin $Executable | Out-Host
     $nativeExitCode = $LASTEXITCODE
 } finally { $ErrorActionPreference = $nativeErrorPreference }

@@ -8,7 +8,14 @@ function Assert-MuseStemBundle {
         'manifest.json', 'scnet-0.4875-fp16.onnx', 'scnet-0.975-fp16.onnx', 'scnet-1.95-fp16.onnx',
         'scnet-fp16.weights.bin', 'runtime/onnxruntime.dll', 'runtime/DirectML.dll'
     )
-    if ($RequireLicenses) { $assets += @('SCNet-LICENSE.txt', 'SCNet-WEIGHTS-LICENSE-EVIDENCE.md') }
+    if ($RequireLicenses) {
+        $assets += @(
+            'SCNet-LICENSE.txt',
+            'SCNet-WEIGHTS-LICENSE-EVIDENCE.md',
+            'SCNet-WEIGHTS-LICENSE-SNAPSHOT.jsonl',
+            'demixr-export-LICENSE'
+        )
+    }
     foreach ($asset in $assets) {
         if (-not (Test-Path -LiteralPath (Join-Path $bundle $asset) -PathType Leaf)) {
             throw "Missing stem asset: $asset. All three performance presets require a complete SCNet bundle."

@@ -28,7 +28,7 @@
 
 前处理在 zero padding 后执行 centered reflect STFT，使用 4096 点 FFT、1024 hop 与 ortho scaling；再对完整 spectrum 计算 unbiased std，输入归一化分母为 `std + 1e-5`。输出仅乘 `std` 并加 `mean`，随后 centered rectangular iSTFT 并移除右侧 padding。backend 从 ONNX custom metadata 读取精确 context 及这些约束，避免由频域 shape 或文件名猜测 PCM 长度。
 
-SCNet 导出与数值验证脚本位于 `docs/research/experiments/export-scnet-core.py`。其权重 MIT 许可有[作者明确确认](https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539)，应与 HT-Demucs 权重说明分别记录。
+SCNet 导出与数值验证脚本位于 `tools/export_scnet_core.py`。其权重 MIT 许可有[作者明确确认](https://github.com/starrytong/SCNet/issues/35#issuecomment-4999873539)，应与 HT-Demucs 权重说明分别记录。
 
 ## 构建与分发
 

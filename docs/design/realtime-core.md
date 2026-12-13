@@ -1,6 +1,6 @@
 # 实时分析核心接口
 
-日期：2026-11-12。对应 [#9](https://github.com/Italink/muse/issues/9)，来源为 [spec #8](https://github.com/Italink/muse/issues/8)。核心已实现并完成[双轴审查](realtime-core-review.md)与验证；托管音源与 Qt 迁移属于 [#10](https://github.com/Italink/muse/issues/10)。
+日期：2026-11-12。对应 [#9](https://github.com/Italink/muse/issues/9)，来源为 [spec #8](https://github.com/Italink/muse/issues/8)。核心已实现并完成验证；托管音源与 Qt 迁移属于 [#10](https://github.com/Italink/muse/issues/10)。
 
 ## 使用方式
 
@@ -74,7 +74,7 @@ AddressSanitizer 的两项新接口检查通过。ASan 构建需保留标准 `/E
 
 独立安装 consumer 仅使用 `find_package` 与 target 链接即可构建运行；C++17 使用要求由导出 target 自动传递。
 
-下面为同一台 Ryzen 9 9950X、Windows x64、MSVC Release 对 30 秒 48 kHz stereo PCM 的实际 DSP 测量，记录于 [JSON](realtime-core-performance.json)。测量时本任务没有并行构建；最大值仍受普通 Windows 调度影响，不作为硬实时保证。
+下面为同一台 Ryzen 9 9950X、Windows x64、MSVC Release 对 30 秒 48 kHz stereo PCM 的实际 DSP 测量。测量时本任务没有并行构建；最大值仍受普通 Windows 调度影响，不作为硬实时保证。
 
 | 场景 | 总处理时间 | push P50 / P99 / P99.9 | 最大观测 push |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ AddressSanitizer 的两项新接口检查通过。ASan 构建需保留标准 `/E
 默认稳态最终频谱最大差为 0；该次总耗时增幅约 1.8%。热配置段完成 48 个目标提交、27 次实际应用和约 1535 万次额外 reader 查询，包含频带数变化，不能把该段与固定布局的差值全部视为同步开销。总处理时间包含监控读取和计时开销，push 分位数只测处理调用。
 
 ```powershell
-. E:/Qt/qtbase-dev/enable-dev-env.ps1
+# 在 Visual Studio Developer PowerShell x64 中运行
 cmake --preset windows-msvc-release -DSPECTRUM_BUILD_DEMOS=OFF
 cmake --build --preset windows-msvc-release --parallel 8
 ctest --test-dir build/windows-msvc-release --output-on-failure

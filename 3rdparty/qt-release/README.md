@@ -11,4 +11,4 @@ muse 产品宿主动态链接 Qt Framework **6.12.1** 和 Qt WebEngine **6.140.0
 - [Qt 对应版本源码与许可](https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.12.1)
 - [Qt 各模块源码](https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/)
 
-`LICENSES/` 保留从对应 Qt tag 取得的主要许可原文。打包时动态复制 Qt 安装树的 SBOM，并附同一 WebEngine 构建的官方文档包中的全部 `qtwebengine-3rdparty-*` 声明；不从其他版本复制 Chromium 声明。Qt DLL、插件、WebEngine 子进程与资源均随包部署，可在兼容 ABI 和授权条件下替换。对外正式发布前仍需按实际分发内容完成完整的许可与对应源码核对。
+`LICENSES/` 保留 Qt 主许可原文及 Qt 6.12.1 实际部署模块 SBOM 涉及的内置第三方库许可原文（含 IJG / libjpeg、libpng、Zlib、FreeType、PCRE2、HarfBuzz、Unicode 等）。打包时按实际部署模块筛选复制 Qt 安装树的 SBOM，并附同一 WebEngine 构建的官方文档包中的全部 `qtwebengine-3rdparty-*` 声明；不从其他版本复制 Chromium 声明。Qt DLL、插件、WebEngine 子进程与资源均随包部署，可在兼容 ABI 和授权条件下替换。对外正式发布二进制包时，请同步提供对应版本 Qt 6.12.1 与 Qt WebEngine 6.140.0 的源码获取方式。

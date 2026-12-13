@@ -2,7 +2,7 @@ param(
     [string]$OutputDirectory,
     [string]$Ninja,
     [string]$StemBundle,
-    [string]$QtRoot = $env:QTDIR
+    [string]$QtRoot = $(if ($env:MUSE_QT_ROOT) { $env:MUSE_QT_ROOT } else { $env:QTDIR })
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +14,7 @@ if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repository 'build/dis
 
 $profile = 'mix'
 $buildOptions = @{}
-if (-not $QtRoot) { $QtRoot = 'E:/Qt/6.12.1/msvc2022_64' }
+if (-not $QtRoot) { throw 'Pass -QtRoot (or set MUSE_QT_ROOT / QTDIR) pointing to Qt 6.12.1 MSVC x64.' }
 $QtRoot = (Resolve-Path -LiteralPath $QtRoot).Path
 $buildOptions.QtRoot = $QtRoot
 if ($Ninja) { $buildOptions.Ninja = $Ninja }
@@ -28,11 +28,12 @@ if ($LASTEXITCODE) { throw 'Could not read the source revision.' }
 $changes = git -C $repository status --porcelain
 if ($LASTEXITCODE) { throw 'Could not read the working tree status.' }
 $sourcePaths = @(
-    'CMakeLists.txt', 'LICENSE', 'README.md', 'AGENTS.md', 'CONTEXT.md', 'cmake', 'apps/muse', 'engine', 'include', 'tests',
+    'CMakeLists.txt', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md',
+    'AGENTS.md', 'CONTEXT.md', 'cmake', 'apps/muse', 'engine', 'include', 'tests',
     'wallpapers/README.md', 'wallpapers/spectrum-bars', '.agents/skills/muse-wallpaper', '.agents/skills/muse-wallpaper-loop',
     '.agents/skills/muse-control', '.agents/skills/muse-design', '.agents/skills/muse-render',
     'widgets/README.md', 'widgets/now-playing', '.agents/skills/muse-widget',
-    '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT', '3rdparty/qt-release',
+    '3rdparty/fftw3', '3rdparty/stb_vorbis', '3rdparty/nlohmann-json/LICENSE.MIT', '3rdparty/nlohmann-json/README.md', '3rdparty/qt-release',
     'docs/THIRD_PARTY_NOTICES.md', 'docs/muse-preview-readme.md', 'docs/muse-mcp.md', 'tools/build-muse.ps1',
     'tools/build-muse-icon.py', 'tools/run-hidden-desktop.py', 'tools/package-muse.ps1', 'tools/StemBundle.ps1', 'tools/deploy-qt.ps1', 'tools/sync-widget-schema.py',
     '3rdparty/zstd-runtime/LICENSE', 'docs/agents', 'docs/adr'
@@ -90,10 +91,23 @@ try {
 
     $licenses = (New-Item -ItemType Directory -Path (Join-Path $package 'licenses')).FullName
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/fftw3/COPYING') -Destination (Join-Path $licenses 'FFTW-COPYING')
+    Copy-Item -LiteralPath (Join-Path $source '3rdparty/fftw3/COPYRIGHT') -Destination (Join-Path $licenses 'FFTW-COPYRIGHT')
+    Copy-Item -LiteralPath (Join-Path $source '3rdparty/fftw3/AUTHORS') -Destination (Join-Path $licenses 'FFTW-AUTHORS')
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/stb_vorbis/LICENSE') -Destination (Join-Path $licenses 'stb_vorbis-LICENSE')
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/nlohmann-json/LICENSE.MIT') -Destination (Join-Path $licenses 'nlohmann-json-LICENSE.MIT')
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/qt-release') -Destination (Join-Path $licenses 'Qt') -Recurse
-    Copy-Item -LiteralPath (Join-Path $QtRoot 'sbom') -Destination (Join-Path $licenses 'Qt/sbom') -Recurse
+    $sbomSource = Join-Path $QtRoot 'sbom'
+    if (Test-Path -LiteralPath $sbomSource -PathType Container) {
+        $sbomTarget = (New-Item -ItemType Directory -Path (Join-Path $licenses 'Qt/sbom') -Force).FullName
+        $sbomPatterns = @(
+            'qtbase-6.12.1*', 'qtdeclarative-6.12.1*', 'qtpositioning-6.12.1*',
+            'qtsvg-6.12.1*', 'qtwebchannel-6.12.1*',
+            'qtwebengine-6.140.0*', 'qtwebengine-chromium-webengine-6.140.0*'
+        )
+        foreach ($pattern in $sbomPatterns) {
+            Get-ChildItem -LiteralPath $sbomSource -Filter $pattern -File | Copy-Item -Destination $sbomTarget
+        }
+    }
     Copy-Item -LiteralPath (Join-Path $source 'docs/THIRD_PARTY_NOTICES.md') -Destination $licenses
     $projectLicense = Join-Path $source 'LICENSE'
     if (Test-Path -LiteralPath $projectLicense -PathType Leaf) {

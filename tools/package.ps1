@@ -55,6 +55,7 @@ try {
     }
     $packageNativeDependencies = @(& (Join-Path $PSScriptRoot 'deploy-qt.ps1') -Executable $packageExe)
     $packageLicenseRoot = Join-Path $packagePath 'share/licenses/muse'
+    Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $packagePath 'LICENSE')
     Copy-Item -LiteralPath $packageQtLicenses -Destination (Join-Path $packageLicenseRoot 'qt') -Recurse
     Copy-Item -LiteralPath 'docs/THIRD_PARTY_NOTICES.md' -Destination $packageLicenseRoot
     if ($packageNativeDependencies -contains 'zstd.dll') {
@@ -69,7 +70,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $packageSourceZip = [System.IO.Compression.ZipFile]::Open((Join-Path $packageSource 'muse-source.zip'), [System.IO.Compression.ZipArchiveMode]::Create)
     try {
-        foreach ($packageFile in (git -c core.quotepath=false ls-files --cached --others --exclude-standard)) {
+        foreach ($packageFile in (git -c core.quotepath=false ls-files --cached)) {
             $packageSourceFile = Join-Path $packageRoot $packageFile
             if (Test-Path -LiteralPath $packageSourceFile -PathType Leaf) {
                 [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($packageSourceZip, $packageSourceFile, $packageFile, [System.IO.Compression.CompressionLevel]::Fastest)

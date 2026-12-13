@@ -44,4 +44,4 @@ CLI 统一为 `--stem-performance latency|balanced|quality`，部署目录用 `-
 
 覆盖无模型 Mixture 的三档切换、相同值不重置、无效值回滚；Qt 三选项与旧设置迁移；真实 DirectML 切换三个历史图，核对 context、batch、队列上限、单次 revision、柱数与订阅，并检查暂停、五轨录音和重启。Qt 测试使用临时 QSettings 与 offscreen，不操作桌面或修改用户偏好。
 
-旧慢 mask 路线及性能测量保存在 [历史实验](fast-stem-visualization.md)，其旧接口示例与启动参数不再用于当前 SDK。
+旧慢 mask 路线及其旧接口示例、启动参数已从当前 SDK 移除，不再作为公开配置。
