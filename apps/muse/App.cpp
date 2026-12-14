@@ -1134,7 +1134,7 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             mixedCapture = (savedAudioInput.mode == "mixed");
         }
         if (const auto& stemsJson = saved.value("audioStems"); stemsJson.is_object()) {
-            audio.configureConsoleStems(false,
+            audio.configureConsoleStems(
                 stemsJson.value("performance", std::string("balanced")),
                 stemsJson.value("backend", std::string("directml")));
         }
@@ -1770,10 +1770,9 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
                 sendAudioConsoleState();
             }
         } else if (type == "audioStems" && message.is_object()) {
-            const bool enabled = message.value("enabled", audio.consoleStemsEnabled());
             const auto preset = message.value("performance", audio.consoleStemPerformance());
             const auto backend = message.value("backend", audio.consoleStemBackend());
-            audio.configureConsoleStems(enabled, preset, backend);
+            audio.configureConsoleStems(preset, backend);
             persist();
             sendAudioConsoleState();
             sendHostInfo();
@@ -2351,7 +2350,7 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             const qint64 elapsedMs = clock.elapsed();
             if (elapsedMs >= nextConsoleFrameMs) {
                 nextConsoleFrameMs = elapsedMs + 25;
-                hub.post(audio.consoleFrame(audioConsoleStemsTab && audio.consoleStemsEnabled()));
+                hub.post(audio.consoleFrame(audioConsoleStemsTab));
             }
             if (elapsedMs >= nextDevicePollMs) {
                 nextDevicePollMs = elapsedMs + 2500;

@@ -150,7 +150,6 @@
     const beatConfBar = document.querySelector('#ac-beat-conf-bar');
     const beatPhaseDot = document.querySelector('#ac-beat-phase-dot');
 
-    const stemsEnabledInput = document.querySelector('#ac-stems-enabled');
     const stemsPerfSelect = document.querySelector('#ac-stems-perf');
     const stemsBackendSelect = document.querySelector('#ac-stems-backend');
     const stemsMetricsEl = document.querySelector('#ac-stems-metrics');
@@ -232,7 +231,7 @@
     let currentStems = {
       compiled: false,
       available: false,
-      enabled: false,
+      running: false,
       performance: 'balanced',
       backend: 'directml',
       backends: { directml: false, cuda: false, cpu: false },
@@ -294,10 +293,19 @@
         analysisTimer = 0;
         const values = pendingAnalysisPatch;
         pendingAnalysisPatch = {};
-        bridge.postMessage({ type: 'audioAnalysis', values });
+        if (Object.keys(values).length) {
+          bridge.postMessage({ type: 'audioAnalysis', values });
+        }
       };
-      if (immediate) flush();
-      else analysisTimer = setTimeout(flush, 35);
+      if (immediate) {
+        flush();
+      } else {
+        const isLayoutParam = Object.prototype.hasOwnProperty.call(pendingAnalysisPatch, 'bandwidthOffset')
+          || Object.prototype.hasOwnProperty.call(pendingAnalysisPatch, 'bandCount')
+          || Object.prototype.hasOwnProperty.call(pendingAnalysisPatch, 'lowFrequency')
+          || Object.prototype.hasOwnProperty.call(pendingAnalysisPatch, 'highFrequency');
+        analysisTimer = setTimeout(flush, isLayoutParam ? 75 : 35);
+      }
     }
 
     function updateSourceVisibility() {
@@ -359,8 +367,6 @@
 
     function syncStemsControls() {
       const canEnable = Boolean(currentStems.compiled && currentStems.available);
-      stemsEnabledInput.disabled = !canEnable;
-      stemsEnabledInput.checked = Boolean(currentStems.enabled && canEnable);
       stemsPerfSelect.disabled = !canEnable;
       stemsPerfSelect.value = currentStems.performance || 'balanced';
       stemsBackendSelect.disabled = !canEnable;
@@ -384,8 +390,10 @@
       stemsNoticeEl.textContent = notice;
       stemsNoticeEl.dataset.tone = tone;
       stemsNoticeEl.hidden = !notice;
-      if (!currentStems.enabled) {
-        stemsMetricsEl.textContent = canEnable ? '未启用' : '不可用';
+      if (!canEnable) {
+        stemsMetricsEl.textContent = '不可用';
+      } else if (activeSubTab === 'stems' && !currentStems.running) {
+        stemsMetricsEl.textContent = '正在启动…';
       }
     }
 
@@ -441,7 +449,7 @@
       canvasEmptyEl.hidden = count > 0;
       if (count > 0) {
         const step = plotW / count;
-        const barW = Math.max(1, step * 0.72);
+        const barW = step >= 1.5 ? Math.max(1, step * 0.72) : Math.max(0.5, step * 0.85);
         const barGrad = ctx.createLinearGradient(0, padTop, 0, plotBottom);
         if (light) {
           barGrad.addColorStop(0, '#00b4cc');
@@ -516,7 +524,7 @@
         const plotW = Math.max(8, width - padX * 2);
         const plotH = Math.max(10, height - padY * 2);
         const step = plotW / count;
-        const barW = Math.max(1.2, step * 0.72);
+        const barW = step >= 1.5 ? Math.max(1, step * 0.72) : Math.max(0.5, step * 0.85);
         const palette = STEM_COLORS[id] || STEM_COLORS.bass;
         ctx.fillStyle = light ? palette.light : palette.dark;
         for (let i = 0; i < count; i += 1) {
@@ -624,6 +632,16 @@
       smtcSessionSelect.value = smtcState.preferredSession || '';
     }
 
+    function clearStemTiles() {
+      for (const entry of stemTiles.values()) {
+        entry.canvas.width = 0;
+        entry.canvas.height = 0;
+        entry.lastHeights = [];
+        entry.db.textContent = '-\u221e dB';
+        applyPulse(entry.dot, 0);
+      }
+    }
+
     function setSubTab(tab) {
       activeSubTab = tab === 'stems' ? 'stems' : 'mix';
       const isStems = activeSubTab === 'stems';
@@ -633,6 +651,11 @@
       tabStemsBtn.setAttribute('aria-pressed', String(isStems));
       mixPanel.hidden = isStems;
       stemsPanel.hidden = !isStems;
+      if (!isStems) {
+        clearStemTiles();
+      } else if (currentStems.compiled && currentStems.available) {
+        stemsMetricsEl.textContent = '正在启动…';
+      }
       bridge.postMessage({ type: 'audioConsoleView', stemsTab: isStems });
       requestAnimationFrame(() => {
         if (isStems) {
@@ -677,12 +700,10 @@
     const sendStemsUpdate = () => {
       bridge.postMessage({
         type: 'audioStems',
-        enabled: stemsEnabledInput.checked,
         performance: stemsPerfSelect.value,
         backend: stemsBackendSelect.value,
       });
     };
-    stemsEnabledInput.addEventListener('change', sendStemsUpdate);
     stemsPerfSelect.addEventListener('change', sendStemsUpdate);
     stemsBackendSelect.addEventListener('change', sendStemsUpdate);
 
@@ -797,6 +818,11 @@
           if (analysisTimer) {
             clearTimeout(analysisTimer);
             analysisTimer = 0;
+            const values = pendingAnalysisPatch;
+            pendingAnalysisPatch = {};
+            if (Object.keys(values).length) {
+              bridge.postMessage({ type: 'audioAnalysis', values });
+            }
           }
           releaseCanvases();
         }
@@ -936,7 +962,8 @@
 
         if (data.stems) {
           const st = data.stems;
-          if (st.enabled) {
+          const canRun = Boolean(currentStems.compiled && currentStems.available);
+          if (canRun) {
             const parts = [STEM_STATES[st.state] || st.state || '准备中'];
             if (st.provider) parts.push(st.provider);
             if (st.ready && Number.isFinite(st.inferenceMs)) parts.push(`推理 ${st.inferenceMs.toFixed(1)} ms`);
@@ -946,18 +973,24 @@
             stemsNoticeEl.textContent = st.error;
             stemsNoticeEl.dataset.tone = 'error';
             stemsNoticeEl.hidden = false;
+          } else if (canRun && !currentStems.status) {
+            stemsNoticeEl.hidden = true;
           }
           if (Array.isArray(st.tracks)) {
+            const keepDuringRebuild = Boolean(st.ready && st.state === 'running');
             for (const track of st.tracks) {
               const entry = stemTiles.get(track.id);
               if (!entry) continue;
               const safeDb = Number.isFinite(track.rmsDb) ? track.rmsDb : -120;
               entry.db.textContent = safeDb <= -115 ? '-\u221e dB' : `${safeDb.toFixed(1)} dB`;
               applyPulse(entry.dot, track.onsetFlash);
+              const nextHeights = track.ready
+                ? track.heights
+                : (keepDuringRebuild && entry.lastHeights.length ? entry.lastHeights : []);
               if (visible && activeSubTab === 'stems') {
-                drawStemTrackCanvas(track.id, track.ready ? track.heights : []);
+                drawStemTrackCanvas(track.id, nextHeights);
               } else {
-                entry.lastHeights = track.ready ? track.heights : [];
+                entry.lastHeights = nextHeights;
               }
             }
           }

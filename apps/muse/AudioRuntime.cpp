@@ -30,6 +30,23 @@ std::string normalizeBackend(const std::string& value)
     return "directml";
 }
 
+spectrum::ConfigPatch buildAnalysisPatch(const spectrum::AnalysisConfig& config)
+{
+    spectrum::ConfigPatch patch;
+    auto& target = patch.spectrum;
+    target.bandCount = config.bandCount;
+    target.lowFrequency = config.lowFrequency;
+    target.highFrequency = config.highFrequency;
+    target.adapt = config.adapt;
+    target.gainDb = config.gainDb;
+    target.bandwidthOffset = config.bandwidthOffset;
+    target.peakWidth = config.peakWidth;
+    target.contrast = config.contrast;
+    target.valleyFloor = config.valleyFloor;
+    target.toneWeight = config.toneWeight;
+    return patch;
+}
+
 double powerToDb(double power)
 {
     return 10.0 * std::log10(std::max(1e-12, power));
@@ -379,18 +396,7 @@ bool AudioRuntime::applyAnalysis(const spectrum::AnalysisConfig& config)
     clamped.valleyFloor = std::clamp(clamped.valleyFloor, 0.0, 0.3);
     clamped.toneWeight = std::clamp(clamped.toneWeight, 0.0, 1.0);
 
-    spectrum::ConfigPatch patch;
-    auto& target = patch.spectrum;
-    target.bandCount = clamped.bandCount;
-    target.lowFrequency = clamped.lowFrequency;
-    target.highFrequency = clamped.highFrequency;
-    target.adapt = clamped.adapt;
-    target.gainDb = clamped.gainDb;
-    target.bandwidthOffset = clamped.bandwidthOffset;
-    target.peakWidth = clamped.peakWidth;
-    target.contrast = clamped.contrast;
-    target.valleyFloor = clamped.valleyFloor;
-    target.toneWeight = clamped.toneWeight;
+    const spectrum::ConfigPatch patch = buildAnalysisPatch(clamped);
 
     const Json signature = {
         clamped.bandCount, clamped.lowFrequency, clamped.highFrequency,
@@ -468,16 +474,15 @@ void AudioRuntime::configureWallpaperStems(const std::string& requestedSource, c
     syncStems(false);
 }
 
-void AudioRuntime::configureConsoleStems(bool enabled, const std::string& preset, const std::string& backend)
+void AudioRuntime::configureConsoleStems(const std::string& preset, const std::string& backend)
 {
     const auto nextPreset = normalizePreset(preset, consolePreset);
     const auto nextBackend = normalizeBackend(backend);
     const bool backendChanged = nextBackend != activeStemBackend;
-    if (consoleStemsActive == enabled && consolePreset == nextPreset && consoleBackend == nextBackend) return;
-    consoleStemsActive = enabled;
+    if (consolePreset == nextPreset && consoleBackend == nextBackend) return;
     consolePreset = nextPreset;
     consoleBackend = nextBackend;
-    syncStems(enabled && consoleVisible && consoleStemsTab && backendChanged);
+    syncStems(consoleVisible && consoleStemsTab && backendChanged);
 }
 
 void AudioRuntime::setConsoleActive(bool visible, bool stemsSubTab)
@@ -492,7 +497,7 @@ void AudioRuntime::setConsoleActive(bool visible, bool stemsSubTab)
 bool AudioRuntime::consoleStemsRunning() const
 {
 #ifdef MUSE_HAS_STEMS
-    return stems != nullptr && consoleVisible && consoleStemsTab && consoleStemsActive;
+    return stems != nullptr && consoleVisible && consoleStemsTab;
 #else
     return false;
 #endif
@@ -502,7 +507,7 @@ void AudioRuntime::syncStems(bool forceRestart)
 {
     (void)forceRestart;
     const bool needWallpaperStem = (source != "mix");
-    const bool needConsoleStems = consoleVisible && consoleStemsTab && consoleStemsActive;
+    const bool needConsoleStems = consoleVisible && consoleStemsTab;
     const bool needAnyStem = needWallpaperStem || needConsoleStems;
     statusText.clear();
     if (!needAnyStem) {
@@ -539,6 +544,12 @@ void AudioRuntime::syncStems(bool forceRestart)
             }
         } else {
             stems = std::make_unique<spectrum::StemAnalyzer>();
+            const auto analysisConfigured = stems->configureAnalysis(buildAnalysisPatch(currentAnalysis));
+            if (!analysisConfigured) {
+                stopStems();
+                statusText = "无法应用分轨参数：" + analysisConfigured.error().message;
+                return;
+            }
             spectrum::StemOptions options;
             options.modelBundle = bundle;
             options.runtimeDirectory = bundle / "runtime";
@@ -551,14 +562,6 @@ void AudioRuntime::syncStems(bool forceRestart)
                 return;
             }
             activeStemBackend = consoleBackend;
-            if (!shapeSignature.is_null()) {
-                const auto configured = stems->configureAnalysis(shape);
-                if (!configured) {
-                    stopStems();
-                    statusText = "无法应用分轨参数：" + configured.error().message;
-                    return;
-                }
-            }
         }
         constexpr auto wallFeatures = spectrum::Feature::Spectrum | spectrum::Feature::Onset | spectrum::Feature::Beat;
         if (needWallpaperStem) {
@@ -665,7 +668,6 @@ Json AudioRuntime::consoleState() const
         {"stems", {
             {"compiled", compiled},
             {"available", hasAnyModel},
-            {"enabled", consoleStemsActive},
             {"running", consoleStemsRunning()},
             {"wallpaperSource", source},
             {"performance", consolePreset},
@@ -719,8 +721,8 @@ Json AudioRuntime::consoleFrame(bool includeStems)
         {"spectrum", {
             {"ready", latest.input.state != spectrum::InputState::Failed && spec.ready},
             {"bandCount", static_cast<int>(spec.heights.size())},
-            {"heights", spec.ready ? downsampleHeights(spec.heights, 192) : Json::array()},
-            {"frequenciesHz", spec.ready ? downsampleFrequencies(spec.frequenciesHz, 192) : Json::array()},
+            {"heights", spec.ready ? downsampleHeights(spec.heights, 512) : Json::array()},
+            {"frequenciesHz", spec.ready ? downsampleFrequencies(spec.frequenciesHz, 512) : Json::array()},
             {"autoGainDb", roundTo(spec.autoGainDb, 10.0)},
             {"shortestWindowMs", roundTo(spec.shortestWindowMs, 10.0)},
             {"longestWindowMs", roundTo(spec.longestWindowMs, 10.0)},
@@ -751,7 +753,6 @@ Json AudioRuntime::consoleFrame(bool includeStems)
 
     if (includeStems) {
         Json stemsJson{
-            {"enabled", consoleStemsActive},
             {"ready", false},
             {"state", "stopped"},
             {"provider", ""},
@@ -774,13 +775,14 @@ Json AudioRuntime::consoleFrame(bool includeStems)
             constexpr std::array<const char*, 4> names{"drums", "bass", "other", "vocals"};
             Json tracks = Json::array();
             for (size_t i = 0; i < 4; ++i) {
-                Json track{{"id", names[i]}, {"ready", false}, {"rmsDb", -120.0}, {"onsetFlash", 0.0}, {"heights", Json::array()}};
+                Json track{{"id", names[i]}, {"ready", false}, {"bandCount", 0}, {"rmsDb", -120.0}, {"onsetFlash", 0.0}, {"heights", Json::array()}};
                 if (consoleStemReaders[i]) {
                     const auto& tf = consoleStemReaders[i]->read();
                     track["ready"] = tf.spectrum.ready;
+                    track["bandCount"] = static_cast<int>(tf.spectrum.heights.size());
                     track["rmsDb"] = roundTo(tf.level.ready ? tf.level.rmsDbfs : -120.0, 10.0);
                     track["onsetFlash"] = flashFor(tf.rhythm.featureTime, tf.rhythm.onset.latest);
-                    if (tf.spectrum.ready) track["heights"] = downsampleHeights(tf.spectrum.heights, 64);
+                    if (tf.spectrum.ready) track["heights"] = downsampleHeights(tf.spectrum.heights, 512);
                 }
                 tracks.push_back(std::move(track));
             }

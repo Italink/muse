@@ -52,7 +52,7 @@ void consoleStemsLifecycle()
     std::ofstream(directory / "stems/runtime/onnxruntime.dll") << "unused";
 
     AudioRuntime runtime(directory);
-    runtime.configureConsoleStems(true, "low", "cpu");
+    runtime.configureConsoleStems("low", "cpu");
     require(!runtime.consoleStemsRunning(), "Console stems must stay idle while Audio tab is inactive");
     require(!runtime.diagnostics().contains("stems"), "Inactive Audio tab must not allocate stem analyzer");
     require(runtime.status().empty(), "Inactive Audio tab must not attempt stem startup");
@@ -104,9 +104,9 @@ void realPresets(const std::filesystem::path& directory, const std::filesystem::
     }
     runtime.configure({{"audioSource", "mix"}});
     require(!runtime.diagnostics().contains("stems"), "Switching wallpaper back to mix must release stems");
-    runtime.configureConsoleStems(true, "low", "cpu");
+    runtime.configureConsoleStems("low", "cpu");
     require(!runtime.consoleStemsRunning() && !runtime.diagnostics().contains("stems"),
-            "Enabling console stems while off Audio tab must not start separator");
+            "Configuring console stems while off Audio tab must not start separator");
     runtime.setConsoleActive(true, true);
     require(runtime.consoleStemsRunning() && runtime.diagnostics().contains("stems"),
             "Entering Audio tab + stems sub-tab must start separator");

@@ -38,9 +38,8 @@ public:
     bool applyAnalysis(const spectrum::AnalysisConfig& config);
     bool applyAnalysisJson(const nlohmann::json& values);
     spectrum::AnalysisConfig analysisConfig() const { return currentAnalysis; }
-    void configureConsoleStems(bool enabled, const std::string& preset, const std::string& backend);
+    void configureConsoleStems(const std::string& preset, const std::string& backend);
     void setConsoleActive(bool visible, bool stemsSubTab);
-    bool consoleStemsEnabled() const { return consoleStemsActive; }
     bool consoleStemsRunning() const;
     const std::string& consoleStemPerformance() const { return consolePreset; }
     const std::string& consoleStemBackend() const { return consoleBackend; }
@@ -72,7 +71,6 @@ private:
     AudioInputConfig currentInput;
     std::string source = "mix", performance = "low", statusText, captureError;
     bool consoleVisible = false, consoleStemsTab = false;
-    bool consoleStemsActive = false;
     std::string consolePreset = "balanced", consoleBackend = "directml", activeStemBackend;
     bool mixed = false, started = false, sent = false, lastReady = false;
     std::uint64_t lastStream = 0, lastSample = 0;
