@@ -1,0 +1,516 @@
+{
+  "schemaVersion": 1,
+  "bridgeVersion": 1,
+  "id": "io.muse.summer-breeze",
+  "name": "盛夏晴风",
+  "version": "2.0.0",
+  "author": "italink",
+  "description": "盛夏正午晴空 4K 无缝循环动态壁纸，融合 WebGL2 体积薄纱流光、日华虹彩与棱镜日晕着色器，搭配晴空极简时钟与逆光溶散歌词。",
+  "entry": "index.html",
+  "thumbnail": "thumbnail.webp",
+  "settings": [
+    {
+      "group": "背景与光影",
+      "key": "videoMotion",
+      "label": "动态背景",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "背景与光影",
+      "key": "videoSpeed",
+      "label": "视频倍速",
+      "type": "number",
+      "default": 1,
+      "min": 0.25,
+      "max": 2.5,
+      "step": 0.05,
+      "parent": "videoMotion",
+      "visibleWhen": {
+        "videoMotion": true
+      }
+    },
+    {
+      "group": "背景与光影",
+      "key": "videoBrightness",
+      "label": "画面亮度",
+      "type": "number",
+      "default": 1,
+      "min": 0.4,
+      "max": 1.4,
+      "step": 0.05
+    },
+    {
+      "group": "背景与光影",
+      "key": "showSunOptics",
+      "label": "体积丁达尔光束与镜头浮光",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "背景与光影",
+      "key": "sunbeamStrength",
+      "label": "丁达尔光束强度",
+      "type": "number",
+      "default": 0.85,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "parent": "showSunOptics",
+      "visibleWhen": {
+        "showSunOptics": true
+      }
+    },
+    {
+      "group": "背景与光影",
+      "key": "bokehDensity",
+      "label": "镜头光学散景密度",
+      "type": "number",
+      "default": 0.9,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "parent": "showSunOptics",
+      "visibleWhen": {
+        "showSunOptics": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "showSpectrum",
+      "label": "显示频谱",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "频谱",
+      "key": "spectrumStyle",
+      "label": "着色器频谱形态",
+      "type": "select",
+      "default": "iridescent-veil",
+      "options": [
+        {
+          "value": "iridescent-veil",
+          "label": "日华彩云 · 流体光幕"
+        },
+        {
+          "value": "prism-caustics",
+          "label": "晴空光瀑 · 棱镜焦散"
+        },
+        {
+          "value": "sun-rays",
+          "label": "极简晴光 · 纯体积光束"
+        }
+      ],
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "solarHalo",
+      "label": "22° 正午棱镜日晕",
+      "type": "boolean",
+      "default": true,
+      "parent": "spectrumStyle",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumStyle": [
+          "iridescent-veil",
+          "prism-caustics"
+        ]
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "spectrumMirror",
+      "label": "低频居中、左右对称",
+      "type": "boolean",
+      "default": true,
+      "parent": "spectrumStyle",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumStyle": [
+          "iridescent-veil",
+          "prism-caustics"
+        ]
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "spectrumColorMode",
+      "label": "光学配色",
+      "type": "select",
+      "default": "sunlit",
+      "options": [
+        {
+          "value": "sunlit",
+          "label": "薄膜日华虹彩"
+        },
+        {
+          "value": "cloud",
+          "label": "晴空云白"
+        },
+        {
+          "value": "custom",
+          "label": "自定义单色"
+        }
+      ],
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "accentColor",
+      "label": "自定义颜色",
+      "type": "color",
+      "default": "#FFE6A8",
+      "parent": "spectrumColorMode",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumColorMode": "custom"
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "gain",
+      "label": "频谱灵敏度",
+      "type": "number",
+      "default": 2.5,
+      "min": 0.25,
+      "max": 3,
+      "step": 0.05,
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "glowStrength",
+      "label": "日光散射辉光",
+      "type": "number",
+      "default": 0.85,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.05,
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "releaseMs",
+      "label": "频谱回落（ms）",
+      "type": "number",
+      "default": 30,
+      "min": 0,
+      "max": 800,
+      "step": 10,
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "group": "歌词与时钟",
+      "key": "showLyrics",
+      "label": "同步歌词",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "歌词与时钟",
+      "key": "lyricOptics",
+      "label": "逆光顺风溶散",
+      "type": "boolean",
+      "default": true,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "group": "歌词与时钟",
+      "key": "lyricScale",
+      "label": "歌词字号",
+      "type": "number",
+      "default": 1,
+      "min": 0.75,
+      "max": 1.4,
+      "step": 0.05,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "group": "歌词与时钟",
+      "key": "lyricsOffsetMs",
+      "label": "歌词时间偏移（ms）",
+      "type": "number",
+      "default": 0,
+      "min": -2000,
+      "max": 2000,
+      "step": 50,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "group": "歌词与时钟",
+      "key": "showNowPlaying",
+      "label": "当前播放题签",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "group": "歌词与时钟",
+      "key": "clockMode",
+      "label": "晴空时钟",
+      "type": "select",
+      "default": "idle",
+      "options": [
+        {
+          "value": "idle",
+          "label": "静音/暂停时显示"
+        },
+        {
+          "value": "always",
+          "label": "始终显示"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "group": "歌词与时钟",
+      "key": "fontStyle",
+      "label": "字体气质",
+      "type": "select",
+      "default": "thin-sans",
+      "options": [
+        {
+          "value": "thin-sans",
+          "label": "纤细现代"
+        },
+        {
+          "value": "thin-serif",
+          "label": "清雅宋体"
+        }
+      ]
+    },
+    {
+      "group": "音频",
+      "key": "audioSource",
+      "label": "音源通道",
+      "type": "select",
+      "default": "mix",
+      "options": [
+        {
+          "value": "mix",
+          "label": "完整混音"
+        },
+        {
+          "value": "vocals",
+          "label": "仅人声"
+        },
+        {
+          "value": "drums",
+          "label": "仅鼓组"
+        },
+        {
+          "value": "bass",
+          "label": "仅贝斯"
+        },
+        {
+          "value": "other",
+          "label": "旋律与乐器"
+        },
+        {
+          "value": "accompaniment",
+          "label": "纯伴奏"
+        }
+      ]
+    },
+    {
+      "group": "音频",
+      "key": "stemPerformance",
+      "label": "分轨计算档位",
+      "type": "select",
+      "default": "low",
+      "options": [
+        {
+          "value": "low",
+          "label": "轻量（省电）"
+        },
+        {
+          "value": "balanced",
+          "label": "均衡"
+        },
+        {
+          "value": "quality",
+          "label": "高质量"
+        }
+      ],
+      "parent": "audioSource",
+      "visibleWhen": {
+        "audioSource": [
+          "vocals",
+          "drums",
+          "bass",
+          "other",
+          "accompaniment"
+        ]
+      }
+    },
+    {
+      "group": "渲染性能",
+      "key": "frameRate",
+      "label": "渲染帧率上限",
+      "type": "select",
+      "default": "native",
+      "options": [
+        {
+          "value": "native",
+          "label": "跟随屏幕"
+        },
+        {
+          "value": "120",
+          "label": "120 FPS"
+        },
+        {
+          "value": "60",
+          "label": "60 FPS"
+        },
+        {
+          "value": "30",
+          "label": "30 FPS（省电）"
+        }
+      ]
+    },
+    {
+      "group": "高级",
+      "key": "advanced",
+      "label": "显示高级参数",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "group": "高级",
+      "key": "vignette",
+      "label": "边缘暗角",
+      "type": "number",
+      "default": 0.06,
+      "min": 0,
+      "max": 0.6,
+      "step": 0.02,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisAdapt",
+      "label": "输入电平适应",
+      "type": "boolean",
+      "default": true,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisGainDb",
+      "label": "Engine 分析增益（dB）",
+      "type": "number",
+      "default": 0,
+      "min": -24,
+      "max": 24,
+      "step": 0.5,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisResponse",
+      "label": "Engine 变窗响应",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 8,
+      "step": 0.05,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisPeakWidth",
+      "label": "Engine 峰宽",
+      "type": "number",
+      "default": 1.5,
+      "min": 0.25,
+      "max": 12,
+      "step": 0.05,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisContrast",
+      "label": "Engine 幅度曲线",
+      "type": "number",
+      "default": 1.2,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.05,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisValleyFloor",
+      "label": "Engine 谷底阈值",
+      "type": "number",
+      "default": 0.02,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.005,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    },
+    {
+      "group": "高级",
+      "key": "analysisToneWeight",
+      "label": "Engine 原生谱体比例",
+      "type": "number",
+      "default": 0.85,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "parent": "advanced",
+      "visibleWhen": {
+        "advanced": true
+      }
+    }
+  ]
+}
