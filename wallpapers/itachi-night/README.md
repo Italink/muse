@@ -1,4 +1,4 @@
-# 宇智波鼬 · 月夜凝视 (`io.muse.itachi-night`)
+# itachi (`io.muse.itachi-night`)
 
 暗黑电影写实风格的宇智波鼬动态音频可视化壁纸包，内置 2.7K 双状态无缝衔接视频引擎（风动待机 `State A` 与万花筒写轮眼觉醒 `State B`）、左侧电影海报级纯黑留白排版（随包内置 `Shippori Mincho` 刻本宋体与体积光影灰鸦羽切词动效），以及 WebGL2 HDR 人物海报级光学频谱管线。
 
