@@ -198,7 +198,8 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 
 | Path | Description |
 | --- | --- |
-| [`apps/muse/`](apps/muse/README.md) | Qt 6.12 desktop host, Hub UI, Windows desktop & GSMTC adapters, MCP server, offline renderer |
+| [`apps/muse/`](apps/muse/README.md) | Qt 6.12 Windows desktop host, Hub UI, Windows desktop & GSMTC adapters, MCP server, offline renderer |
+| [`apps/muse-web/`](apps/muse-web/README.md) | Pure-browser **muse Web** host for GitHub Pages (multi-wallpaper switching, local music & LRC, WebCodecs MP4 export) |
 | [`wallpapers/`](wallpapers/README.md) · [`widgets/`](widgets/README.md) | Open Wallpaper & Widget Package specifications and reference packages |
 | [`.agents/skills/`](.agents/skills/muse-design/SKILL.md) | Bundled agent skills for design, loop creation, implementation, MCP control, and offline rendering |
 | [`include/spectrum/`](include/spectrum/) · [`engine/muse/`](engine/muse/) | Core C++17 audio capture, playback, spectrum, and rhythm analysis SDK (`muse::muse`) |

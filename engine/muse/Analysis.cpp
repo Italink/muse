@@ -3,7 +3,9 @@
 #include "private/RhythmTrackerPrivate.h"
 #include "private/AnalysisAccessPrivate.h"
 #include "private/FftPlanningPrivate.h"
-#include <fftw3.h>
+#ifndef SPECTRUM_BUILTIN_FFT
+#    include <fftw3.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -25,12 +27,90 @@ std::mutex &fftPlanningMutex()
     return mutex;
 }
 } // namespace detail
+#ifdef _MSC_VER
+#    define SPECTRUM_NOINLINE __declspec(noinline)
+#else
+#    define SPECTRUM_NOINLINE __attribute__((noinline))
+#endif
+#if defined(SPECTRUM_AVX2_BACKEND) || defined(SPECTRUM_WASM_SIMD_BACKEND)
+#    define SPECTRUM_HAS_VECTOR_TONE 1
+#endif
 namespace {
 constexpr double Pi = 3.14159265358979323846;
 constexpr int HistorySize = 8192;
-bool supportsAvx2() noexcept
+#ifdef SPECTRUM_BUILTIN_FFT
+struct BuiltinRadix2Fft {
+    static constexpr int Size = SpectrumAnalyzer::FftSize;
+    static constexpr int Half = Size / 2;
+    std::array<int, Size> bitRev{};
+    std::array<double, Half> cosTable{};
+    std::array<double, Half> sinTable{};
+    std::array<double, Size> re{};
+    std::array<double, Size> im{};
+
+    BuiltinRadix2Fft() noexcept
+    {
+        int bits = 0;
+        for (int n = Size; n > 1; n >>= 1)
+            ++bits;
+        for (int i = 0; i < Size; ++i) {
+            int x = i, r = 0;
+            for (int b = 0; b < bits; ++b) {
+                r = (r << 1) | (x & 1);
+                x >>= 1;
+            }
+            bitRev[i] = r;
+        }
+        for (int i = 0; i < Half; ++i) {
+            const double angle = -2.0 * Pi * i / Size;
+            cosTable[i] = std::cos(angle);
+            sinTable[i] = std::sin(angle);
+        }
+    }
+
+    void accumulatePower(const float *recent,
+                         const double *win,
+                         double windowPower,
+                         int channels,
+                         double *power) noexcept
+    {
+        for (int i = 0; i < Size; ++i) {
+            const int rev = bitRev[i];
+            re[rev] = double(recent[i]) * win[i];
+            im[rev] = 0.0;
+        }
+        for (int len = 2; len <= Size; len <<= 1) {
+            const int half = len >> 1;
+            const int step = Size / len;
+            for (int i = 0; i < Size; i += len) {
+                for (int j = 0; j < half; ++j) {
+                    const int k = j * step;
+                    const double wr = cosTable[k];
+                    const double wi = sinTable[k];
+                    const int u = i + j;
+                    const int v = u + half;
+                    const double tr = wr * re[v] - wi * im[v];
+                    const double ti = wr * im[v] + wi * re[v];
+                    re[v] = re[u] - tr;
+                    im[v] = im[u] - ti;
+                    re[u] += tr;
+                    im[u] += ti;
+                }
+            }
+        }
+        const double denom = double(Size) * windowPower * channels;
+        for (int k = 0; k <= Half; ++k) {
+            const double side = (k == 0 || k == Half) ? 1.0 : 2.0;
+            power[k] += side * (re[k] * re[k] + im[k] * im[k]) / denom;
+        }
+    }
+};
+#endif
+bool supportsVectorTone() noexcept
 {
-#ifdef SPECTRUM_AVX2_BACKEND
+#ifdef SPECTRUM_WASM_SIMD_BACKEND
+    return true;
+#elif defined(SPECTRUM_AVX2_BACKEND)
     int cpu[4]{};
     __cpuid(cpu, 0);
     if (cpu[0] < 7)
@@ -125,12 +205,16 @@ struct SpectrumAnalyzer::Impl {
     bool initialized = false;
     bool rhythmEnabled = true;
     std::uint64_t spectrumUpdates = 0;
+#ifdef SPECTRUM_BUILTIN_FFT
+    BuiltinRadix2Fft builtinFft;
+#else
     double *input = nullptr;
     fftw_complex *output = nullptr;
     fftw_plan plan = nullptr;
+#endif
     SpectrumFrame frame;
     std::unique_ptr<RhythmInput> rhythm;
-    bool vectorized = supportsAvx2();
+    bool vectorized = supportsVectorTone();
     std::vector<detail::ToneBatch> toneBatches;
 
     Impl(int sampleRate, int channelCount, const AnalysisConfig &settings)
@@ -236,6 +320,7 @@ struct SpectrumAnalyzer::Impl {
             for (auto &band : bands)
                 band.window.reset();
         }
+#ifndef SPECTRUM_BUILTIN_FFT
         input = static_cast<double *>(fftw_malloc(sizeof(double) * FftSize));
         output = static_cast<fftw_complex *>(fftw_malloc(sizeof(fftw_complex) * power.size()));
         if (input && output) {
@@ -247,16 +332,19 @@ struct SpectrumAnalyzer::Impl {
             fftw_free(output);
             throw std::runtime_error("Spectrum FFT allocation or planning failed");
         }
+#endif
     }
 
     ~Impl()
     {
+#ifndef SPECTRUM_BUILTIN_FFT
         {
             std::lock_guard<std::mutex> lock(detail::fftPlanningMutex());
             fftw_destroy_plan(plan);
         }
         fftw_free(input);
         fftw_free(output);
+#endif
     }
 
     template <int ChannelCount> double tonePower(const Band &band, int start) const noexcept
@@ -288,6 +376,9 @@ struct SpectrumAnalyzer::Impl {
         std::fill(power.begin(), power.end(), 0);
         for (int ch = 0; ch < channels; ++ch) {
             const auto *recent = source[ch].data() + position + size - FftSize;
+#ifdef SPECTRUM_BUILTIN_FFT
+            builtinFft.accumulatePower(recent, window.data(), windowPower, channels, power.data());
+#else
             for (int i = 0; i < FftSize; ++i)
                 input[i] = recent[i] * window[i];
             fftw_execute(plan);
@@ -296,10 +387,11 @@ struct SpectrumAnalyzer::Impl {
                 power[k] += side * (output[k][0] * output[k][0] + output[k][1] * output[k][1]) /
                             (FftSize * windowPower * channels);
             }
+#endif
         }
     }
 
-    __declspec(noinline) void analyseActive() noexcept
+    SPECTRUM_NOINLINE void analyseActive() noexcept
     {
         transform(history, write, HistorySize);
         const double rms = std::sqrt(std::accumulate(power.begin(), power.end(), 0.0));
@@ -312,16 +404,24 @@ struct SpectrumAnalyzer::Impl {
         const double adaptation =
             config.adapt ? std::clamp(.12 / std::max(backgroundRms, .004), .25, 16.0) : 1;
         const double gain = adaptation * std::pow(10.0, config.gainDb / 20);
-#ifdef SPECTRUM_AVX2_BACKEND
+#ifdef SPECTRUM_HAS_VECTOR_TONE
         if (nonzeroSamples && vectorized) {
             std::array<const float *, 8> historyEnd{};
             for (int ch = 0; ch < channels; ++ch)
                 historyEnd[ch] = history[ch].data() + write + HistorySize;
+#    ifdef SPECTRUM_WASM_SIMD_BACKEND
+            detail::analyseToneWasmSimd(toneBatches.data(),
+                                        toneBatches.size(),
+                                        historyEnd.data(),
+                                        channels,
+                                        vectorPower.data());
+#    else
             detail::analyseToneAvx2(toneBatches.data(),
                                     toneBatches.size(),
                                     historyEnd.data(),
                                     channels,
                                     vectorPower.data());
+#    endif
         }
 #endif
         for (int i = 0; nonzeroSamples && i < config.bandCount; ++i) {
@@ -330,7 +430,7 @@ struct SpectrumAnalyzer::Impl {
             for (const auto &bin : band.bins)
                 integrated += power[bin.first] * bin.second;
             magnitudes[i] = std::sqrt(integrated) * gain / .16;
-#ifdef SPECTRUM_AVX2_BACKEND
+#ifdef SPECTRUM_HAS_VECTOR_TONE
             if (vectorized) {
                 tones[i] = std::sqrt(2 * vectorPower[i]);
                 continue;

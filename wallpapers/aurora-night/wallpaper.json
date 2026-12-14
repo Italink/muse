@@ -19,7 +19,7 @@
       "key": "videoSpeed",
       "label": "视频倍速",
       "type": "number",
-      "default": 1,
+      "default": 2.5,
       "min": 0.25,
       "max": 4,
       "step": 0.05,
@@ -50,7 +50,7 @@
       "key": "starDensity",
       "label": "星辰数量",
       "type": "number",
-      "default": 1,
+      "default": 8,
       "min": 0.3,
       "max": 8,
       "step": 0.1,
@@ -64,7 +64,7 @@
       "key": "starRhythm",
       "label": "节奏闪烁强度",
       "type": "number",
-      "default": 0.75,
+      "default": 1.5,
       "min": 0,
       "max": 1.5,
       "step": 0.05,
@@ -110,7 +110,7 @@
       "key": "barCount",
       "label": "细柱数量",
       "type": "number",
-      "default": 128,
+      "default": 256,
       "min": 40,
       "max": 256,
       "step": 4,
@@ -192,7 +192,7 @@
       "key": "gain",
       "label": "频谱灵敏度",
       "type": "number",
-      "default": 1,
+      "default": 2.5,
       "min": 0.25,
       "max": 3,
       "step": 0.05,
@@ -354,8 +354,16 @@
       "key": "frameRate",
       "label": "频谱帧率上限",
       "type": "select",
-      "default": "60",
+      "default": "native",
       "options": [
+        {
+          "value": "native",
+          "label": "跟随屏幕高刷"
+        },
+        {
+          "value": "120",
+          "label": "120 FPS"
+        },
         {
           "value": "60",
           "label": "60 FPS"

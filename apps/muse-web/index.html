@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>muse Web — 让声音成为桌面的风景</title>
+  <link id="favicon" rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="icon-wall" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 13l4-4 3 3 3-4"/></symbol>
+      <symbol id="icon-audio" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></symbol>
+      <symbol id="icon-export" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2.5v9L17 14"/><path d="M8 12h4m-2-2v4"/></symbol>
+      <symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7Z"/></symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+      <symbol id="icon-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+      <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></symbol>
+      <symbol id="icon-system" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 9.5v2M12 8v5M15 9.5v2"/></symbol>
+      <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></symbol>
+      <symbol id="icon-hub" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+      <symbol id="icon-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></symbol>
+      <symbol id="icon-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8Z"/></symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"/></symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="icon-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><path d="M4 4v4.5h4.5"/></symbol>
+      <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14 20 4M20 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="stage-wrap">
+    <iframe id="wallpaper-stage" title="muse live wallpaper" allow="autoplay"></iframe>
+  </div>
+
+  <div id="drop-overlay" aria-hidden="true">
+    <div class="drop-card">
+      <h2>松开即可导入本地音乐或 .lrc 歌词</h2>
+      <p>支持 MP3 / WAV / OGG / FLAC / M4A 与同步歌词，全程在浏览器本地处理</p>
+    </div>
+  </div>
+
+  <!-- Auto-collapsing bottom-left mini player dock -->
+  <div id="mini-dock" role="toolbar" aria-label="播放与模式快捷控制">
+    <button id="dock-orb" class="dock-orb" type="button" title="展开 / 折叠控制栏">
+      <img id="dock-logo" alt="muse">
+      <span id="dock-orb-dot" class="dock-orb-dot" data-state="live"></span>
+    </button>
+
+    <div class="dock-tray">
+      <button id="dock-play" class="dock-icon-btn is-primary" type="button" title="播放 / 暂停">
+        <svg class="icon"><use id="dock-play-icon" href="#icon-play"/></svg>
+      </button>
+
+      <div class="dock-progress-box">
+        <div class="dock-meta-row">
+          <span id="dock-track" class="dock-title">演示 · 极光夜咏</span>
+          <span id="dock-time" class="dock-time">合成演示</span>
+        </div>
+        <input id="dock-seek" class="dock-seek" type="range" min="0" max="100" step="0.1" value="0" disabled aria-label="播放进度">
+      </div>
+
+      <div class="dock-sep"></div>
+
+      <div class="dock-mode-group" role="group" aria-label="音频模式切换">
+        <button id="dock-mode-file" class="dock-icon-btn" type="button" title="本地音乐播放器（再次点击可换歌）">
+          <svg class="icon"><use href="#icon-music"/></svg>
+        </button>
+        <button id="dock-mode-mic" class="dock-icon-btn" type="button" title="麦克风采集">
+          <svg class="icon"><use href="#icon-mic"/></svg>
+        </button>
+        <button id="dock-mode-capture" class="dock-icon-btn" type="button" title="系统 / 标签页音频采集">
+          <svg class="icon"><use href="#icon-system"/></svg>
+        </button>
+      </div>
+
+      <div class="dock-sep"></div>
+
+      <button id="dock-open-hub" class="dock-icon-btn is-primary" type="button" title="展开 / 收起完整面板">
+        <svg class="icon"><use href="#icon-hub"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Right Resizable Sidebar styled after muse Desktop Hub -->
+  <aside id="hub-drawer" aria-label="muse Web 完整控制面板">
+    <div id="drawer-resize-handle" title="向左 / 向右拖拽调整面板宽度"></div>
+
+    <header class="hub-titlebar">
+      <div class="hub-brand">
+        <img id="hub-logo" alt="muse">
+        <span>muse</span>
+        <span class="hub-brand-tag">Web</span>
+      </div>
+      <div class="hub-chrome-actions">
+        <button id="hub-theme-btn" class="chrome-btn" type="button" title="切换浅色 / 深色主题 (Alt+T)">
+          <svg class="icon"><use id="hub-theme-icon" href="#icon-sun"/></svg>
+        </button>
+        <button id="hub-close-btn" class="chrome-btn" type="button" title="收起侧边栏 (Esc)">
+          <svg class="icon"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="hub-nav" role="tablist">
+      <button class="hub-nav-btn is-active" data-nav="wallpapers" type="button">
+        <svg class="icon"><use href="#icon-wall"/></svg>壁纸库
+      </button>
+      <button class="hub-nav-btn" data-nav="settings" type="button">
+        <svg class="icon"><use href="#icon-sliders"/></svg>参数
+      </button>
+      <button class="hub-nav-btn" data-nav="audio" type="button">
+        <svg class="icon"><use href="#icon-audio"/></svg>音频歌词
+      </button>
+      <button class="hub-nav-btn" data-nav="export" type="button">
+        <svg class="icon"><use href="#icon-export"/></svg>导出
+      </button>
+    </nav>
+
+    <div class="hub-workspace">
+      <!-- View 1: Wallpapers Library -->
+      <div class="hub-view is-active" data-view="wallpapers">
+        <header class="page-heading">
+          <div class="page-identity">
+            <span class="page-symbol"><svg class="icon"><use href="#icon-wall"/></svg></span>
+            <div>
+              <h1>壁纸库</h1>
+              <p>让声音成为桌面的风景</p>
+            </div>
+          </div>
+          <span class="engine-state"><i></i><span>音频就绪</span></span>
+        </header>
+
+        <div class="dashboard">
+          <div class="hub-card">
+            <div class="card-heading">
+              <h2><svg class="icon"><use href="#icon-wall"/></svg>当前壁纸</h2>
+              <button id="hub-current-settings-top" class="soft-pill-button" type="button">调参</button>
+            </div>
+            <img id="current-thumb" class="current-thumb" alt="当前壁纸预览">
+            <div class="current-row">
+              <span id="current-name" class="current-name">极光夜咏</span>
+              <span id="current-subtitle" class="muted">Aurora Nocturne</span>
+            </div>
+          </div>
+
+          <div class="hub-card">
+            <div class="card-heading">
+              <h2><svg class="icon"><use href="#icon-folder"/></svg>我的壁纸 <span id="wallpaper-count" class="count-pill">3 个壁纸</span></h2>
+            </div>
+            <div class="search-bar">
+              <svg class="icon"><use href="#icon-search"/></svg>
+              <input id="wallpaper-search" class="search-input" type="search" placeholder="搜索壁纸">
+            </div>
+            <div id="wallpaper-list" class="wallpaper-grid"></div>
+            <div class="desktop-banner">
+              <span>想要 Windows 桌面常驻、WASAPI 自动音频、SMTC 歌词与四轨分离？</span>
+              <a class="quiet-button" href="https://github.com/Italink/muse" target="_blank" rel="noopener noreferrer">
+                桌面版 <svg class="icon"><use href="#icon-external"/></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- View 2: Wallpaper Parameters -->
+      <div class="hub-view" data-view="settings">
+        <header class="page-heading">
+          <div class="page-identity">
+            <span class="page-symbol"><svg class="icon"><use href="#icon-sliders"/></svg></span>
+            <div>
+              <h1 id="settings-wallpaper-name">极光夜咏 · 参数</h1>
+              <p>拖动时实时生效并自动保存在本机浏览器</p>
+            </div>
+          </div>
+          <button id="settings-reset" class="quiet-button" type="button">
+            <svg class="icon"><use href="#icon-reset"/></svg>恢复默认
+          </button>
+        </header>
+        <div id="settings-root" class="settings-grid"></div>
+      </div>
+
+      <!-- View 3: Audio & Synced Lyrics -->
+      <div class="hub-view" data-view="audio">
+        <header class="page-heading">
+          <div class="page-identity">
+            <span class="page-symbol"><svg class="icon"><use href="#icon-audio"/></svg></span>
+            <div>
+              <h1>音频与歌词</h1>
+              <p>导入音乐自动匹配同步歌词，或切至麦克风 / 系统音频</p>
+            </div>
+          </div>
+          <span id="audio-mode-badge" class="active-tag">合成演示</span>
+        </header>
+
+        <div class="two-col">
+          <div class="stack">
+            <div class="hub-card stack">
+              <div class="card-heading" style="margin-bottom:0">
+                <h2>音频模式</h2>
+              </div>
+              <div class="mode-cards">
+                <button id="mode-file" class="mode-tile" type="button">
+                  <svg class="icon"><use href="#icon-music"/></svg>
+                  <div><strong>本地播放器</strong><span>点选或拖入音乐</span></div>
+                </button>
+                <button id="mode-mic" class="mode-tile" type="button">
+                  <svg class="icon"><use href="#icon-mic"/></svg>
+                  <div><strong>麦克风采集</strong><span>实时拾取声音</span></div>
+                </button>
+                <button id="mode-capture" class="mode-tile" type="button">
+                  <svg class="icon"><use href="#icon-system"/></svg>
+                  <div><strong>系统音频</strong><span>共享标签页/系统</span></div>
+                </button>
+                <button id="mode-demo" class="mode-tile is-active" type="button">
+                  <svg class="icon"><use href="#icon-spark"/></svg>
+                  <div><strong>合成演示</strong><span>内置律动预览</span></div>
+                </button>
+              </div>
+              <div id="audio-status" class="muted">
+                可将 MP3 / WAV / OGG / FLAC 与 .lrc 文件直接拖入页面；音频全程在本地解码。
+              </div>
+            </div>
+
+            <div id="player-card" class="hub-card stack" hidden>
+              <div class="card-heading" style="margin-bottom:0">
+                <h2 id="player-filename">本地曲目</h2>
+                <button id="player-toggle" class="soft-pill-button" type="button">暂停</button>
+              </div>
+              <div class="time-bar">
+                <span id="time-current">0:00</span>
+                <input id="seek-bar" class="range-input" type="range" min="0" max="100" step="0.1" value="0">
+                <span id="time-total">0:00</span>
+              </div>
+              <div class="row">
+                <span class="muted">音量</span>
+                <input id="volume-bar" class="range-input" type="range" min="0" max="1" step="0.02" value="0.9">
+              </div>
+            </div>
+          </div>
+
+          <div class="hub-card stack">
+            <div class="card-heading" style="margin-bottom:0">
+              <h2>曲目与同步歌词</h2>
+              <span id="lyrics-badge" class="active-tag">示例歌词</span>
+            </div>
+            <div class="field">
+              <label for="meta-title">歌曲名称</label>
+              <input id="meta-title" class="text-input" type="text" placeholder="自动识别或手动修改歌名">
+            </div>
+            <div class="field">
+              <label for="meta-artist">歌手</label>
+              <input id="meta-artist" class="text-input" type="text" placeholder="自动识别或手动修改歌手">
+            </div>
+            <div class="row-wrap">
+              <button id="fetch-lrclib-btn" class="accent-button" type="button">重新匹配歌词</button>
+              <button id="load-lrc-btn" class="quiet-button" type="button">导入 .lrc</button>
+              <button id="clear-lrc-btn" class="quiet-button" type="button">清空</button>
+            </div>
+            <div class="field">
+              <div class="setting-head">
+                <label>歌词时间校准</label>
+                <span id="lyrics-offset-val" class="setting-val">0 ms</span>
+              </div>
+              <div class="row-wrap">
+                <button class="quiet-button" data-lyric-offset="-1000" type="button">-1s</button>
+                <button class="quiet-button" data-lyric-offset="-200" type="button">-0.2s</button>
+                <button class="quiet-button" data-lyric-offset="0" type="button">归零</button>
+                <button class="quiet-button" data-lyric-offset="200" type="button">+0.2s</button>
+                <button class="quiet-button" data-lyric-offset="1000" type="button">+1s</button>
+              </div>
+            </div>
+            <div id="lyrics-status" class="info-banner">
+              导入本地音乐时自动读取内嵌歌词或检索同步歌词。
+            </div>
+            <div id="lyric-candidates" class="lyric-candidates" hidden></div>
+            <details style="margin-top:4px;">
+              <summary class="muted" style="cursor:pointer;">自定义歌词代理（支持 QQ 音乐 / 网易云）</summary>
+              <div class="stack" style="margin-top:8px;">
+                <input id="lyrics-proxy-input" class="text-input" type="url" placeholder="https://your-worker.workers.dev 或留空仅用 LRCLIB">
+                <div class="muted">留空时在本地预览自动使用 <code>/api/lyrics</code>，线上默认直连 LRCLIB。</div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- View 4: Offline MP4 Video Export -->
+      <div class="hub-view" data-view="export">
+        <header class="page-heading">
+          <div class="page-identity">
+            <span class="page-symbol"><svg class="icon"><use href="#icon-export"/></svg></span>
+            <div>
+              <h1>离线视频导出</h1>
+              <p>在浏览器本地合成音画同步 MP4 并自动下载</p>
+            </div>
+          </div>
+          <span id="export-engine-badge" class="active-tag">WebCodecs MP4</span>
+        </header>
+
+        <div class="hub-card stack">
+          <div id="export-prereq" class="info-banner">
+            请先点击左下角「本地播放器」图标或拖入一首音乐，即可启用离线导出。
+          </div>
+          <div class="pair-row">
+            <div class="field">
+              <label for="export-res">分辨率</label>
+              <select id="export-res" class="select-input">
+                <option value="1280x720" selected>1280 × 720 (720p)</option>
+                <option value="1920x1080">1920 × 1080 (1080p)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="export-fps">帧率</label>
+              <select id="export-fps" class="select-input">
+                <option value="30" selected>30 FPS</option>
+                <option value="60">60 FPS</option>
+              </select>
+            </div>
+          </div>
+          <div class="pair-row">
+            <div class="field">
+              <label for="export-start">起始时间（秒）</label>
+              <input id="export-start" class="text-input" type="number" min="0" step="0.5" value="0">
+            </div>
+            <div class="field">
+              <label for="export-end">结束时间（秒）</label>
+              <input id="export-end" class="text-input" type="number" min="1" step="0.5" value="15">
+            </div>
+          </div>
+          <div class="row-wrap">
+            <button class="quiet-button" data-clip="15" type="button">前 15 秒</button>
+            <button class="quiet-button" data-clip="30" type="button">前 30 秒</button>
+            <button class="quiet-button" data-clip="full" type="button">导出全曲</button>
+          </div>
+          <div class="row">
+            <button id="export-start-btn" class="accent-button" type="button" style="flex:1" disabled>开始导出 MP4 视频</button>
+            <button id="export-cancel-btn" class="quiet-button is-danger" type="button" hidden>取消</button>
+          </div>
+          <div id="export-progress-wrap" hidden>
+            <div class="progress-track"><div id="export-progress-fill" class="progress-fill"></div></div>
+            <div id="export-progress-text" class="muted" style="margin-top:6px;">准备中...</div>
+          </div>
+          <div id="export-result" class="info-banner" hidden></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <input id="audio-file-input" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac" hidden>
+  <input id="lrc-file-input" type="file" accept=".lrc,.txt,text/plain" hidden>
+
+  <script src="wasm/muse-dsp.js"></script>
+  <script src="audio-engine.js"></script>
+  <script src="mp4-muxer.js"></script>
+  <script src="exporter.js"></script>
+  <script src="host.js"></script>
+</body>
+</html>

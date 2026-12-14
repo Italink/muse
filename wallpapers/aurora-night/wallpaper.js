@@ -650,13 +650,16 @@
     }
     let elapsedSec = Math.max(0, Number(delta) || 0);
     if (!offline) {
-      const minInterval = 1 / Number(settings.frameRate) - (preview ? 0.0005 : 0.003);
-      const since = timestamp - lastRealtimeFrame;
-      if (lastRealtimeFrame !== -Infinity && since < minInterval) {
-        if (preview) schedulePreview();
-        return;
+      const limitFps = Number(settings.frameRate);
+      if (Number.isFinite(limitFps) && limitFps > 0) {
+        const minInterval = 1 / limitFps - (preview ? 0.0005 : 0.003);
+        const since = timestamp - lastRealtimeFrame;
+        if (lastRealtimeFrame !== -Infinity && since < minInterval) {
+          if (preview) schedulePreview();
+          return;
+        }
       }
-      if (lastRealtimeFrame !== -Infinity) elapsedSec = Math.max(0, since);
+      if (lastRealtimeFrame !== -Infinity) elapsedSec = Math.max(0, timestamp - lastRealtimeFrame);
     }
     lastRealtimeFrame = timestamp;
     const dtSec = offline ? Math.max(0, elapsedSec) : clamp(elapsedSec, 0, 0.2);

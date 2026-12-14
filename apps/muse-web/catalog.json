@@ -1,0 +1,26 @@
+{
+  "defaultWallpaper": "io.muse.aurora-night",
+  "wallpapers": [
+    {
+      "id": "io.muse.aurora-night",
+      "slug": "aurora-night",
+      "name": "极光夜咏",
+      "subtitle": "Aurora Nocturne",
+      "description": "4K seamless aurora loop with aurora bars, ribbon, constellation spectrum, and star-dust lyric dissolve."
+    },
+    {
+      "id": "io.muse.rain-glass",
+      "slug": "rain-glass",
+      "name": "雨夜唱片店",
+      "subtitle": "Rainy Record Shop",
+      "description": "Rain-on-glass refraction, layered city bokeh, and scene-integrated audio spectrum."
+    },
+    {
+      "id": "io.muse.spectrum-bars",
+      "slug": "spectrum-bars",
+      "name": "壁纸示例",
+      "subtitle": "Spectrum Bars",
+      "description": "Clean Wallpaper Package v1 reference with ambient artwork palette and customizable spectrum."
+    }
+  ]
+}

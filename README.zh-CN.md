@@ -198,7 +198,8 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 
 | 目录 / 文件 | 说明 |
 | --- | --- |
-| [`apps/muse/`](apps/muse/README.md) | Qt 6.12 桌面宿主、Hub 界面、Windows 桌面挂载与 GSMTC 适配、本机 MCP Server、离线渲染器 |
+| [`apps/muse/`](apps/muse/README.md) | Qt 6.12 Windows 桌面宿主、Hub 界面、Windows 桌面挂载与 GSMTC 适配、本机 MCP Server、离线渲染器 |
+| [`apps/muse-web/`](apps/muse-web/README.md) | 纯浏览器 **muse Web** 宿主（可部署至 GitHub Pages，支持多壁纸切换、本地音乐/歌词播放与 WebCodecs MP4 导出） |
 | [`wallpapers/`](wallpapers/README.md) · [`widgets/`](widgets/README.md) | 开放壁纸包与挂件包规范及内置参考作品 |
 | [`.agents/skills/`](.agents/skills/muse-design/SKILL.md) | 内置 AI Agent 技能集（设计访谈、循环素材、壁纸/挂件实现、MCP 控制、离线渲染） |
 | [`include/spectrum/`](include/spectrum/) · [`engine/muse/`](engine/muse/) | C++17 核心音频采集、解码、频谱与节奏分析 SDK（`muse::muse`） |

@@ -30,5 +30,12 @@ void analyseToneAvx2(const ToneBatch *batches,
                      int channels,
                      double *powers) noexcept;
 #endif
+#ifdef SPECTRUM_WASM_SIMD_BACKEND
+void analyseToneWasmSimd(const ToneBatch *batches,
+                         std::size_t batchCount,
+                         const float *const *historyEnd,
+                         int channels,
+                         double *powers) noexcept;
+#endif
 
 } // namespace spectrum::detail
