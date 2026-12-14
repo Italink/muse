@@ -3,6 +3,7 @@
 #include <wincrypt.h>
 #include <json.hpp>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <vector>
 #include <regex>
@@ -39,10 +40,75 @@ template<class Operation> auto await(const Operation& operation, const std::atom
     return operation.GetResults();
 }
 
-std::pair<Session, Properties> selectMedia(const Manager& manager, const std::atomic<bool>& stopping)
+std::string friendlyAppLabel(const std::string& appId)
+{
+    if (appId.empty()) return {};
+    std::string clean = appId;
+    const auto bang = clean.rfind('!');
+    if (bang != std::string::npos && bang + 1 < clean.size()) clean = clean.substr(bang + 1);
+    const auto slash = clean.find_last_of("\\/");
+    if (slash != std::string::npos && slash + 1 < clean.size()) clean = clean.substr(slash + 1);
+    auto lower = clean;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".exe") == 0) {
+        clean.resize(clean.size() - 4);
+        lower.resize(lower.size() - 4);
+    }
+    if (lower == "cloudmusic") return "网易云音乐";
+    if (lower == "qqmusic") return "QQ 音乐";
+    if (lower == "kugou") return "酷狗音乐";
+    if (lower == "kuwo" || lower == "kwmusic") return "酷我音乐";
+    if (lower == "spotify") return "Spotify";
+    if (lower == "msedge" || lower == "microsoft.microsoftedge") return "Microsoft Edge";
+    if (lower == "chrome") return "Google Chrome";
+    if (lower == "firefox") return "Firefox";
+    if (lower == "foobar2000") return "foobar2000";
+    if (lower == "potplayermini64" || lower == "potplayermini") return "PotPlayer";
+    if (lower == "vlc") return "VLC";
+    if (lower == "applemusic" || lower == "applemusicwin") return "Apple Music";
+    if (lower == "microsoft.zunemusic" || lower == "zunemusic") return "媒体播放器";
+    const auto dot = clean.rfind('.');
+    if (dot != std::string::npos && dot + 1 < clean.size() && clean.size() > 24) clean = clean.substr(dot + 1);
+    return clean;
+}
+
+std::vector<MediaSessionChoice> enumerateSessions(const Manager& manager, const Session& current)
+{
+    std::vector<MediaSessionChoice> result;
+    std::string currentId;
+    if (current) {
+        try { currentId = winrt::to_string(current.SourceAppUserModelId()); } catch (...) {}
+    }
+    try {
+        for (const auto& session : manager.GetSessions()) {
+            try {
+                const auto id = winrt::to_string(session.SourceAppUserModelId());
+                if (id.empty()) continue;
+                const bool playing = session.GetPlaybackInfo().PlaybackStatus() == Status::Playing;
+                const bool isCurrent = !currentId.empty() && id == currentId;
+                const auto existing = std::find_if(result.begin(), result.end(),
+                    [&](const MediaSessionChoice& item) { return item.id == id; });
+                if (existing != result.end()) {
+                    existing->playing = existing->playing || playing;
+                    existing->current = existing->current || isCurrent;
+                    continue;
+                }
+                result.push_back({id, friendlyAppLabel(id), playing, isCurrent});
+            } catch (const winrt::hresult_error&) {
+            }
+        }
+    } catch (const winrt::hresult_error&) {
+    }
+    return result;
+}
+
+std::pair<Session, Properties> selectMedia(const Manager& manager, const std::string& preferredId,
+                                           const std::atomic<bool>& stopping,
+                                           std::vector<MediaSessionChoice>& choices)
 {
     Session current{nullptr};
     try { current = manager.GetCurrentSession(); } catch (const winrt::hresult_error&) {}
+    choices = enumerateSessions(manager, current);
     const auto read = [&](const Session& session, bool requirePlaying) -> Properties {
         if (!session || stopping) return nullptr;
         try {
@@ -54,6 +120,28 @@ std::pair<Session, Properties> selectMedia(const Manager& manager, const std::at
         }
         return nullptr;
     };
+    if (!preferredId.empty()) {
+        Session fallback{nullptr};
+        Properties fallbackProps{nullptr};
+        try {
+            for (const auto& session : manager.GetSessions()) {
+                try {
+                    if (winrt::to_string(session.SourceAppUserModelId()) != preferredId) continue;
+                    if (auto properties = read(session, true)) return {session, properties};
+                    if (!fallback) {
+                        if (auto properties = read(session, false)) {
+                            fallback = session;
+                            fallbackProps = properties;
+                        }
+                    }
+                } catch (const winrt::hresult_error&) {
+                }
+            }
+        } catch (const winrt::hresult_error&) {
+        }
+        if (fallback && fallbackProps) return {fallback, fallbackProps};
+        return {nullptr, nullptr};
+    }
     if (auto properties = read(current, true)) return {current, properties};
     for (const auto& session : manager.GetSessions()) {
         if (auto properties = read(session, true)) return {session, properties};
@@ -616,11 +704,28 @@ NowPlaying::~NowPlaying()
 
 void NowPlaying::enable(bool active, bool lyrics)
 {
+    std::lock_guard lock(mutex);
     const bool changedState = enabled != active || lyricsEnabled != lyrics;
     enabled = active;
     lyricsEnabled = lyrics;
     if (active && !worker.joinable()) worker = std::thread(&NowPlaying::run, this);
     if (changedState) changed.notify_all();
+}
+
+void NowPlaying::setPreferredSession(std::string appId)
+{
+    std::lock_guard lock(mutex);
+    if (preferredSessionId == appId) return;
+    preferredSessionId = std::move(appId);
+    ++preferenceSerial;
+    changed.notify_all();
+}
+
+void NowPlaying::retryLyrics()
+{
+    std::lock_guard lock(mutex);
+    ++retrySerial;
+    changed.notify_all();
 }
 
 std::shared_ptr<const MediaFrame> NowPlaying::snapshot()
@@ -663,6 +768,8 @@ void NowPlaying::run()
         nowplaying_win::LyricsSchedule lyricsSchedule;
         nowplaying_win::TimelineTracker timelineTracker;
         bool wasPlaying = false;
+        std::uint64_t observedPrefSerial = 0, observedRetrySerial = 0;
+        std::string currentPreferredId;
 
         const auto clearActiveSession = [&] {
             mediaEvent.revoke();
@@ -680,6 +787,20 @@ void NowPlaying::run()
 
         while (!stopping) {
             const auto observedSerial = signal->serial.load(std::memory_order_acquire);
+            bool prefChanged = false;
+            bool retryRequested = false;
+            {
+                std::lock_guard lock(mutex);
+                if (preferenceSerial != observedPrefSerial) {
+                    observedPrefSerial = preferenceSerial;
+                    currentPreferredId = preferredSessionId;
+                    prefChanged = true;
+                }
+                if (retrySerial != observedRetrySerial) {
+                    observedRetrySerial = retrySerial;
+                    retryRequested = true;
+                }
+            }
             if (enabled) {
                 try {
                     const auto now = std::chrono::steady_clock::now();
@@ -695,7 +816,7 @@ void NowPlaying::run()
                         }
                     }
 
-                    bool needSelect = !activeSession ||
+                    bool needSelect = !activeSession || prefChanged ||
                         signal->sessionsDirty.load(std::memory_order_relaxed) ||
                         signal->metadataDirty.load(std::memory_order_relaxed) ||
                         now >= nextMetadataRefresh;
@@ -706,10 +827,16 @@ void NowPlaying::run()
                             needSelect = true;
                     }
 
+                    bool sessionsChanged = false;
                     if (needSelect && manager) {
                         signal->sessionsDirty.store(false, std::memory_order_relaxed);
                         signal->metadataDirty.store(false, std::memory_order_relaxed);
-                        const auto [selected, props] = selectMedia(manager, stopping);
+                        std::vector<MediaSessionChoice> choices;
+                        const auto [selected, props] = selectMedia(manager, currentPreferredId, stopping, choices);
+                        if (frame.sessions != choices) {
+                            frame.sessions = std::move(choices);
+                            sessionsChanged = true;
+                        }
                         nextMetadataRefresh = now + 5s;
                         nextSessionScan = now + 1500ms;
                         if (selected && props) {
@@ -738,6 +865,8 @@ void NowPlaying::run()
                         const bool newTrack = (track != identity);
                         if (newTrack) {
                             track = identity;
+                            frame.appId = cachedAppId;
+                            frame.appLabel = friendlyAppLabel(cachedAppId);
                             frame.title = cachedTitle;
                             frame.artist = cachedArtist;
                             frame.album = cachedAlbum;
@@ -745,6 +874,14 @@ void NowPlaying::run()
                             frame.lyrics.clear();
                             frame.lyricsResolved = false;
                             nextCoverAttempt = {};
+                            lyricsSchedule = {};
+                            ++frame.detailsRevision;
+                        } else if (sessionsChanged) {
+                            ++frame.detailsRevision;
+                        }
+                        if (retryRequested && !frame.title.empty()) {
+                            frame.lyrics.clear();
+                            frame.lyricsResolved = false;
                             lyricsSchedule = {};
                             ++frame.detailsRevision;
                         }
@@ -782,8 +919,10 @@ void NowPlaying::run()
                             if (frame.lyricsResolved) publish(frame);
                             continue;
                         }
-                    } else if (!track.empty()) {
+                    } else if (!track.empty() || sessionsChanged) {
                         track.clear();
+                        frame.appId.clear();
+                        frame.appLabel.clear();
                         frame.title.clear();
                         frame.artist.clear();
                         frame.album.clear();
@@ -803,11 +942,40 @@ void NowPlaying::run()
                     signal->sessionsDirty.store(true, std::memory_order_relaxed);
                     signal->metadataDirty.store(true, std::memory_order_relaxed);
                 }
+            } else {
+                if (activeSession || manager || !track.empty() || !frame.cover.empty() || !frame.lyrics.empty()) {
+                    clearActiveSession();
+                    sessionsEvent.revoke();
+                    currentEvent.revoke();
+                    manager = nullptr;
+                    track.clear();
+                    frame.appId.clear();
+                    frame.appLabel.clear();
+                    frame.title.clear();
+                    frame.artist.clear();
+                    frame.album.clear();
+                    frame.cover.clear();
+                    frame.lyrics.clear();
+                    frame.sessions.clear();
+                    frame.lyricsResolved = false;
+                    frame.position = frame.duration = 0;
+                    frame.playing = false;
+                    lyricsSchedule = {};
+                    nextCoverAttempt = {};
+                    nextMetadataRefresh = {};
+                    nextSessionScan = {};
+                    signal->sessionsDirty.store(true, std::memory_order_relaxed);
+                    signal->metadataDirty.store(true, std::memory_order_relaxed);
+                    ++frame.detailsRevision;
+                    publish(frame);
+                }
             }
             std::unique_lock lock(mutex);
             if (enabled) {
                 changed.wait_for(lock, 650ms, [&] {
                     return stopping.load() || !enabled.load() ||
+                           preferenceSerial != observedPrefSerial ||
+                           retrySerial != observedRetrySerial ||
                            signal->serial.load(std::memory_order_acquire) != observedSerial;
                 });
             } else {

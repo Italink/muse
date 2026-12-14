@@ -6,14 +6,16 @@
 
 class QToolButton;
 
+enum class HubSection { Wallpapers, Widgets, Audio, Export };
+
 class HubChrome final : public QWidget {
 public:
     explicit HubChrome(QWidget* window);
     void setTheme(bool light);
-    void setLibrary(bool widgets);
-    void setNavigationState(bool widgets, bool inSettings);
+    void setNavigationState(HubSection section, bool inSettings);
+    void setExportActive(bool active);
     std::function<void()> settingsRequested, themeRequested;
-    std::function<void(bool)> libraryRequested;
+    std::function<void(HubSection)> sectionRequested;
 protected:
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -28,7 +30,7 @@ private:
     QWidget* host;
     QIcon brandIcon{":/muse/Muse.ico"};
     std::array<QToolButton*, 5> buttons{};
-    std::array<QToolButton*, 2> navigation{};
+    std::array<QToolButton*, 4> navigation{};
     std::array<QWidget*, 8> resizeHandles{};
     bool light = false, fallbackMove = false;
     QPoint moveOffset;

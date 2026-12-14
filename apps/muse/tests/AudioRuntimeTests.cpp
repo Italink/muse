@@ -42,6 +42,37 @@ void missingAssets()
     std::cout << "Missing preset models and shared weights are reported before startup\n";
 }
 
+void consoleStemsLifecycle()
+{
+    QTemporaryDir temporary;
+    require(temporary.isValid(), "Cannot create lifecycle fixture");
+    const std::filesystem::path directory(temporary.path().toStdWString());
+    std::filesystem::create_directories(directory / "stems/runtime");
+    std::ofstream(directory / "stems/manifest.json") << "{}";
+    std::ofstream(directory / "stems/runtime/onnxruntime.dll") << "unused";
+
+    AudioRuntime runtime(directory);
+    runtime.configureConsoleStems(true, "low", "cpu");
+    require(!runtime.consoleStemsRunning(), "Console stems must stay idle while Audio tab is inactive");
+    require(!runtime.diagnostics().contains("stems"), "Inactive Audio tab must not allocate stem analyzer");
+    require(runtime.status().empty(), "Inactive Audio tab must not attempt stem startup");
+
+    runtime.setConsoleActive(true, false);
+    require(!runtime.consoleStemsRunning(), "Console stems must stay idle on mix spectrum sub-tab");
+    require(!runtime.diagnostics().contains("stems"), "Mix spectrum sub-tab must not allocate stem analyzer");
+    require(runtime.status().empty(), "Mix spectrum sub-tab must not attempt stem startup");
+
+    runtime.setConsoleActive(true, true);
+    require(runtime.status().find(models[0]) != std::string::npos,
+            "Activating Audio tab + stems sub-tab should trigger stem startup check");
+
+    runtime.setConsoleActive(false, false);
+    require(!runtime.consoleStemsRunning(), "Leaving Audio tab must stop console stems");
+    require(!runtime.diagnostics().contains("stems"), "Leaving Audio tab must release stem analyzer");
+    require(runtime.status().empty(), "Leaving Audio tab must clear console stem status");
+    std::cout << "Console stems lifecycle stays strictly on-demand and releases immediately\n";
+}
+
 void realPresets(const std::filesystem::path& directory, const std::filesystem::path& file)
 {
     AudioRuntime runtime(directory);
@@ -71,6 +102,23 @@ void realPresets(const std::filesystem::path& directory, const std::filesystem::
         }
         require(ready, std::string("Preset never produced a spectrum: ") + preset + ": " + runtime.status());
     }
+    runtime.configure({{"audioSource", "mix"}});
+    require(!runtime.diagnostics().contains("stems"), "Switching wallpaper back to mix must release stems");
+    runtime.configureConsoleStems(true, "low", "cpu");
+    require(!runtime.consoleStemsRunning() && !runtime.diagnostics().contains("stems"),
+            "Enabling console stems while off Audio tab must not start separator");
+    runtime.setConsoleActive(true, true);
+    require(runtime.consoleStemsRunning() && runtime.diagnostics().contains("stems"),
+            "Entering Audio tab + stems sub-tab must start separator");
+    runtime.setConsoleActive(true, false);
+    require(!runtime.consoleStemsRunning() && !runtime.diagnostics().contains("stems"),
+            "Leaving stems sub-tab must immediately release separator");
+    runtime.setConsoleActive(true, true);
+    require(runtime.consoleStemsRunning() && runtime.diagnostics().contains("stems"),
+            "Re-entering stems sub-tab must restart separator");
+    runtime.setConsoleActive(false, false);
+    require(!runtime.consoleStemsRunning() && !runtime.diagnostics().contains("stems"),
+            "Leaving Audio tab must immediately release separator");
 }
 }
 
@@ -79,6 +127,7 @@ int main(int argc, char** argv)
     QCoreApplication application(argc, argv);
     try {
         missingAssets();
+        consoleStemsLifecycle();
         if (argc >= 3)
             realPresets(std::filesystem::path(QString::fromLocal8Bit(argv[1]).toStdWString()),
                         std::filesystem::path(QString::fromLocal8Bit(argv[2]).toStdWString()));

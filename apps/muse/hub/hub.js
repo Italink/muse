@@ -20,20 +20,15 @@ const pauseToggle = document.querySelector('#wallpaper-pause-toggle');
 const pauseIcon = document.querySelector('#wallpaper-pause-icon');
 const pauseLabel = document.querySelector('#wallpaper-pause-label');
 const appSettingsBack = document.querySelector('#app-settings-back');
-const captureMode = document.querySelector('#capture-mode');
-const captureSection = document.querySelector('#capture-section');
-const reconnectAudio = document.querySelector('#reconnect-audio');
 const pauseOnFullscreen = document.querySelector('#pause-on-fullscreen');
 const loginStartup = document.querySelector('#login-startup');
 const loginStartupNoticeRow = document.querySelector('#login-startup-notice-row');
 const loginStartupStatus = document.querySelector('#login-startup-status');
 const openStartupApps = document.querySelector('#open-startup-apps');
-const captureStatus = document.querySelector('#capture-status');
 const audioStatus = document.querySelector('#audio-status');
 const mediaStatus = document.querySelector('#media-status');
 const themeLightButton = document.querySelector('#theme-light');
 const themeDarkButton = document.querySelector('#theme-dark');
-const stemsInfo = document.querySelector('#stems-info');
 const mcpInfo = document.querySelector('#mcp-info');
 const dataDirPath = document.querySelector('#data-dir-path');
 const openDataDir = document.querySelector('#open-data-dir');
@@ -41,6 +36,8 @@ const reloadPackagesButton = document.querySelector('#reload-packages');
 const audioCardLink = document.querySelector('#audio-settings-link');
 const audioCardTitle = document.querySelector('#audio-card-title');
 const audioCardSubtitle = document.querySelector('#audio-card-subtitle');
+const audioAlertPill = document.querySelector('#audio-alert-pill');
+const audioAlertText = document.querySelector('#audio-alert-text');
 const manageWidgetsButton = document.querySelector('#manage-widgets');
 const pageSymbolUse = document.querySelector('#page-symbol-use');
 const libraryEmpty = document.querySelector('#library-empty');
@@ -58,11 +55,72 @@ const widgetHomeStatus = document.querySelector('#widget-home-status');
 const widgetStatus = document.querySelector('#widget-status');
 const widgetToggle = document.querySelector('#widget-toggle');
 const libraryPanel = document.querySelector('#library-panel');
-const libraryTabs = [...document.querySelectorAll('[data-library]')];
+const compactNav = document.querySelector('#compact-nav');
+const topTabs = [...document.querySelectorAll('#compact-nav [data-section]')];
+const libraryTabs = [...document.querySelectorAll('#compact-nav [data-library]')];
 const detail = document.querySelector('#wallpaper-detail');
 const contextMenu = document.querySelector('#context-menu');
 const hubToast = document.querySelector('#hub-toast');
-const panels = ['wallpapers', 'details', 'settings', 'app-settings'];
+const panels = ['wallpapers', 'audio-control', 'video-export', 'details', 'settings', 'app-settings'];
+
+let lastCaptureError = '';
+const audioConsole = window.museAudioConsoleInit?.(bridge, { onToast: showToast });
+const exportWallpaperCover = document.querySelector('#export-wallpaper-cover');
+const exportWallpaperName = document.querySelector('#export-wallpaper-name');
+const exportWallpaperId = document.querySelector('#export-wallpaper-id');
+const exportOpenWallpaperSettings = document.querySelector('#export-open-wallpaper-settings');
+const exportEnvBanner = document.querySelector('#export-env-banner');
+const exportAudioPath = document.querySelector('#export-audio-path');
+const exportAudioMeta = document.querySelector('#export-audio-meta');
+const exportPickAudio = document.querySelector('#export-pick-audio');
+const exportOutputPath = document.querySelector('#export-output-path');
+const exportOutputHint = document.querySelector('#export-output-hint');
+const exportPickOutput = document.querySelector('#export-pick-output');
+const exportResolution = document.querySelector('#export-resolution');
+const exportCustomSizeChildren = document.querySelector('#export-custom-size-children');
+const exportWidth = document.querySelector('#export-width');
+const exportHeight = document.querySelector('#export-height');
+const exportFpsPreset = document.querySelector('#export-fps-preset');
+const exportCustomFpsChildren = document.querySelector('#export-custom-fps-children');
+const exportFps = document.querySelector('#export-fps');
+const exportAdvancedMeta = document.querySelector('#export-advanced-meta');
+const exportTrimEnabled = document.querySelector('#export-trim-enabled');
+const exportTrimChildren = document.querySelector('#export-trim-children');
+const exportTrimStart = document.querySelector('#export-trim-start');
+const exportTrimEnd = document.querySelector('#export-trim-end');
+const exportAudioSource = document.querySelector('#export-audio-source');
+const exportIncludeWidgets = document.querySelector('#export-include-widgets');
+const exportWidgetHint = document.querySelector('#export-widget-hint');
+const exportTrackEnabled = document.querySelector('#export-track-enabled');
+const exportTrackChildren = document.querySelector('#export-track-children');
+const exportTrackTitle = document.querySelector('#export-track-title');
+const exportTrackArtist = document.querySelector('#export-track-artist');
+const exportTrackAlbum = document.querySelector('#export-track-album');
+const exportTrackCover = document.querySelector('#export-track-cover');
+const exportPickCover = document.querySelector('#export-pick-cover');
+const exportClearCover = document.querySelector('#export-clear-cover');
+const exportTrackLyrics = document.querySelector('#export-track-lyrics');
+const exportPickLyrics = document.querySelector('#export-pick-lyrics');
+const exportClearLyrics = document.querySelector('#export-clear-lyrics');
+const exportOverwriteConfirm = document.querySelector('#export-overwrite-confirm');
+const exportOverwriteText = document.querySelector('#export-overwrite-text');
+const exportOverwriteYes = document.querySelector('#export-overwrite-yes');
+const exportOverwriteChange = document.querySelector('#export-overwrite-change');
+const exportOverwriteNo = document.querySelector('#export-overwrite-no');
+const exportMessage = document.querySelector('#export-message');
+const exportProgressArea = document.querySelector('#export-progress-area');
+const exportStageLabel = document.querySelector('#export-stage-label');
+const exportEnginePill = document.querySelector('#export-engine-pill');
+const exportStats = document.querySelector('#export-stats');
+const exportProgressTrack = document.querySelector('.export-progress-track');
+const exportProgressFill = document.querySelector('#export-progress-fill');
+const exportResultDetail = document.querySelector('#export-result-detail');
+const exportSummary = document.querySelector('#export-summary');
+const exportOpenFile = document.querySelector('#export-open-file');
+const exportRevealFile = document.querySelector('#export-reveal-file');
+const exportCancel = document.querySelector('#export-cancel');
+const exportCancelLabel = document.querySelector('#export-cancel-label');
+const exportStart = document.querySelector('#export-start');
 
 let state = { packages: [], selected: '', values: {} };
 let widgetCatalog = { packages: [], active: [], topmost: {}, editing: '', limit: 4, status: '' };
@@ -70,6 +128,7 @@ const libraryFilters = { wallpapers: { term: '', order: 'name' }, widgets: { ter
 let library = 'wallpapers';
 let inspected = '';
 let settingsWidgetId = '';
+let settingsReturnPanel = 'wallpapers';
 let settingsLauncher;
 let appSettingsLauncher;
 let contextMenuAnchor;
@@ -85,6 +144,11 @@ let renderedControlMap = new Map();
 let resetConfirmTimer = 0;
 let baseStatusText = '';
 let playbackState = { paused: false, reason: 'none' };
+let exportInfoState = { ffmpegAvailable: true, ffmpegError: '', stemsAvailable: false, wallpaperReady: false, wallpaperFrameClock: true };
+let exportJobState = { hasJob: false, busy: false, job: null };
+let exportAudioDuration = 0;
+let pendingExportPayload = null;
+let lastCompletedOutputPath = '';
 
 function sameSettingValue(setting, actual, expected) {
   const current = actual ?? setting.default;
@@ -422,6 +486,7 @@ function renderWidgets(data) {
   widgetHomeStatus.hidden = !data.status;
   if (library === 'widgets') renderGallery();
   if (settingsWidgetId) renderSettings();
+  renderExportContext();
 }
 
 function showPanel(panel, restoreScroll = false) {
@@ -432,21 +497,53 @@ function showPanel(panel, restoreScroll = false) {
     window.scrollTo(0, restoreScroll ? (panelScrollY.get(panel) || 0) : 0);
   }
   for (const id of panels) document.getElementById(id).hidden = id !== panel;
+  document.documentElement.classList.toggle('audio-console-active', panel === 'audio-control');
+  audioConsole?.setVisible(panel === 'audio-control');
+  if (audioAlertPill) audioAlertPill.hidden = !lastCaptureError || panel === 'audio-control';
+  if (panel === 'video-export') {
+    renderExportContext();
+    bridge.postMessage({type: 'requestExportStatus'});
+  }
   updateWorkspaceHeading();
 }
 
+function activeNavSection() {
+  if (currentPanel === 'audio-control') return 'audio';
+  if (currentPanel === 'video-export') return 'export';
+  if (currentPanel === 'settings') {
+    if (settingsWidgetId) return 'widgets';
+    return settingsReturnPanel === 'video-export' ? 'export' : 'wallpapers';
+  }
+  if (currentPanel === 'app-settings') {
+    if (appSettingsReturnPanel === 'audio-control') return 'audio';
+    if (appSettingsReturnPanel === 'video-export') return 'export';
+  }
+  return library === 'widgets' ? 'widgets' : 'wallpapers';
+}
+
 function updateWorkspaceHeading() {
-  const widget = currentPanel === 'settings' ? Boolean(settingsWidgetId) : library === 'widgets';
+  const section = activeNavSection();
+  const topLevel = currentPanel === 'wallpapers' || currentPanel === 'audio-control' || currentPanel === 'video-export';
   const heading = document.querySelector('.page-heading');
-  heading.hidden = currentPanel !== 'wallpapers';
-  if (!heading.hidden) {
-    document.querySelector('#page-title').textContent = widget ? '桌面挂件' : '壁纸库';
-    pageSymbolUse.setAttribute('href', widget ? '#icon-widget' : '#icon-wall');
+  heading.hidden = !topLevel;
+  compactNav.hidden = !topLevel;
+  if (topLevel) {
+    const titles = {wallpapers: '壁纸库', widgets: '桌面挂件', audio: '音频控制', export: '视频导出'};
+    const icons = {wallpapers: '#icon-wall', widgets: '#icon-widget', audio: '#icon-audio', export: '#icon-export'};
+    document.querySelector('#page-title').textContent = titles[section] || '壁纸库';
+    pageSymbolUse.setAttribute('href', icons[section] || '#icon-wall');
+  }
+  for (const tab of topTabs) {
+    const isSelected = tab.dataset.section === section;
+    tab.tabIndex = isSelected ? 0 : -1;
+    tab.setAttribute('aria-selected', String(isSelected));
+    if (isSelected && tab.dataset.library) libraryPanel.setAttribute('aria-labelledby', tab.id);
   }
   manageWidgetsButton.hidden = library === 'widgets';
   bridge.postMessage({
     type: 'navigation',
-    library: widget ? 'widgets' : 'wallpapers',
+    section,
+    library: section === 'widgets' ? 'widgets' : 'wallpapers',
     settings: currentPanel === 'app-settings',
   });
 }
@@ -466,9 +563,10 @@ function focusHeading(el) {
   el.focus({preventScroll: true});
 }
 
-function openSettings(widgetId = '', launcher) {
+function openSettings(widgetId = '', launcher, returnPanel = 'wallpapers') {
   cancelResetConfirm();
   settingsWidgetId = widgetId;
+  settingsReturnPanel = returnPanel;
   settingsLauncher = launcher;
   settingsSearch.value = '';
   renderedSettingsSignature = '';
@@ -477,7 +575,7 @@ function openSettings(widgetId = '', launcher) {
   focusHeading(settingsTitle);
 }
 
-function openAppSettings(launcher, focusSection) {
+function openAppSettings(launcher) {
   if (currentPanel !== 'app-settings') {
     appSettingsReturnPanel = currentPanel;
     appSettingsLauncher = launcher;
@@ -485,11 +583,6 @@ function openAppSettings(launcher, focusSection) {
   showPanel('app-settings');
   bridge.postMessage({type: 'getLoginStartup'});
   focusHeading(document.querySelector('#app-settings-title'));
-  if (focusSection === 'capture' && captureSection) {
-    captureSection.scrollIntoView({behavior: 'smooth', block: 'center'});
-    captureSection.classList.add('section-flash');
-    setTimeout(() => captureSection.classList.remove('section-flash'), 900);
-  }
 }
 
 function makeCard(item, featured = false, widget = false) {
@@ -556,13 +649,381 @@ function selectLibrary(next) {
   search.placeholder = queryLabel;
   search.setAttribute('aria-label', queryLabel);
   for (const tab of libraryTabs) {
-    const selected = tab.dataset.library === library;
+    const selected = tab.dataset.library === library && currentPanel === 'wallpapers';
     tab.tabIndex = selected ? 0 : -1;
     tab.setAttribute('aria-selected', String(selected));
-    if (selected) libraryPanel.setAttribute('aria-labelledby', tab.id);
+    if (tab.dataset.library === library) libraryPanel.setAttribute('aria-labelledby', tab.id);
   }
   renderGallery();
   updateWorkspaceHeading();
+}
+
+function formatDurationClock(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatBytesSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+  return bytes + ' B';
+}
+
+function formatElapsedTime(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const totalSec = ms / 1000;
+  if (totalSec < 60) return totalSec.toFixed(1) + ' 秒';
+  const m = Math.floor(totalSec / 60);
+  const s = Math.round(totalSec % 60);
+  return `${m} 分 ${s} 秒`;
+}
+
+function parseTimeSeconds(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return null;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const val = Number(trimmed);
+    return Number.isFinite(val) && val >= 0 ? val : Number.NaN;
+  }
+  const parts = trimmed.split(':');
+  if (parts.length < 2 || parts.length > 3) return Number.NaN;
+  let total = 0;
+  for (let i = 0; i < parts.length; ++i) {
+    const seg = parts[i].trim();
+    const pattern = i === parts.length - 1 ? /^\d+(?:\.\d+)?$/ : /^\d+$/;
+    if (!pattern.test(seg)) return Number.NaN;
+    total = total * 60 + Number(seg);
+  }
+  return Number.isFinite(total) && total >= 0 ? total : Number.NaN;
+}
+
+function exportDimensions() {
+  if (exportResolution.value !== 'custom') {
+    const [w, h] = exportResolution.value.split('x').map(Number);
+    return {width: w || 1920, height: h || 1080};
+  }
+  return {width: Math.round(Number(exportWidth.value)), height: Math.round(Number(exportHeight.value))};
+}
+
+function exportTargetFps() {
+  if (exportFpsPreset.value !== 'custom') return Number(exportFpsPreset.value) || 60;
+  return Number(exportFps.value);
+}
+
+function updateExportConditionalFields() {
+  exportCustomSizeChildren.hidden = exportResolution.value !== 'custom';
+  exportCustomFpsChildren.hidden = exportFpsPreset.value !== 'custom';
+  exportTrimChildren.hidden = !exportTrimEnabled.checked;
+  exportTrackChildren.hidden = !exportTrackEnabled.checked;
+  exportClearCover.hidden = !exportTrackCover.value;
+  exportClearLyrics.hidden = !exportTrackLyrics.value;
+  updateExportSummary();
+}
+
+function setExportInlineMessage(text, tone = 'info') {
+  if (!text) {
+    exportMessage.hidden = true;
+    exportMessage.textContent = '';
+    return;
+  }
+  exportMessage.textContent = text;
+  exportMessage.dataset.tone = tone;
+  exportMessage.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+  exportMessage.hidden = false;
+}
+
+function hideOverwriteConfirm() {
+  pendingExportPayload = null;
+  exportOverwriteConfirm.hidden = true;
+  exportOverwriteText.textContent = '';
+}
+
+function exportStageText(stage, cancelRequested) {
+  if (cancelRequested && stage !== 'cancelled' && stage !== 'completed' && stage !== 'failed') {
+    return '正在中断导出…';
+  }
+  const labels = {
+    decoding: '正在解码音频',
+    stems: '正在分离声部',
+    analyzing: '正在离线分析',
+    preparing: '正在准备离屏画布',
+    rendering: '正在渲染视频帧',
+    muxing: '正在封装 MP4',
+    completed: '导出完成',
+    cancelled: '已中断导出',
+    failed: '导出失败',
+  };
+  return labels[stage] || stage || '处理中';
+}
+
+function updateExportSummary() {
+  const current = state.packages.find(item => item.id === state.selected);
+  const dims = exportDimensions();
+  const fps = exportTargetFps();
+  const busy = Boolean(exportJobState.busy);
+  const envBlocked = !exportInfoState.ffmpegAvailable || !exportInfoState.wallpaperFrameClock || !current;
+
+  const activeTags = [];
+  if (exportTrimEnabled.checked) activeTags.push('裁剪');
+  if (exportAudioSource.value !== 'mix') activeTags.push('声部');
+  if (exportIncludeWidgets.checked) activeTags.push('挂件');
+  if (!exportTrackEnabled.checked) activeTags.push('无题签');
+  else if (exportTrackCover.value || exportTrackLyrics.value) activeTags.push('含封面/歌词');
+  exportAdvancedMeta.replaceChildren();
+  if (activeTags.length) {
+    exportAdvancedMeta.append(element('span', 'summary-dot'), element('span', '', activeTags.join(' · ')));
+  }
+
+  if (exportAudioPath.value && current) {
+    const parts = [`${dims.width || '?'} × ${dims.height || '?'}`, `${fps || '?'} fps`, current.name];
+    if (exportIncludeWidgets.checked && widgetCatalog.active.length) {
+      parts.push(`叠加 ${widgetCatalog.active.length} 个挂件`);
+    }
+    exportSummary.textContent = parts.join(' · ');
+  } else if (!current) {
+    exportSummary.textContent = '请先在壁纸库中选择壁纸';
+  } else {
+    exportSummary.textContent = '选择本地音频后开始导出';
+  }
+
+  exportStart.disabled = busy || envBlocked || !exportAudioPath.value.trim() || !exportOutputPath.value.trim();
+}
+
+function renderExportContext() {
+  const current = state.packages.find(item => item.id === state.selected);
+  exportWallpaperCover.replaceChildren();
+  if (current) {
+    exportWallpaperCover.append(coverFor(current, false));
+    exportWallpaperName.textContent = current.name;
+    exportWallpaperId.textContent = current.id;
+    exportOpenWallpaperSettings.hidden = false;
+  } else {
+    exportWallpaperCover.append(createIcon('icon-wall', 'icon cover-fallback-icon'));
+    exportWallpaperName.textContent = '未选择壁纸';
+    exportWallpaperId.textContent = '请先在壁纸库中应用一张壁纸';
+    exportOpenWallpaperSettings.hidden = true;
+  }
+
+  const activeWidgetCount = widgetCatalog.active.length;
+  exportWidgetHint.textContent = activeWidgetCount
+    ? `当前已启用 ${activeWidgetCount} 个桌面挂件，将按桌面相对位置叠加`
+    : '当前未启用任何桌面挂件';
+
+  for (const opt of exportAudioSource.options) {
+    if (opt.value !== 'mix') opt.disabled = !exportInfoState.stemsAvailable;
+  }
+  if (!exportInfoState.stemsAvailable && exportAudioSource.value !== 'mix') {
+    exportAudioSource.value = 'mix';
+  }
+
+  if (!exportInfoState.ffmpegAvailable) {
+    setBanner(exportEnvBanner, '未检测到本地 ffmpeg，暂无法导出 MP4（可将 ffmpeg.exe 放到程序目录、配置 MUSE_FFMPEG_PATH 或加入系统 PATH）。', 'error');
+    exportEnvBanner.hidden = false;
+  } else if (exportInfoState.wallpaperReady && !exportInfoState.wallpaperFrameClock) {
+    setBanner(exportEnvBanner, '当前壁纸未接入宿主帧时钟（Frame Clock），无法用于确定性离线视频导出。', 'warning');
+    exportEnvBanner.hidden = false;
+  } else {
+    exportEnvBanner.hidden = true;
+  }
+
+  updateExportConditionalFields();
+}
+
+function setExportControlsLocked(locked) {
+  const controls = [
+    exportPickAudio, exportOutputPath, exportPickOutput,
+    exportResolution, exportWidth, exportHeight,
+    exportFpsPreset, exportFps,
+    exportTrimEnabled, exportTrimStart, exportTrimEnd,
+    exportAudioSource, exportIncludeWidgets,
+    exportTrackEnabled, exportTrackTitle, exportTrackArtist, exportTrackAlbum,
+    exportPickCover, exportClearCover, exportPickLyrics, exportClearLyrics,
+  ];
+  for (const control of controls) control.disabled = locked;
+}
+
+function renderExportStatus(data) {
+  exportJobState = {
+    hasJob: Boolean(data.hasJob),
+    busy: Boolean(data.busy),
+    job: data.job || null,
+  };
+  const job = exportJobState.job;
+  const busy = exportJobState.busy;
+  setExportControlsLocked(busy);
+
+  const exportTab = document.querySelector('#nav-export');
+  if (exportTab) exportTab.textContent = busy ? '视频导出 · 进行中' : '视频导出';
+
+  exportStart.hidden = busy;
+  exportCancel.hidden = !busy;
+  if (busy) {
+    hideOverwriteConfirm();
+    const cancelPending = Boolean(job?.cancelRequested);
+    exportCancel.disabled = cancelPending;
+    exportCancelLabel.textContent = cancelPending ? '正在中断…' : '中断导出';
+  } else {
+    exportCancel.disabled = false;
+    exportCancelLabel.textContent = '中断导出';
+  }
+
+  if (!job) {
+    exportProgressArea.hidden = true;
+    exportOpenFile.hidden = true;
+    exportRevealFile.hidden = true;
+    lastCompletedOutputPath = '';
+    updateExportSummary();
+    return;
+  }
+
+  const stage = job.stage || '';
+  const pct = Math.max(0, Math.min(100, (Number(job.progress) || 0) * 100));
+  exportProgressArea.hidden = false;
+  exportStageLabel.textContent = exportStageText(stage, Boolean(job.cancelRequested));
+  exportProgressFill.style.width = pct.toFixed(1) + '%';
+  exportProgressTrack.setAttribute('aria-valuenow', String(Math.round(pct)));
+  exportProgressFill.dataset.tone = stage === 'completed' ? 'ok' : stage === 'failed' ? 'error' : stage === 'cancelled' ? 'warning' : 'info';
+
+  const output = job.output || {};
+  const pillParts = [];
+  if (output.workerCount > 1) pillParts.push(`${output.workerCount} 路并行`);
+  if (output.videoEncoder) pillParts.push(output.videoEncoder);
+  exportEnginePill.textContent = pillParts.join(' · ');
+  exportEnginePill.hidden = !pillParts.length;
+  exportEnginePill.dataset.tone = stage === 'completed' ? 'ok' : 'info';
+
+  if (busy) {
+    const statParts = [pct.toFixed(1) + '%'];
+    if (stage === 'rendering' && job.totalFrames > 0) {
+      statParts.push(`${job.currentFrame} / ${job.totalFrames} 帧`);
+      if (job.stageElapsedMs > 250 && job.currentFrame > 0) {
+        const fps = job.currentFrame / (job.stageElapsedMs / 1000);
+        statParts.push(fps.toFixed(1) + ' fps');
+      }
+    }
+    exportStats.textContent = statParts.join(' · ');
+    exportResultDetail.hidden = true;
+    exportOpenFile.hidden = true;
+    exportRevealFile.hidden = true;
+    setExportInlineMessage('', 'info');
+  } else if (stage === 'completed') {
+    exportStats.textContent = '100%';
+    lastCompletedOutputPath = output.outputPath || '';
+    const detailParts = [];
+    if (job.elapsedMs > 0) detailParts.push('耗时 ' + formatElapsedTime(job.elapsedMs));
+    if (output.fileSizeBytes > 0) detailParts.push(formatBytesSize(output.fileSizeBytes));
+    if (job.composition?.width && job.composition?.height && job.composition?.fps) {
+      detailParts.push(`${job.composition.width}×${job.composition.height} ${job.composition.fps}fps`);
+    }
+    if (lastCompletedOutputPath) detailParts.push(lastCompletedOutputPath);
+    exportResultDetail.textContent = detailParts.join(' · ');
+    exportResultDetail.hidden = !detailParts.length;
+    exportOpenFile.hidden = !lastCompletedOutputPath;
+    exportRevealFile.hidden = !lastCompletedOutputPath;
+    if (Array.isArray(job.warnings) && job.warnings.length) {
+      setExportInlineMessage('导出完成（含提示：' + job.warnings[0] + '）', 'warning');
+    } else {
+      setExportInlineMessage('', 'info');
+    }
+  } else if (stage === 'cancelled') {
+    exportStats.textContent = pct.toFixed(0) + '%';
+    exportResultDetail.hidden = true;
+    exportOpenFile.hidden = true;
+    exportRevealFile.hidden = true;
+    setExportInlineMessage('已中断导出并清理临时文件。', 'warning');
+  } else if (stage === 'failed') {
+    exportStats.textContent = pct.toFixed(0) + '%';
+    exportResultDetail.hidden = true;
+    exportOpenFile.hidden = true;
+    exportRevealFile.hidden = true;
+    setExportInlineMessage('导出失败：' + (job.error || '未知错误'), 'error');
+  }
+
+  updateExportSummary();
+}
+
+function buildExportRequest(overwrite = false) {
+  const audioPath = exportAudioPath.value.trim();
+  const outputPath = exportOutputPath.value.trim();
+  if (!audioPath) {
+    setExportInlineMessage('请先选择本地音频文件。', 'error');
+    return null;
+  }
+  if (!outputPath) {
+    setExportInlineMessage('请指定输出 MP4 路径。', 'error');
+    return null;
+  }
+  const {width, height} = exportDimensions();
+  if (!Number.isInteger(width) || width < 256 || width > 7680 || width % 2 !== 0) {
+    setExportInlineMessage('视频宽度必须是 256–7680 之间的偶数。', 'error');
+    return null;
+  }
+  if (!Number.isInteger(height) || height < 256 || height > 4320 || height % 2 !== 0) {
+    setExportInlineMessage('视频高度必须是 256–4320 之间的偶数。', 'error');
+    return null;
+  }
+  const fps = exportTargetFps();
+  if (!Number.isFinite(fps) || fps < 1 || fps > 120) {
+    setExportInlineMessage('目标帧率必须在 1–120 fps 之间。', 'error');
+    return null;
+  }
+
+  const payload = {
+    type: 'startExport',
+    audioPath,
+    outputPath,
+    overwrite,
+    width,
+    height,
+    fps,
+    audioSource: exportAudioSource.value || 'mix',
+    includeWidgets: Boolean(exportIncludeWidgets.checked),
+  };
+
+  if (exportTrimEnabled.checked) {
+    const startSec = parseTimeSeconds(exportTrimStart.value);
+    const endSec = parseTimeSeconds(exportTrimEnd.value);
+    if (Number.isNaN(startSec)) {
+      setExportInlineMessage('起始时间格式无效，请使用秒数或 mm:ss（例如 0:30）。', 'error');
+      return null;
+    }
+    if (Number.isNaN(endSec)) {
+      setExportInlineMessage('结束时间格式无效，请使用秒数或 mm:ss（例如 1:30）。', 'error');
+      return null;
+    }
+    if (startSec !== null) payload.startSeconds = startSec;
+    if (endSec !== null) {
+      if (endSec <= (startSec ?? 0)) {
+        setExportInlineMessage('结束时间必须大于起始时间。', 'error');
+        return null;
+      }
+      payload.endSeconds = endSec;
+    }
+  }
+
+  if (exportTrackEnabled.checked) {
+    const track = {};
+    const title = exportTrackTitle.value.trim();
+    const artist = exportTrackArtist.value.trim();
+    const album = exportTrackAlbum.value.trim();
+    const cover = exportTrackCover.value.trim();
+    const lyricsPath = exportTrackLyrics.value.trim();
+    if (title) track.title = title;
+    if (artist) track.artist = artist;
+    if (album) track.album = album;
+    if (cover) track.artwork = cover;
+    if (lyricsPath) track.lyricsPath = lyricsPath;
+    if (Object.keys(track).length) payload.track = track;
+  }
+
+  return payload;
 }
 
 function renderDetail() {
@@ -1059,8 +1520,8 @@ settingsToggleAll.addEventListener('click', () => {
   updateToggleAllLabel();
 });
 
-document.querySelector('#quick-settings').addEventListener('click', event => openAppSettings(event.currentTarget, 'capture'));
-audioCardLink.addEventListener('click', event => openAppSettings(event.currentTarget, 'capture'));
+audioAlertPill?.addEventListener('click', () => activateSection('audio'));
+audioCardLink.addEventListener('click', () => activateSection('audio'));
 pauseToggle.addEventListener('click', () => bridge.postMessage({type: 'togglePause'}));
 manageWidgetsButton.addEventListener('click', () => {
   selectLibrary('widgets');
@@ -1070,11 +1531,6 @@ manageWidgetsButton.addEventListener('click', () => {
 
 themeLightButton.addEventListener('click', () => bridge.postMessage({type: 'theme', light: true}));
 themeDarkButton.addEventListener('click', () => bridge.postMessage({type: 'theme', light: false}));
-reconnectAudio.addEventListener('click', () => {
-  reconnectAudio.disabled = true;
-  bridge.postMessage({type: 'reconnectAudio'});
-  setTimeout(() => { reconnectAudio.disabled = false; }, 1200);
-});
 openStartupApps.addEventListener('click', () => bridge.postMessage({type: 'openStartupApps'}));
 openDataDir.addEventListener('click', () => bridge.postMessage({type: 'openDataDirectory'}));
 reloadPackagesButton.addEventListener('click', () => {
@@ -1088,16 +1544,77 @@ appSettingsBack.addEventListener('click', () => {
   const lostDetail = appSettingsReturnPanel === 'details' && (!inspected || inspected === state.selected);
   const panel = lostDetail ? 'wallpapers' : appSettingsReturnPanel;
   showPanel(panel, true);
-  const fallback = panel === 'wallpapers' ? libraryTabs.find(tab => tab.dataset.library === library) :
-    document.querySelector(`#${panel} [data-back]`);
+  const fallback = panel === 'wallpapers' ? libraryTabs.find(tab => tab.dataset.library === library)
+    : panel === 'audio-control' ? document.querySelector('#nav-audio')
+    : panel === 'video-export' ? document.querySelector('#nav-export')
+    : document.querySelector(`#${panel} [data-back]`);
   const target = appSettingsLauncher?.isConnected && appSettingsLauncher.getClientRects().length ? appSettingsLauncher : fallback;
   appSettingsLauncher = undefined;
   target?.focus({preventScroll: true});
 });
 
-captureMode.addEventListener('change', () => {
-  bridge.postMessage({type: 'captureMode', mode: captureMode.value});
+exportOpenWallpaperSettings.addEventListener('click', event => openSettings('', event.currentTarget, 'video-export'));
+exportPickAudio.addEventListener('click', () => {
+  hideOverwriteConfirm();
+  bridge.postMessage({type: 'pickExportAudio'});
 });
+exportPickOutput.addEventListener('click', () => {
+  hideOverwriteConfirm();
+  bridge.postMessage({type: 'pickExportOutput', suggestedPath: exportOutputPath.value.trim()});
+});
+exportPickCover.addEventListener('click', () => bridge.postMessage({type: 'pickExportCover'}));
+exportClearCover.addEventListener('click', () => {
+  exportTrackCover.value = '';
+  updateExportConditionalFields();
+});
+exportPickLyrics.addEventListener('click', () => bridge.postMessage({type: 'pickExportLyrics'}));
+exportClearLyrics.addEventListener('click', () => {
+  exportTrackLyrics.value = '';
+  updateExportConditionalFields();
+});
+for (const control of [exportOutputPath, exportResolution, exportWidth, exportHeight, exportFpsPreset, exportFps,
+  exportTrimEnabled, exportTrimStart, exportTrimEnd, exportAudioSource, exportIncludeWidgets,
+  exportTrackEnabled, exportTrackTitle, exportTrackArtist, exportTrackAlbum]) {
+  const eventName = control.tagName === 'SELECT' || control.type === 'checkbox' ? 'change' : 'input';
+  control.addEventListener(eventName, () => {
+    if (control === exportOutputPath) {
+      hideOverwriteConfirm();
+      exportOutputHint.hidden = true;
+    }
+    updateExportConditionalFields();
+  });
+}
+exportStart.addEventListener('click', () => {
+  hideOverwriteConfirm();
+  setExportInlineMessage('', 'info');
+  const payload = buildExportRequest(false);
+  if (!payload) return;
+  pendingExportPayload = payload;
+  bridge.postMessage(payload);
+});
+exportOverwriteYes.addEventListener('click', () => {
+  const payload = pendingExportPayload ? {...pendingExportPayload, overwrite: true} : buildExportRequest(true);
+  hideOverwriteConfirm();
+  if (!payload) return;
+  setExportInlineMessage('', 'info');
+  bridge.postMessage(payload);
+});
+exportOverwriteChange.addEventListener('click', () => {
+  hideOverwriteConfirm();
+  bridge.postMessage({type: 'pickExportOutput', suggestedPath: exportOutputPath.value.trim()});
+});
+exportOverwriteNo.addEventListener('click', () => hideOverwriteConfirm());
+exportCancel.addEventListener('click', () => {
+  exportCancel.disabled = true;
+  bridge.postMessage({type: 'cancelExport'});
+});
+exportOpenFile.addEventListener('click', () => {
+  if (lastCompletedOutputPath) bridge.postMessage({type: 'openExportFile', path: lastCompletedOutputPath});
+});
+exportRevealFile.addEventListener('click', () => {
+  if (lastCompletedOutputPath) bridge.postMessage({type: 'revealExportFile', path: lastCompletedOutputPath});
+});
+
 pauseOnFullscreen.addEventListener('change', () => {
   bridge.postMessage({type: 'pauseOnFullscreen', enabled: pauseOnFullscreen.checked});
 });
@@ -1106,15 +1623,30 @@ loginStartup.addEventListener('change', () => {
   bridge.postMessage({type: 'loginStartup', enabled: loginStartup.checked});
 });
 
-for (const [index, tab] of libraryTabs.entries()) {
-  tab.addEventListener('click', () => selectLibrary(tab.dataset.library));
+function activateSection(section) {
+  settingsWidgetId = '';
+  settingsReturnPanel = 'wallpapers';
+  settingsLauncher = undefined;
+  if (section === 'audio') {
+    showPanel('audio-control');
+  } else if (section === 'export') {
+    showPanel('video-export');
+  } else {
+    selectLibrary(section === 'widgets' ? 'widgets' : 'wallpapers');
+    showPanel('wallpapers');
+  }
+}
+
+for (const [index, tab] of topTabs.entries()) {
+  tab.addEventListener('click', () => activateSection(tab.dataset.section));
   tab.addEventListener('keydown', event => {
-    const adjacent = (index + 1) % libraryTabs.length;
-    const next = {ArrowLeft: adjacent, ArrowRight: adjacent, Home: 0, End: libraryTabs.length - 1}[event.key];
+    const prev = (index - 1 + topTabs.length) % topTabs.length;
+    const nextIdx = (index + 1) % topTabs.length;
+    const next = {ArrowLeft: prev, ArrowRight: nextIdx, Home: 0, End: topTabs.length - 1}[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    selectLibrary(libraryTabs[next].dataset.library);
-    libraryTabs[next].focus();
+    activateSection(topTabs[next].dataset.section);
+    topTabs[next].focus();
   });
 }
 
@@ -1141,11 +1673,18 @@ for (const back of document.querySelectorAll('[data-back]')) {
   back.addEventListener('click', () => {
     cancelResetConfirm();
     const widgetId = settingsWidgetId;
+    const targetPanel = currentPanel === 'settings' && !widgetId ? settingsReturnPanel : 'wallpapers';
     const focusId = currentPanel === 'settings' ? state.selected : inspected;
     const launcher = settingsLauncher;
     settingsWidgetId = '';
+    settingsReturnPanel = 'wallpapers';
     settingsLauncher = undefined;
-    showPanel('wallpapers', true);
+    showPanel(targetPanel, true);
+    if (targetPanel === 'video-export') {
+      const target = launcher?.isConnected ? launcher : exportOpenWallpaperSettings;
+      target?.focus({preventScroll: true});
+      return;
+    }
     const cards = document.querySelectorAll(widgetId ? '[data-widget]' : '[data-package]');
     const fallback = [...cards].find(card => widgetId ? card.dataset.widget === widgetId : card.dataset.package === focusId);
     const visibleLauncher = launcher?.isConnected ? launcher : fallback;
@@ -1165,6 +1704,7 @@ bridge.addEventListener('message', ({data}) => {
     const applied = currentPanel === 'details' && inspected && inspected === state.selected;
     if (currentPanel === 'details' && (!inspected || applied)) showPanel('wallpapers');
     renderWallpaperCatalog();
+    renderExportContext();
     if (applied) currentCard.firstElementChild?.focus();
   } else if (data.type === 'widgets') {
     renderWidgets(data);
@@ -1185,30 +1725,35 @@ bridge.addEventListener('message', ({data}) => {
     pauseOnFullscreen.checked = data.enabled;
     pauseOnFullscreen.disabled = false;
   } else if (data.type === 'captureMode') {
-    captureMode.value = data.mode;
-    captureMode.disabled = false;
-    const errText = data.error ? '音频采集暂不可用 · ' + data.error : '';
-    setBanner(captureStatus, errText, 'error');
-    captureStatus.hidden = !data.error;
-    const engine = document.querySelector('#engine-state');
-    engine.dataset.error = String(Boolean(data.error));
-    engine.dataset.tone = data.error ? 'error' : 'ok';
-    engine.querySelector('span').textContent = data.error ? '音频暂不可用' : '音频输入就绪';
-    engine.title = data.error || (data.mode === 'mixed' ? '混合采集：输出 + 输入' : '系统输出');
-    audioCardTitle.textContent = data.mode === 'mixed' ? '混合采集' : '系统输出';
-    audioCardSubtitle.textContent = data.error ? '采集异常，点击检查' : '音频输入正常';
-    audioCardLink.dataset.tone = data.error ? 'error' : 'ok';
+    const modeLabels = {
+      output: '系统输出',
+      microphone: '麦克风',
+      mixed: '混合采集',
+      file: '本地音频',
+      stopped: '已停止',
+    };
+    lastCaptureError = data.error || '';
+    if (audioAlertPill && audioAlertText) {
+      audioAlertText.textContent = lastCaptureError ? '音频异常' : '';
+      audioAlertPill.title = lastCaptureError;
+      audioAlertPill.hidden = !lastCaptureError || currentPanel === 'audio-control';
+    }
+    audioCardTitle.textContent = modeLabels[data.mode] || '系统输出';
+    audioCardSubtitle.textContent = lastCaptureError ? '采集异常，点击处理' : (data.mode === 'stopped' ? '已停止采集' : '音频输入正常');
+    audioCardLink.dataset.tone = lastCaptureError ? 'error' : 'ok';
+  } else if (data.type === 'audioConsoleState') {
+    audioConsole?.handleState(data);
+  } else if (data.type === 'audioConsoleActive') {
+    audioConsole?.setVisible(Boolean(data.active) && currentPanel === 'audio-control');
+  } else if (data.type === 'audioDevices') {
+    audioConsole?.handleDevices(data);
+  } else if (data.type === 'audioConsoleFrame') {
+    audioConsole?.handleFrame(data);
+  } else if (data.type === 'audioMedia') {
+    audioConsole?.handleMedia(data);
   } else if (data.type === 'hostInfo') {
     dataDirPath.textContent = data.dataDirectory || '';
     dataDirPath.hidden = !data.dataDirectory;
-    if (data.stemsAvailable) {
-      const provider = data.stemsProvider || '按需启动';
-      stemsInfo.textContent = `已内置 · ${provider}`;
-      stemsInfo.dataset.tone = 'ok';
-    } else {
-      stemsInfo.textContent = '混音构建（未含分离模型）';
-      stemsInfo.dataset.tone = 'info';
-    }
     if (data.mcpUrl) {
       mcpInfo.textContent = data.mcpUrl;
       mcpInfo.dataset.tone = 'ok';
@@ -1233,18 +1778,79 @@ bridge.addEventListener('message', ({data}) => {
       document.documentElement.classList.add('is-theme-switching');
       document.documentElement.dataset.theme = nextTheme;
       void document.documentElement.offsetHeight;
-      requestAnimationFrame(() => document.documentElement.classList.remove('is-theme-switching'));
+      requestAnimationFrame(() => {
+        document.documentElement.classList.remove('is-theme-switching');
+        audioConsole?.redraw();
+      });
     }
     updateThemeButtons(light);
+  } else if (data.type === 'exportInfo') {
+    exportInfoState = {
+      ffmpegAvailable: Boolean(data.ffmpegAvailable),
+      ffmpegError: data.ffmpegError || '',
+      stemsAvailable: Boolean(data.stemsAvailable),
+      wallpaperReady: Boolean(data.wallpaperReady),
+      wallpaperFrameClock: data.wallpaperFrameClock !== false,
+    };
+    renderExportContext();
+  } else if (data.type === 'exportAudioSelected') {
+    hideOverwriteConfirm();
+    setExportInlineMessage('', 'info');
+    exportAudioPath.value = data.audioPath || '';
+    exportOutputPath.value = data.defaultOutputPath || '';
+    exportAudioDuration = Number(data.durationSeconds) || 0;
+    const metaParts = [];
+    const durText = formatDurationClock(exportAudioDuration);
+    if (durText) metaParts.push('时长 ' + durText);
+    const hasTags = Boolean(data.title || data.artist || data.album);
+    if (hasTags) metaParts.push('已读取内嵌曲目标签');
+    exportAudioMeta.textContent = metaParts.join(' · ');
+    exportAudioMeta.hidden = !metaParts.length;
+    if (data.outputExists) {
+      exportOutputHint.textContent = '同名文件已存在，开始导出时将询问是否覆盖';
+      exportOutputHint.hidden = false;
+    } else {
+      exportOutputHint.hidden = true;
+    }
+    exportTrackTitle.value = data.title || '';
+    exportTrackArtist.value = data.artist || '';
+    exportTrackAlbum.value = data.album || '';
+    updateExportConditionalFields();
+  } else if (data.type === 'exportOutputSelected') {
+    hideOverwriteConfirm();
+    exportOutputPath.value = data.outputPath || '';
+    if (data.outputExists) {
+      exportOutputHint.textContent = '该文件已存在，开始导出时将询问是否覆盖';
+      exportOutputHint.hidden = false;
+    } else {
+      exportOutputHint.hidden = true;
+    }
+    updateExportSummary();
+  } else if (data.type === 'exportCoverSelected') {
+    exportTrackCover.value = data.path || '';
+    updateExportConditionalFields();
+  } else if (data.type === 'exportLyricsSelected') {
+    exportTrackLyrics.value = data.path || '';
+    updateExportConditionalFields();
+  } else if (data.type === 'exportOverwriteRequired') {
+    const targetPath = data.outputPath || exportOutputPath.value.trim();
+    const parts = targetPath.split(/[\\/]/);
+    const fileName = parts[parts.length - 1] || targetPath;
+    exportOverwriteText.textContent = `输出文件「${fileName}」已存在，是否覆盖？`;
+    exportOverwriteConfirm.hidden = false;
+    exportOverwriteYes.focus({preventScroll: true});
+  } else if (data.type === 'exportError') {
+    hideOverwriteConfirm();
+    setExportInlineMessage(data.error || '无法启动导出任务', 'error');
+    updateExportSummary();
+  } else if (data.type === 'exportStatus') {
+    renderExportStatus(data);
   } else if (data.type === 'navigate') {
     if (data.panel === 'app-settings') openAppSettings();
     else if (data.panel === 'settings') openSettings(typeof data.widgetId === 'string' ? data.widgetId : '');
-    else {
-      settingsWidgetId = '';
-      settingsLauncher = undefined;
-      selectLibrary(data.panel === 'widgets' ? 'widgets' : 'wallpapers');
-      showPanel('wallpapers');
-    }
+    else if (data.panel === 'audio') activateSection('audio');
+    else if (data.panel === 'export') activateSection('export');
+    else activateSection(data.panel === 'widgets' ? 'widgets' : 'wallpapers');
   }
 });
 

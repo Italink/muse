@@ -7,6 +7,7 @@
   <title>muse</title>
   <link rel="stylesheet" href="hub.css">
   <script defer src="settings-tree.js"></script>
+  <script defer src="audio-console.js"></script>
   <script defer src="hub.js"></script>
 </head>
 <body>
@@ -33,6 +34,9 @@
       <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
       <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
       <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="icon-export" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.2 15.6 12 10 14.8Z"/></symbol>
+      <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+      <symbol id="icon-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
     </defs>
   </svg>
   <main class="workspace">
@@ -42,10 +46,17 @@
         <h1 id="page-title">壁纸库</h1>
       </div>
       <div class="page-actions">
-        <span id="engine-state" class="engine-state" data-tone="loading" role="status"><i></i><span>正在连接音频</span></span>
-        <button id="quick-settings" class="quiet-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>音频设置</button>
+        <button id="audio-alert-pill" class="engine-state engine-alert-button" data-tone="error" type="button" hidden><i></i><span id="audio-alert-text">音频暂不可用</span></button>
+        <span id="audio-live-badge" class="engine-state" data-tone="info" role="status" hidden><i></i><span id="audio-live-text">正在连接</span></span>
       </div>
     </header>
+
+    <nav id="compact-nav" class="compact-nav" role="tablist" aria-label="主导航">
+      <button id="library-wallpapers" data-section="wallpapers" data-library="wallpapers" type="button" role="tab" aria-controls="library-panel" aria-selected="true">壁纸库</button>
+      <button id="library-widgets" data-section="widgets" data-library="widgets" type="button" role="tab" aria-controls="library-panel" aria-selected="false" tabindex="-1">桌面挂件</button>
+      <button id="nav-audio" data-section="audio" type="button" role="tab" aria-controls="audio-control" aria-selected="false" tabindex="-1">音频控制</button>
+      <button id="nav-export" data-section="export" type="button" role="tab" aria-controls="video-export" aria-selected="false" tabindex="-1">视频导出</button>
+    </nav>
 
     <section id="wallpapers" class="dashboard" aria-label="浏览">
       <aside class="current-area">
@@ -89,10 +100,6 @@
       <section class="library-pane">
         <div class="library-heading">
           <h2><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg><span id="library-title">我的壁纸</span><span id="package-count"></span></h2>
-          <div class="library-tabs" role="tablist" aria-label="浏览类别">
-            <button id="library-wallpapers" data-library="wallpapers" type="button" role="tab" aria-controls="library-panel" aria-selected="true">壁纸</button>
-            <button id="library-widgets" data-library="widgets" type="button" role="tab" aria-controls="library-panel" aria-selected="false" tabindex="-1">挂件</button>
-          </div>
         </div>
         <div id="library-panel" role="tabpanel" aria-labelledby="library-wallpapers">
           <div class="browse-tools">
@@ -104,6 +111,526 @@
             <svg class="icon" aria-hidden="true"><use href="#icon-audio"/></svg>
             <strong id="library-empty-title">暂无内容</strong>
             <p id="library-empty-desc">清空搜索，或在设置中打开本地目录</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <section id="audio-control" class="audio-page" aria-label="音频控制" hidden>
+      <section class="settings-section audio-source-card" aria-label="输入源与设备">
+        <div class="audio-source-bar">
+          <div class="audio-inline-field">
+            <label for="ac-source" class="audio-inline-label">音源</label>
+            <select id="ac-source" class="audio-select">
+              <option value="output">系统输出</option>
+              <option value="microphone">麦克风</option>
+              <option value="mixed">混合采集（输出 + 输入）</option>
+              <option value="file">本地音频文件</option>
+              <option value="stopped">停止</option>
+            </select>
+          </div>
+
+          <div id="ac-output-group" class="audio-inline-field audio-device-field">
+            <label for="ac-output-device" class="audio-inline-label">输出设备</label>
+            <select id="ac-output-device" class="audio-select">
+              <option value="">跟随系统默认</option>
+            </select>
+          </div>
+
+          <div id="ac-input-group" class="audio-inline-field audio-device-field" hidden>
+            <label for="ac-input-device" class="audio-inline-label">输入设备</label>
+            <select id="ac-input-device" class="audio-select">
+              <option value="">跟随系统默认输入</option>
+            </select>
+          </div>
+
+          <div class="audio-source-actions">
+            <button id="ac-refresh-devices" class="quiet-button compact-button audio-icon-button" type="button" title="刷新音频设备" aria-label="刷新音频设备"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button>
+            <button id="ac-restart" class="quiet-button compact-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span id="ac-restart-label">重连</span></button>
+            <button id="ac-stop" class="quiet-button compact-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-stop"/></svg>停止</button>
+          </div>
+        </div>
+
+        <div id="ac-file-bar" class="audio-file-bar" hidden>
+          <button id="ac-pick-file" class="quiet-button compact-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>选择音频</button>
+          <span id="ac-file-name" class="audio-file-name">未选择文件</span>
+          <button id="ac-file-toggle" class="quiet-button compact-button" type="button" disabled><svg class="icon" aria-hidden="true"><use id="ac-file-toggle-icon" href="#icon-pause"/></svg><span id="ac-file-toggle-label">暂停</span></button>
+          <span id="ac-file-clock" class="audio-clock-text">0:00 / 0:00</span>
+          <div class="audio-file-options">
+            <label class="audio-mini-number"><span>片段</span><input id="ac-file-begin" class="exact-value" type="number" min="0" max="86400" step="0.5" value="0"><span>–</span><input id="ac-file-end" class="exact-value" type="number" min="0" max="86400" step="0.5" value="0" placeholder="末尾"><span>s</span></label>
+            <label class="audio-mini-switch"><span>声音</span><span class="control"><input id="ac-file-audible" type="checkbox" role="switch" checked></span></label>
+            <label class="audio-mini-switch"><span>循环</span><span class="control"><input id="ac-file-loop" type="checkbox" role="switch" checked></span></label>
+          </div>
+        </div>
+
+        <p id="ac-input-error" class="settings-status audio-inline-error" data-tone="error" role="alert" hidden></p>
+      </section>
+
+      <div class="audio-console-grid">
+        <div class="audio-console-main">
+          <section class="settings-section audio-monitor-card" aria-label="实时监控">
+            <div class="audio-card-head">
+              <div class="segmented" role="tablist" aria-label="监控视图">
+                <button id="ac-tab-mix" type="button" role="tab" aria-selected="true" aria-pressed="true">混音频谱</button>
+                <button id="ac-tab-stems" type="button" role="tab" aria-selected="false" aria-pressed="false">实时四轨</button>
+              </div>
+              <span id="ac-monitor-metrics" class="audio-metrics-text">等待音频输入</span>
+            </div>
+
+            <div id="ac-mix-panel" class="audio-mix-panel">
+              <div class="audio-canvas-stage">
+                <canvas id="ac-spectrum-canvas" aria-label="实时混音频谱"></canvas>
+                <span id="ac-canvas-empty" class="audio-canvas-empty">等待音频输入</span>
+              </div>
+
+              <div class="audio-rhythm-strip">
+                <div class="audio-rhythm-col">
+                  <div class="audio-meter-row">
+                    <span class="audio-meter-label">低频</span>
+                    <div class="audio-meter-track"><div id="ac-energy-bass" class="audio-meter-fill is-bass"></div></div>
+                    <span id="ac-energy-bass-db" class="audio-meter-value">-120 dB</span>
+                  </div>
+                  <div class="audio-meter-row">
+                    <span class="audio-meter-label">中频</span>
+                    <div class="audio-meter-track"><div id="ac-energy-mid" class="audio-meter-fill is-mid"></div></div>
+                    <span id="ac-energy-mid-db" class="audio-meter-value">-120 dB</span>
+                  </div>
+                  <div class="audio-meter-row">
+                    <span class="audio-meter-label">高频</span>
+                    <div class="audio-meter-track"><div id="ac-energy-treble" class="audio-meter-fill is-treble"></div></div>
+                    <span id="ac-energy-treble-db" class="audio-meter-value">-120 dB</span>
+                  </div>
+                </div>
+
+                <div class="audio-rhythm-col audio-events-col">
+                  <div class="audio-event-row"><i id="ac-dot-onset" class="audio-pulse-dot"></i><span>音头</span><strong id="ac-count-onset">0</strong></div>
+                  <div class="audio-event-row"><i id="ac-dot-accent" class="audio-pulse-dot"></i><span>重音</span><strong id="ac-count-accent">0</strong></div>
+                  <div class="audio-event-row"><i id="ac-dot-beat" class="audio-pulse-dot"></i><span>拍</span><strong id="ac-count-beat">0</strong></div>
+                </div>
+
+                <div class="audio-rhythm-col audio-beat-col">
+                  <div class="audio-beat-head">
+                    <strong id="ac-beat-bpm">等待音频</strong>
+                    <span id="ac-beat-conf" class="audio-meter-value">0%</span>
+                  </div>
+                  <div class="audio-meter-track"><div id="ac-beat-conf-bar" class="audio-meter-fill is-bass"></div></div>
+                  <div class="audio-phase-row">
+                    <span class="audio-meter-label">拍内相位</span>
+                    <div class="audio-phase-track"><span id="ac-beat-phase-dot" class="audio-phase-dot" hidden></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="ac-stems-panel" class="audio-stems-panel" hidden>
+              <div class="audio-stems-toolbar">
+                <label class="audio-mini-switch"><span>实时四轨</span><span class="control"><input id="ac-stems-enabled" type="checkbox" role="switch"></span></label>
+                <div class="audio-inline-field">
+                  <label for="ac-stems-perf" class="audio-inline-label">挡位</label>
+                  <select id="ac-stems-perf" class="audio-select compact-select">
+                    <option value="low">低延迟 · 0.5 s</option>
+                    <option value="balanced" selected>平衡 · 1 s</option>
+                    <option value="quality">质量 · 2 s</option>
+                  </select>
+                </div>
+                <div class="audio-inline-field">
+                  <label for="ac-stems-backend" class="audio-inline-label">后端</label>
+                  <select id="ac-stems-backend" class="audio-select compact-select">
+                    <option value="directml">GPU · DirectML</option>
+                    <option value="cuda">GPU · CUDA</option>
+                    <option value="cpu">CPU</option>
+                  </select>
+                </div>
+                <span id="ac-stems-metrics" class="audio-metrics-text">未启用</span>
+              </div>
+
+              <p id="ac-stems-notice" class="settings-status audio-stems-notice" data-tone="info" role="status" hidden></p>
+
+              <div class="audio-stems-grid">
+                <div class="audio-stem-tile" data-stem-track="drums">
+                  <div class="audio-stem-tile-head"><span><i class="audio-pulse-dot" data-stem-dot></i><strong>鼓</strong></span><span class="audio-meter-value" data-stem-db>-∞ dB</span></div>
+                  <canvas class="audio-stem-canvas" data-stem-canvas="drums" aria-label="鼓声部频谱"></canvas>
+                </div>
+                <div class="audio-stem-tile" data-stem-track="bass">
+                  <div class="audio-stem-tile-head"><span><i class="audio-pulse-dot" data-stem-dot></i><strong>贝斯</strong></span><span class="audio-meter-value" data-stem-db>-∞ dB</span></div>
+                  <canvas class="audio-stem-canvas" data-stem-canvas="bass" aria-label="贝斯声部频谱"></canvas>
+                </div>
+                <div class="audio-stem-tile" data-stem-track="other">
+                  <div class="audio-stem-tile-head"><span><i class="audio-pulse-dot" data-stem-dot></i><strong>其他伴奏</strong></span><span class="audio-meter-value" data-stem-db>-∞ dB</span></div>
+                  <canvas class="audio-stem-canvas" data-stem-canvas="other" aria-label="其他伴奏频谱"></canvas>
+                </div>
+                <div class="audio-stem-tile" data-stem-track="vocals">
+                  <div class="audio-stem-tile-head"><span><i class="audio-pulse-dot" data-stem-dot></i><strong>人声</strong></span><span class="audio-meter-value" data-stem-db>-∞ dB</span></div>
+                  <canvas class="audio-stem-canvas" data-stem-canvas="vocals" aria-label="人声声部频谱"></canvas>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section audio-smtc-card" aria-label="系统媒体会话">
+            <div class="audio-card-head">
+              <div class="audio-smtc-head-left">
+                <h2 class="audio-card-title">系统媒体会话（SMTC）</h2>
+                <select id="ac-smtc-session" class="audio-select compact-select" aria-label="媒体会话来源">
+                  <option value="">自动 · 跟随当前播放</option>
+                </select>
+              </div>
+              <button id="ac-smtc-retry" class="quiet-button compact-button" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>重试歌词</button>
+            </div>
+
+            <div class="audio-smtc-body">
+              <div class="audio-smtc-track">
+                <div id="ac-smtc-cover" class="audio-smtc-cover">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-music"/></svg>
+                </div>
+                <div class="audio-smtc-meta">
+                  <div class="audio-smtc-title-row">
+                    <strong id="ac-smtc-title">等待播放器</strong>
+                    <span id="ac-smtc-app" class="info-pill audio-smtc-app-pill" hidden></span>
+                  </div>
+                  <p id="ac-smtc-artist" class="audio-smtc-artist">未检测到媒体会话</p>
+                  <div class="audio-smtc-progress-row">
+                    <div class="audio-meter-track"><div id="ac-smtc-progress-fill" class="audio-meter-fill is-bass"></div></div>
+                    <span id="ac-smtc-clock" class="audio-clock-text">0:00 / 0:00</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="audio-smtc-lyrics">
+                <div id="ac-lyrics-lines" class="audio-lyrics-lines" hidden>
+                  <p id="ac-lyric-prev" class="audio-lyric-line"></p>
+                  <p id="ac-lyric-curr" class="audio-lyric-line is-current"></p>
+                  <p id="ac-lyric-next" class="audio-lyric-line"></p>
+                </div>
+                <p id="ac-lyric-empty" class="audio-lyric-empty">等待曲目</p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="audio-console-side">
+          <section class="settings-section audio-params-card" aria-label="分析参数">
+            <div class="audio-card-head">
+              <div class="audio-params-head-left">
+                <h2 class="audio-card-title">分析参数</h2>
+                <span id="ac-config-state" class="audio-config-state"></span>
+              </div>
+              <button id="ac-reset-analysis" class="quiet-button compact-button" type="button">恢复默认</button>
+            </div>
+
+            <div class="settings-controls audio-params-controls">
+              <div class="field">
+                <label for="ac-gain" class="field-label">显示增益 (dB)</label>
+                <div class="control">
+                  <input id="ac-gain-range" type="range" min="-24" max="24" step="0.5" value="0" aria-label="显示增益">
+                  <input id="ac-gain" class="exact-value" type="number" min="-24" max="24" step="0.5" value="0">
+                </div>
+              </div>
+
+              <div class="field is-boolean">
+                <label for="ac-adapt" class="field-label">输入电平适应</label>
+                <div class="control control-end"><input id="ac-adapt" type="checkbox" role="switch" checked></div>
+              </div>
+
+              <div class="field">
+                <label for="ac-bands" class="field-label">柱数</label>
+                <div class="control audio-bands-control">
+                  <div class="audio-band-presets" role="group" aria-label="常用柱数">
+                    <button type="button" data-band-preset="64">64</button>
+                    <button type="button" data-band-preset="128">128</button>
+                    <button type="button" data-band-preset="256">256</button>
+                    <button type="button" data-band-preset="512">512</button>
+                  </div>
+                  <input id="ac-bands" class="exact-value" type="number" min="16" max="2048" step="16" value="256">
+                </div>
+              </div>
+
+              <div class="field">
+                <span class="field-label">频率范围 (Hz)</span>
+                <div class="control audio-freq-control">
+                  <input id="ac-low-freq" class="exact-value" type="number" min="1" max="95000" step="10" value="40" aria-label="起始频率">
+                  <span class="audio-range-sep">–</span>
+                  <input id="ac-high-freq" class="exact-value" type="number" min="2" max="96000" step="100" value="12000" aria-label="截止频率">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ac-response" class="field-label">变窗响应</label>
+                <div class="control">
+                  <input id="ac-response-range" type="range" min="0" max="8" step="0.25" value="1" aria-label="变窗响应">
+                  <input id="ac-response" class="exact-value" type="number" min="0" max="8" step="0.25" value="1">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ac-peak-width" class="field-label">峰宽 / 柱</label>
+                <div class="control">
+                  <input id="ac-peak-width-range" type="range" min="0.25" max="12" step="0.25" value="1.5" aria-label="峰宽">
+                  <input id="ac-peak-width" class="exact-value" type="number" min="0.25" max="12" step="0.25" value="1.5">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ac-contrast" class="field-label">幅度曲线</label>
+                <div class="control">
+                  <input id="ac-contrast-range" type="range" min="0.5" max="3" step="0.05" value="1.2" aria-label="幅度曲线">
+                  <input id="ac-contrast" class="exact-value" type="number" min="0.5" max="3" step="0.05" value="1.2">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ac-floor" class="field-label">谷底阈值 (%)</label>
+                <div class="control">
+                  <input id="ac-floor-range" type="range" min="0" max="30" step="0.5" value="2" aria-label="谷底阈值">
+                  <input id="ac-floor" class="exact-value" type="number" min="0" max="30" step="0.5" value="2">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ac-body-mix" class="field-label">原生谱体 (%)</label>
+                <div class="control">
+                  <input id="ac-body-mix-range" type="range" min="0" max="100" step="5" value="85" aria-label="原生谱体">
+                  <input id="ac-body-mix" class="exact-value" type="number" min="0" max="100" step="5" value="85">
+                </div>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="video-export" class="export-page" aria-label="视频导出" hidden>
+      <div class="export-wallpaper-bar settings-section">
+        <div class="export-wallpaper-info">
+          <div id="export-wallpaper-cover" class="export-wallpaper-thumb"></div>
+          <div class="export-wallpaper-copy">
+            <div class="export-wallpaper-title-row">
+              <strong id="export-wallpaper-name">未选择壁纸</strong>
+              <span class="export-badge">沿用当前壁纸参数</span>
+            </div>
+            <span id="export-wallpaper-id" class="field-desc"></span>
+          </div>
+        </div>
+        <button id="export-open-wallpaper-settings" class="quiet-button compact-button" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>调整壁纸参数
+        </button>
+      </div>
+
+      <p id="export-env-banner" class="settings-status" data-tone="warning" role="status" hidden></p>
+
+      <div class="export-grid">
+        <section class="settings-section" aria-labelledby="export-io-heading">
+          <h2 id="export-io-heading" class="settings-group-title">输入与输出</h2>
+          <div class="settings-controls">
+            <div class="field export-path-field">
+              <div class="field-copy">
+                <label for="export-audio-path" class="field-label">本地音频</label>
+                <span id="export-audio-meta" class="field-desc" hidden></span>
+              </div>
+              <div class="control export-path-control">
+                <input id="export-audio-path" class="text-input" type="text" readonly placeholder="选择 MP3 / OGG / WAV / FLAC / M4A">
+                <button id="export-pick-audio" class="quiet-button compact-button" type="button">选择音频</button>
+              </div>
+            </div>
+
+            <div class="field export-path-field">
+              <div class="field-copy">
+                <label for="export-output-path" class="field-label">输出文件</label>
+                <span id="export-output-hint" class="field-desc" hidden></span>
+              </div>
+              <div class="control export-path-control">
+                <input id="export-output-path" class="text-input" type="text" placeholder="选择音频后默认生成同名 .mp4">
+                <button id="export-pick-output" class="quiet-button compact-button" type="button">更改</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="export-spec-heading">
+          <h2 id="export-spec-heading" class="settings-group-title">视频规格</h2>
+          <div class="settings-controls">
+            <div class="setting-node has-children">
+              <div class="field">
+                <label for="export-resolution" class="field-label">画幅预设</label>
+                <div class="control">
+                  <select id="export-resolution">
+                    <option value="1920x1080" selected>1080p（1920 × 1080）</option>
+                    <option value="1280x720">720p（1280 × 720）</option>
+                    <option value="2560x1440">1440p（2560 × 1440）</option>
+                    <option value="3840x2160">4K（3840 × 2160）</option>
+                    <option value="custom">自定义分辨率</option>
+                  </select>
+                </div>
+              </div>
+              <div id="export-custom-size-children" class="setting-children" role="group" aria-label="自定义分辨率参数" hidden>
+                <div class="field">
+                  <label for="export-width" class="field-label">宽度</label>
+                  <div class="control control-end">
+                    <input id="export-width" class="exact-value export-number-input" type="number" min="256" max="7680" step="2" value="1920">
+                    <span class="field-desc">px</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="export-height" class="field-label">高度</label>
+                  <div class="control control-end">
+                    <input id="export-height" class="exact-value export-number-input" type="number" min="256" max="4320" step="2" value="1080">
+                    <span class="field-desc">px</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-node has-children">
+              <div class="field">
+                <label for="export-fps-preset" class="field-label">帧率</label>
+                <div class="control">
+                  <select id="export-fps-preset">
+                    <option value="60" selected>60 fps</option>
+                    <option value="30">30 fps</option>
+                    <option value="24">24 fps</option>
+                    <option value="custom">自定义帧率</option>
+                  </select>
+                </div>
+              </div>
+              <div id="export-custom-fps-children" class="setting-children" role="group" aria-label="自定义帧率参数" hidden>
+                <div class="field">
+                  <label for="export-fps" class="field-label">目标帧率</label>
+                  <div class="control control-end">
+                    <input id="export-fps" class="exact-value export-number-input" type="number" min="1" max="120" step="1" value="60">
+                    <span class="field-desc">fps</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <details id="export-advanced" class="settings-section export-advanced">
+        <summary>
+          <span class="summary-title-wrap"><span>更多选项</span></span>
+          <span id="export-advanced-meta" class="summary-meta"></span>
+        </summary>
+        <div class="export-advanced-grid">
+          <div class="settings-controls">
+            <div class="setting-node has-children">
+              <div class="field is-boolean">
+                <label for="export-trim-enabled" class="field-label">片段裁剪</label>
+                <div class="control control-end"><input id="export-trim-enabled" type="checkbox" role="switch" aria-controls="export-trim-children"></div>
+              </div>
+              <div id="export-trim-children" class="setting-children" role="group" aria-label="片段裁剪区间" hidden>
+                <div class="field">
+                  <label for="export-trim-start" class="field-label">起始时间</label>
+                  <div class="control">
+                    <input id="export-trim-start" class="text-input" type="text" value="0:00" placeholder="0:00 或秒数">
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="export-trim-end" class="field-label">结束时间</label>
+                  <div class="control">
+                    <input id="export-trim-end" class="text-input" type="text" placeholder="留空至曲尾（如 1:30）">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="export-audio-source" class="field-label">分析声部</label>
+              <div class="control">
+                <select id="export-audio-source">
+                  <option value="mix" selected>混音（默认）</option>
+                  <option value="vocals">人声（Vocals）</option>
+                  <option value="drums">鼓（Drums）</option>
+                  <option value="bass">贝斯（Bass）</option>
+                  <option value="other">其他乐器（Other）</option>
+                  <option value="accompaniment">派生伴奏（Accompaniment）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field is-boolean">
+              <div class="field-copy">
+                <label for="export-include-widgets" class="field-label">叠加当前桌面挂件</label>
+                <span id="export-widget-hint" class="field-desc">当前未启用挂件</span>
+              </div>
+              <div class="control control-end"><input id="export-include-widgets" type="checkbox" role="switch"></div>
+            </div>
+          </div>
+
+          <div class="settings-controls export-advanced-divider">
+            <div class="setting-node has-children">
+              <div class="field is-boolean">
+                <label for="export-track-enabled" class="field-label">显示离线曲目与歌词</label>
+                <div class="control control-end"><input id="export-track-enabled" type="checkbox" role="switch" aria-controls="export-track-children" checked></div>
+              </div>
+              <div id="export-track-children" class="setting-children" role="group" aria-label="离线曲目信息与歌词">
+                <div class="field">
+                  <label for="export-track-title" class="field-label">曲名</label>
+                  <div class="control"><input id="export-track-title" class="text-input" type="text" placeholder="自动读取内嵌标题，可修改或留空"></div>
+                </div>
+                <div class="field">
+                  <label for="export-track-artist" class="field-label">艺人</label>
+                  <div class="control"><input id="export-track-artist" class="text-input" type="text" placeholder="选填"></div>
+                </div>
+                <div class="field">
+                  <label for="export-track-album" class="field-label">专辑</label>
+                  <div class="control"><input id="export-track-album" class="text-input" type="text" placeholder="选填"></div>
+                </div>
+                <div class="field">
+                  <label for="export-track-cover" class="field-label">封面图片</label>
+                  <div class="control export-path-control">
+                    <input id="export-track-cover" class="text-input" type="text" readonly placeholder="选填本地图片">
+                    <button id="export-pick-cover" class="quiet-button compact-button" type="button">选择</button>
+                    <button id="export-clear-cover" class="quiet-button compact-button" type="button" hidden>清除</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="export-track-lyrics" class="field-label">同步歌词</label>
+                  <div class="control export-path-control">
+                    <input id="export-track-lyrics" class="text-input" type="text" readonly placeholder="选填本地 .lrc 文件">
+                    <button id="export-pick-lyrics" class="quiet-button compact-button" type="button">选择</button>
+                    <button id="export-clear-lyrics" class="quiet-button compact-button" type="button" hidden>清除</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <section class="settings-section export-footer-card" aria-label="导出状态与控制">
+        <div id="export-overwrite-confirm" class="export-confirm-banner" role="alert" hidden>
+          <span id="export-overwrite-text" class="export-confirm-copy"></span>
+          <div class="export-confirm-actions">
+            <button id="export-overwrite-yes" class="action compact-action" type="button">确认覆盖</button>
+            <button id="export-overwrite-change" class="quiet-button compact-button" type="button">更改路径</button>
+            <button id="export-overwrite-no" class="quiet-button compact-button" type="button">取消</button>
+          </div>
+        </div>
+
+        <p id="export-message" class="settings-status export-inline-status" data-tone="info" role="status" hidden></p>
+
+        <div id="export-progress-area" class="export-progress-area" hidden>
+          <div class="export-progress-head">
+            <div class="export-progress-title">
+              <strong id="export-stage-label">准备中</strong>
+              <span id="export-engine-pill" class="info-pill" hidden></span>
+            </div>
+            <span id="export-stats" class="export-stats">0%</span>
+          </div>
+          <div class="export-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="export-progress-fill" class="export-progress-fill"></div>
+          </div>
+          <p id="export-result-detail" class="export-result-detail" hidden></p>
+        </div>
+
+        <div class="export-actions-row">
+          <span id="export-summary" class="export-summary">选择本地音频后开始导出</span>
+          <div class="export-action-buttons">
+            <button id="export-open-file" class="quiet-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg>播放视频</button>
+            <button id="export-reveal-file" class="quiet-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>打开所在文件夹</button>
+            <button id="export-cancel" class="danger-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-stop"/></svg><span id="export-cancel-label">中断导出</span></button>
+            <button id="export-start" class="action" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-export"/></svg>开始导出</button>
           </div>
         </div>
       </section>
@@ -193,27 +720,6 @@
         </div>
 
         <div class="settings-column">
-          <section id="capture-section" class="settings-section" aria-labelledby="capture-heading">
-            <h2 id="capture-heading" class="settings-group-title">音频采集</h2>
-            <div class="settings-controls">
-              <div class="field">
-                <label for="capture-mode" class="field-label">采集模式</label>
-                <div class="control">
-                  <select id="capture-mode" disabled>
-                    <option value="output">系统输出</option>
-                    <option value="mixed">混合采集（输出 + 输入）</option>
-                  </select>
-                  <button id="reconnect-audio" class="quiet-button compact-button" type="button" title="重新连接音频采集"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>重连</button>
-                </div>
-              </div>
-              <p id="capture-status" class="settings-status" data-tone="error" role="alert" hidden></p>
-              <div class="field is-readonly">
-                <span class="field-label">声部分离（Stems）</span>
-                <div class="control control-end"><span id="stems-info" class="info-pill">检测中…</span></div>
-              </div>
-            </div>
-          </section>
-
           <section class="settings-section" aria-labelledby="local-heading">
             <h2 id="local-heading" class="settings-group-title">本地与控制</h2>
             <div class="settings-controls">

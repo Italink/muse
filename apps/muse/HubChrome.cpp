@@ -149,18 +149,35 @@ private:
 
 class NavigationButton final : public QToolButton {
 public:
-    NavigationButton(bool widgets, QWidget* parent) : QToolButton(parent), widgets(widgets)
+    NavigationButton(HubSection section, QWidget* parent) : QToolButton(parent), section(section)
     {
-        setFixedSize(94, 35);
-        setText(widgets ? "桌面挂件" : "壁纸库");
+        setFixedSize(92, 35);
+        switch (section) {
+        case HubSection::Wallpapers:
+            setText("壁纸库");
+            setObjectName("muse-nav-wallpapers");
+            break;
+        case HubSection::Widgets:
+            setText("桌面挂件");
+            setObjectName("muse-nav-widgets");
+            break;
+        case HubSection::Audio:
+            setText("音频控制");
+            setObjectName("muse-nav-audio");
+            break;
+        case HubSection::Export:
+            setText("视频导出");
+            setObjectName("muse-nav-export");
+            break;
+        }
         setAccessibleName(text());
-        setObjectName(widgets ? "muse-nav-widgets" : "muse-nav-wallpapers");
         setCheckable(true);
         setAutoRaise(true);
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
     }
     void setTheme(bool value) { light = value; update(); }
+    void setIndicator(bool value) { if (indicator != value) { indicator = value; update(); } }
 protected:
     void paintEvent(QPaintEvent*) override
     {
@@ -186,10 +203,26 @@ protected:
         }
         painter.setPen(QPen(ink, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(Qt::NoBrush);
-        if (widgets) {
+        if (section == HubSection::Widgets) {
             painter.drawRoundedRect(QRectF(10, 10.5, 13, 13), 2, 2);
             painter.drawLine(QPointF(10, 15.5), QPointF(23, 15.5));
             painter.drawLine(QPointF(15, 15.5), QPointF(15, 23.5));
+        } else if (section == HubSection::Audio) {
+            painter.drawLine(QPointF(11, 15), QPointF(11, 20));
+            painter.drawLine(QPointF(14.5, 11.5), QPointF(14.5, 23.5));
+            painter.drawLine(QPointF(18, 9.5), QPointF(18, 25.5));
+            painter.drawLine(QPointF(21.5, 13), QPointF(21.5, 22));
+        } else if (section == HubSection::Export) {
+            painter.drawRoundedRect(QRectF(9.5, 10.5, 14.5, 12.5), 2, 2);
+            QPainterPath play;
+            play.moveTo(15.2, 13.9);
+            play.lineTo(19.6, 16.75);
+            play.lineTo(15.2, 19.6);
+            play.closeSubpath();
+            painter.setBrush(ink);
+            painter.setPen(Qt::NoPen);
+            painter.drawPath(play);
+            painter.setBrush(Qt::NoBrush);
         } else {
             painter.drawRoundedRect(QRectF(10, 9.5, 15, 12), 2, 2);
             painter.drawLine(QPointF(14, 24.5), QPointF(21, 24.5));
@@ -199,14 +232,21 @@ protected:
         labelFont.setWeight(isChecked() ? QFont::DemiBold : QFont::Normal);
         painter.setFont(labelFont);
         painter.setPen(ink);
-        painter.drawText(QRect(32, 0, width() - 34, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
+        painter.drawText(QRect(30, 0, width() - 32, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
+        if (indicator) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(accent);
+            painter.drawEllipse(QRectF(width() - 9, 7, 5, 5));
+        }
         if (hasFocus()) {
             painter.setPen(QPen(activeInk, 1.2, Qt::DotLine));
             painter.drawRoundedRect(rect().adjusted(3, 3, -4, -4), 4, 4);
         }
     }
 private:
-    bool widgets, light = false;
+    HubSection section;
+    bool light = false;
+    bool indicator = false;
 };
 }
 
@@ -239,14 +279,16 @@ HubChrome::HubChrome(QWidget* window) : QWidget(window), host(window)
             }
         });
     }
-    for (int i = 0; i < 2; ++i) {
-        navigation[i] = new NavigationButton(i == 1, this);
-        connect(navigation[i], &QToolButton::clicked, this, [this, i] {
-            setNavigationState(i == 1, false);
-            if (libraryRequested) libraryRequested(i == 1);
+    constexpr std::array sections{HubSection::Wallpapers, HubSection::Widgets, HubSection::Audio, HubSection::Export};
+    for (size_t i = 0; i < sections.size(); ++i) {
+        const auto section = sections[i];
+        navigation[i] = new NavigationButton(section, this);
+        connect(navigation[i], &QToolButton::clicked, this, [this, section] {
+            setNavigationState(section, false);
+            if (sectionRequested) sectionRequested(section);
         });
     }
-    setNavigationState(false, false);
+    setNavigationState(HubSection::Wallpapers, false);
     resizeHandles = {
         new ResizeHandle(host, Qt::TopEdge | Qt::LeftEdge, Qt::SizeFDiagCursor),
         new ResizeHandle(host, Qt::TopEdge, Qt::SizeVerCursor),
@@ -278,16 +320,18 @@ void HubChrome::setTheme(bool useLight)
     update();
 }
 
-void HubChrome::setLibrary(bool widgets)
+void HubChrome::setNavigationState(HubSection section, bool inSettings)
 {
-    setNavigationState(widgets, false);
+    const auto activeIndex = static_cast<size_t>(section);
+    for (size_t i = 0; i < navigation.size(); ++i) {
+        navigation[i]->setChecked(!inSettings && i == activeIndex);
+    }
+    static_cast<CaptionButton*>(buttons[0])->setActiveState(inSettings);
 }
 
-void HubChrome::setNavigationState(bool widgets, bool inSettings)
+void HubChrome::setExportActive(bool active)
 {
-    navigation[0]->setChecked(!inSettings && !widgets);
-    navigation[1]->setChecked(!inSettings && widgets);
-    static_cast<CaptionButton*>(buttons[0])->setActiveState(inSettings);
+    static_cast<NavigationButton*>(navigation[static_cast<size_t>(HubSection::Export)])->setIndicator(active);
 }
 
 void HubChrome::paintEvent(QPaintEvent*)
@@ -314,14 +358,16 @@ void HubChrome::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
     for (int i = 0; i < 5; ++i) buttons[i]->move(width() - (5 - i) * 44, 0);
-    const bool showNav = width() >= 540;
-    const int centeredX = (width() - 188) / 2;
+    constexpr int navButtonWidth = 92;
+    constexpr int navTotalWidth = navButtonWidth * 4;
+    const bool showNav = width() >= 720;
+    const int centeredX = (width() - navTotalWidth) / 2;
     const int leftBound = 118;
-    const int rightBound = width() - 5 * 44 - 188 - 8;
-    const int navX = width() >= 690 ? centeredX : std::clamp(centeredX, leftBound, std::max(leftBound, rightBound));
-    for (int i = 0; i < 2; ++i) {
+    const int rightBound = width() - 5 * 44 - navTotalWidth - 8;
+    const int navX = width() >= 840 ? centeredX : std::clamp(centeredX, leftBound, std::max(leftBound, rightBound));
+    for (size_t i = 0; i < navigation.size(); ++i) {
         navigation[i]->setVisible(showNav);
-        navigation[i]->move(navX + i * 94, 0);
+        navigation[i]->move(navX + static_cast<int>(i) * navButtonWidth, 0);
     }
 }
 

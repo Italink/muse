@@ -1,6 +1,7 @@
 #include "App.h"
 #include "AudioRuntime.h"
 #include "DesktopHost.h"
+#include "FfmpegMuxer.h"
 #include "HubChrome.h"
 #include "LoginStartupPrivate.h"
 #include "McpServer.h"
@@ -20,6 +21,8 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -27,7 +30,10 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPalette>
+#include <QProcess>
+#include <QRegularExpression>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QStyleHints>
 #include <QSystemTrayIcon>
 #include <QTimer>
@@ -163,8 +169,221 @@ public:
         connect(&timer, &QTimer::timeout, this, [this] { tick(); });
         connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { offlineRender.shutdown(); persist(); });
     }
+    struct ProbedAudioMetadata {
+        double durationSeconds = 0.0;
+        std::string title;
+        std::string artist;
+        std::string album;
+    };
+
+    static QString defaultExportOutputForAudio(const QString& audioPath)
+    {
+        const QFileInfo info(audioPath);
+        const QString base = info.completeBaseName().isEmpty() ? QStringLiteral("export") : info.completeBaseName();
+        return QDir::toNativeSeparators(info.dir().filePath(base + QStringLiteral(".mp4")));
+    }
+
+    static ProbedAudioMetadata parseFfmpegAudioProbe(const QString& stderrText)
+    {
+        ProbedAudioMetadata meta;
+        static const QRegularExpression durationRe(QStringLiteral(R"(Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?))"));
+        const auto match = durationRe.match(stderrText);
+        if (match.hasMatch()) {
+            const double h = match.captured(1).toDouble();
+            const double m = match.captured(2).toDouble();
+            const double s = match.captured(3).toDouble();
+            const double total = h * 3600.0 + m * 60.0 + s;
+            if (std::isfinite(total) && total > 0.0) meta.durationSeconds = total;
+        }
+        bool inMetadata = false;
+        int metadataIndent = 0;
+        const auto lines = stderrText.split('\n');
+        for (QString line : lines) {
+            if (line.endsWith('\r')) line.chop(1);
+            int indent = 0;
+            while (indent < line.size() && line[indent] == ' ') ++indent;
+            const QString trimmed = line.mid(indent);
+            if (trimmed == QStringLiteral("Metadata:")) {
+                inMetadata = true;
+                metadataIndent = indent;
+                continue;
+            }
+            if (!inMetadata) continue;
+            if (trimmed.isEmpty() || indent <= metadataIndent) {
+                inMetadata = false;
+                continue;
+            }
+            const int colon = trimmed.indexOf(':');
+            if (colon <= 0) continue;
+            const QString key = trimmed.left(colon).trimmed().toLower();
+            QString val = trimmed.mid(colon + 1);
+            val.replace(QChar(0x00A0), QChar(' '));
+            val = val.trimmed();
+            if (val.isEmpty()) continue;
+            if (key == QStringLiteral("title") && meta.title.empty()) meta.title = val.toStdString();
+            else if (key == QStringLiteral("artist") && meta.artist.empty()) meta.artist = val.toStdString();
+            else if (key == QStringLiteral("album") && meta.album.empty()) meta.album = val.toStdString();
+        }
+        return meta;
+    }
+
+    void cancelAudioProbe()
+    {
+        if (!exportProbeProcess) return;
+        exportProbeProcess->disconnect();
+        if (exportProbeProcess->state() != QProcess::NotRunning) {
+            exportProbeProcess->kill();
+            exportProbeProcess->waitForFinished(500);
+        }
+        exportProbeProcess->deleteLater();
+        exportProbeProcess = nullptr;
+    }
+
+    void probeExportAudioPath(const QString& audioPath)
+    {
+        const QString normalizedAudio = QDir::toNativeSeparators(QFileInfo(audioPath).absoluteFilePath());
+        const QString defaultOutput = defaultExportOutputForAudio(normalizedAudio);
+        const bool outputExists = QFileInfo::exists(defaultOutput);
+        const std::uint64_t seq = ++exportProbeSeq;
+        cancelAudioProbe();
+
+        std::string ffmpegError;
+        const auto ffmpeg = FfmpegMuxer::findFfmpeg(directory, &ffmpegError);
+        if (!ffmpeg) {
+            hub.post({
+                {"type", "exportAudioSelected"},
+                {"audioPath", normalizedAudio.toStdString()},
+                {"defaultOutputPath", defaultOutput.toStdString()},
+                {"outputExists", outputExists},
+                {"durationSeconds", 0.0},
+                {"title", ""},
+                {"artist", ""},
+                {"album", ""},
+            });
+            return;
+        }
+
+        auto* proc = new QProcess(this);
+        exportProbeProcess = proc;
+        auto* probeTimeout = new QTimer(proc);
+        probeTimeout->setSingleShot(true);
+        connect(probeTimeout, &QTimer::timeout, proc, [proc] {
+            if (proc->state() != QProcess::NotRunning) proc->kill();
+        });
+        connect(proc, &QProcess::finished, this,
+                [this, proc, seq, normalizedAudio, defaultOutput, outputExists](int, QProcess::ExitStatus) {
+                    const QString stderrText = QString::fromUtf8(proc->readAllStandardError());
+                    if (exportProbeProcess == proc) exportProbeProcess = nullptr;
+                    proc->deleteLater();
+                    if (seq != exportProbeSeq || !hub.ready) return;
+                    const auto meta = parseFfmpegAudioProbe(stderrText);
+                    hub.post({
+                        {"type", "exportAudioSelected"},
+                        {"audioPath", normalizedAudio.toStdString()},
+                        {"defaultOutputPath", defaultOutput.toStdString()},
+                        {"outputExists", outputExists},
+                        {"durationSeconds", meta.durationSeconds},
+                        {"title", meta.title},
+                        {"artist", meta.artist},
+                        {"album", meta.album},
+                    });
+                });
+        connect(proc, &QProcess::errorOccurred, this,
+                [this, proc, seq, normalizedAudio, defaultOutput, outputExists](QProcess::ProcessError) {
+                    if (exportProbeProcess == proc) exportProbeProcess = nullptr;
+                    proc->deleteLater();
+                    if (seq != exportProbeSeq || !hub.ready) return;
+                    hub.post({
+                        {"type", "exportAudioSelected"},
+                        {"audioPath", normalizedAudio.toStdString()},
+                        {"defaultOutputPath", defaultOutput.toStdString()},
+                        {"outputExists", outputExists},
+                        {"durationSeconds", 0.0},
+                        {"title", ""},
+                        {"artist", ""},
+                        {"album", ""},
+                    });
+                });
+        probeTimeout->start(3000);
+        proc->start(qpath(*ffmpeg), {QStringLiteral("-hide_banner"), QStringLiteral("-i"), normalizedAudio});
+    }
+
+    QString defaultBrowseDirectory() const
+    {
+        if (!lastExportDirectory.isEmpty() && QDir(lastExportDirectory).exists()) return lastExportDirectory;
+        const QString music = QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
+        if (!music.isEmpty() && QDir(music).exists()) return music;
+        return QDir::homePath();
+    }
+
+    static HubSection parseHubSection(const std::string& name)
+    {
+        if (name == "widgets") return HubSection::Widgets;
+        if (name == "audio") return HubSection::Audio;
+        if (name == "export") return HubSection::Export;
+        return HubSection::Wallpapers;
+    }
+
+    void sendExportInfo() const
+    {
+        if (!hub.ready) return;
+        std::string ffmpegError;
+        const bool hasFfmpeg = FfmpegMuxer::findFfmpeg(directory, &ffmpegError).has_value();
+#ifdef MUSE_HAS_STEMS
+        constexpr bool hasStems = true;
+#else
+        constexpr bool hasStems = false;
+#endif
+        const bool frameClockOk = !wall.ready || !wall.window || wall.window->supportsFrameClock();
+        hub.post({
+            {"type", "exportInfo"},
+            {"ffmpegAvailable", hasFfmpeg},
+            {"ffmpegError", hasFfmpeg ? std::string() : ffmpegError},
+            {"stemsAvailable", hasStems},
+            {"wallpaperReady", wall.ready},
+            {"wallpaperFrameClock", frameClockOk},
+        });
+    }
+
+    void sendExportStatus(bool force = false)
+    {
+        const auto status = offlineRender.statusJson();
+        const bool busy = status.value("busy", false);
+        if (hubChrome) hubChrome->setExportActive(busy);
+        if (!hub.ready) return;
+
+        const bool hasJob = status.value("hasJob", false);
+        std::string jobId;
+        std::string stage;
+        bool cancelRequested = false;
+        std::uint64_t currentFrame = 0;
+        if (hasJob && status.contains("job") && status["job"].is_object()) {
+            const auto& job = status["job"];
+            jobId = job.value("jobId", std::string());
+            stage = job.value("stage", std::string());
+            cancelRequested = job.value("cancelRequested", false);
+            currentFrame = job.value("currentFrame", static_cast<std::uint64_t>(0));
+        }
+        const std::string stateKey = (hasJob ? "1:" : "0:") + std::string(busy ? "1:" : "0:")
+            + jobId + ":" + stage + ":" + (cancelRequested ? "1" : "0");
+        const qint64 nowMs = clock.elapsed();
+        const bool stateChanged = stateKey != lastExportStateKey;
+        const bool frameAdvanced = busy && (currentFrame != lastExportFrame || nowMs - lastExportPushMs >= 200);
+        if (!force && !stateChanged && (!busy || !frameAdvanced || nowMs - lastExportPushMs < 180)) {
+            return;
+        }
+        lastExportStateKey = stateKey;
+        lastExportFrame = currentFrame;
+        lastExportPushMs = nowMs;
+
+        Json payload = status;
+        payload["type"] = "exportStatus";
+        hub.post(payload);
+    }
+
     ~App() override
     {
+        cancelAudioProbe();
         mcp.stop();
         offlineRender.shutdown();
         timer.stop();
@@ -192,6 +411,7 @@ public:
         hub.window->closing = [this] {
             persist();
             hub.window->hide();
+            refreshAudioConsoleLifecycle();
             if (!options.smoke && !trayCloseNotified && tray.isVisible()) {
                 trayCloseNotified = true;
                 persist();
@@ -202,7 +422,14 @@ public:
         hubChrome = new HubChrome(hub.window);
         hubChrome->settingsRequested = [this] { showHubPanel("app-settings"); };
         hubChrome->themeRequested = [this] { changeTheme(!lightTheme); };
-        hubChrome->libraryRequested = [this](bool widgets) { showHubPanel(widgets ? "widgets" : "wallpapers"); };
+        hubChrome->sectionRequested = [this](HubSection section) {
+            switch (section) {
+            case HubSection::Wallpapers: showHubPanel("wallpapers"); break;
+            case HubSection::Widgets: showHubPanel("widgets"); break;
+            case HubSection::Audio: showHubPanel("audio"); break;
+            case HubSection::Export: showHubPanel("export"); break;
+            }
+        };
         if (const auto saved = stateStore.window("hub"); saved && saved->size) {
             placeHubWindow(hub.window, QRect(saved->position, *saved->size));
             if (saved->maximized) hub.window->setWindowState(Qt::WindowMaximized);
@@ -215,7 +442,18 @@ public:
         };
         applyTheme();
         if (!options.loginStart) showHub();
-        audioStarted = options.audioFile.isEmpty() ? audio.start(mixedCapture) : audio.startFile(nativePath(options.audioFile));
+        audio.applyAnalysis(globalAnalysis);
+        if (!options.audioFile.isEmpty()) {
+            audioStarted = audio.startFile(nativePath(options.audioFile));
+        } else {
+            AudioInputConfig startupInput = savedAudioInput;
+            if (startupInput.mode == "file" && (startupInput.filePath.empty()
+                || !QFileInfo::exists(QString::fromStdString(startupInput.filePath)))) {
+                startupInput.mode = mixedCapture ? "mixed" : "output";
+            }
+            audioStarted = audio.applyInput(startupInput);
+        }
+        nowPlaying.setPreferredSession(preferredMediaSession);
         openWallpaper();
         for (auto& widget : widgets) if (widget.package) openWidget(widget);
         timer.setTimerType(Qt::PreciseTimer);
@@ -225,7 +463,7 @@ public:
         connect(qApp, &QGuiApplication::screenAdded, this, [this] { recoverAt = 0; });
         connect(qApp, &QGuiApplication::screenRemoved, this, [this] { recoverAt = 0; });
     }
-    void showHub() const
+    void showHub()
     {
         if (!hub.window) return;
         const bool quiet = qEnvironmentVariableIsSet("MUSE_TEST_QUIET");
@@ -236,6 +474,7 @@ public:
             hub.window->raise();
             hub.window->activateWindow();
         }
+        refreshAudioConsoleLifecycle();
     }
 private:
     const Package& controlPackage(const std::string& kind, const std::string& id) const
@@ -266,6 +505,7 @@ private:
             persist();
             sendCatalog();
             openWallpaper();
+            sendExportInfo();
             return true;
         }
         return false;
@@ -293,8 +533,12 @@ private:
             if (auto* widget = findWidget(&package)) sendWidgetSettings(*widget, resize);
             if (refreshHub || reset) sendWidgets();
         } else if (selected < packages.size() && packages[selected].card.at("id") == id) {
-            audio.configure(values());
+            syncAnalysisFromWallpaperPatch(patch, reset ? std::optional<Json>(updated) : std::nullopt);
+            audio.configureWallpaperStems(
+                updated.value("audioSource", std::string("mix")),
+                updated.value("stemPerformance", std::string("low")));
             sendSettings();
+            sendAudioConsoleState();
             if (refreshHub || reset) sendCatalog();
         }
         persist();
@@ -322,6 +566,7 @@ private:
         sendCatalog();
         sendWidgets();
         sendHostInfo();
+        sendExportInfo();
     }
     void setupMcp()
     {
@@ -639,7 +884,11 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
     {
         if (selected >= packages.size()) return;
         closeWallpaper();
-        audio.configure(values());
+        const auto current = values();
+        audio.applyAnalysis(globalAnalysis);
+        audio.configureWallpaperStems(
+            current.value("audioSource", std::string("mix")),
+            current.value("stemPerformance", std::string("low")));
         createView(wall, &packages[selected], nullptr);
         wall.window->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
         wall.window->setAttribute(Qt::WA_ShowWithoutActivating);
@@ -871,10 +1120,36 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
         const auto& theme = saved.value("lightTheme");
         lightTheme = !theme.is_boolean() || theme.get<bool>();
         mixedCapture = saved.value("captureMode") == "mixed";
+        savedAudioInput = AudioInputConfig{};
+        savedAudioInput.mode = mixedCapture ? "mixed" : "output";
+        if (const auto& inputJson = saved.value("audioInput"); inputJson.is_object()) {
+            savedAudioInput.mode = inputJson.value("mode", savedAudioInput.mode);
+            savedAudioInput.outputDeviceId = inputJson.value("outputDeviceId", std::string());
+            savedAudioInput.inputDeviceId = inputJson.value("inputDeviceId", std::string());
+            savedAudioInput.filePath = inputJson.value("filePath", std::string());
+            savedAudioInput.fileBegin = inputJson.value("fileBegin", 0.0);
+            savedAudioInput.fileEnd = inputJson.value("fileEnd", 0.0);
+            savedAudioInput.fileAudible = inputJson.value("fileAudible", true);
+            savedAudioInput.fileLoop = inputJson.value("fileLoop", true);
+            mixedCapture = (savedAudioInput.mode == "mixed");
+        }
+        if (const auto& stemsJson = saved.value("audioStems"); stemsJson.is_object()) {
+            audio.configureConsoleStems(false,
+                stemsJson.value("performance", std::string("balanced")),
+                stemsJson.value("backend", std::string("directml")));
+        }
+        if (const auto& mediaPref = saved.value("mediaSession"); mediaPref.is_string()) {
+            preferredMediaSession = mediaPref.get<std::string>();
+        }
         playback.automatic = saved.value("pauseOnFullscreen") != false;
         trayCloseNotified = saved.value("trayCloseNotified") == true;
         const auto& id = saved.value("selected");
         for (size_t i = 0; i < packages.size(); ++i) if (packages[i].card.at("id") == id) selected = i;
+        if (const auto& analysisJson = saved.value("audioAnalysis"); analysisJson.is_object()) {
+            globalAnalysis = AudioRuntime::analysisConfigFromJson(analysisJson, spectrum::AnalysisConfig{});
+        } else {
+            globalAnalysis = AudioRuntime::analysisConfigFromSettings(values());
+        }
         const auto& active = saved.value("widgets");
         if (!active.is_array()) return;
         for (const auto& item : active) {
@@ -907,6 +1182,23 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
         stateStore.value("selected") = selected < packages.size() ? packages[selected].card.at("id") : Json("");
         stateStore.value("lightTheme") = lightTheme;
         stateStore.value("captureMode") = mixedCapture ? "mixed" : "output";
+        const auto& inputCfg = audio.inputConfig();
+        stateStore.value("audioInput") = {
+            {"mode", inputCfg.mode},
+            {"outputDeviceId", inputCfg.outputDeviceId},
+            {"inputDeviceId", inputCfg.inputDeviceId},
+            {"filePath", inputCfg.filePath},
+            {"fileBegin", inputCfg.fileBegin},
+            {"fileEnd", inputCfg.fileEnd},
+            {"fileAudible", inputCfg.fileAudible},
+            {"fileLoop", inputCfg.fileLoop},
+        };
+        stateStore.value("audioAnalysis") = AudioRuntime::analysisConfigToJson(globalAnalysis);
+        stateStore.value("audioStems") = {
+            {"performance", audio.consoleStemPerformance()},
+            {"backend", audio.consoleStemBackend()},
+        };
+        stateStore.value("mediaSession") = preferredMediaSession;
         stateStore.value("pauseOnFullscreen") = playback.automatic;
         stateStore.value("trayCloseNotified") = trayCloseNotified;
         stateStore.value("widgets") = std::move(active);
@@ -1040,9 +1332,106 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
         });
     }
 
+    void syncAnalysisFromWallpaperPatch(const Json& patch, const std::optional<Json>& resetValues)
+    {
+        const Json& sourceMap = resetValues ? *resetValues : patch;
+        bool changed = false;
+        spectrum::AnalysisConfig next = globalAnalysis;
+        const auto pickNumber = [&](const char* key, double& dest, double lo, double hi) {
+            const auto it = sourceMap.find(key);
+            if (it != sourceMap.end() && it->is_number()) {
+                dest = std::clamp(it->get<double>(), lo, hi);
+                changed = true;
+            }
+        };
+        if (const auto it = sourceMap.find("analysisAdapt"); it != sourceMap.end() && it->is_boolean()) {
+            next.adapt = it->get<bool>();
+            changed = true;
+        }
+        pickNumber("analysisGainDb", next.gainDb, -24.0, 24.0);
+        pickNumber("analysisResponse", next.bandwidthOffset, 0.0, 8.0);
+        pickNumber("analysisPeakWidth", next.peakWidth, 0.25, 12.0);
+        pickNumber("analysisContrast", next.contrast, 0.5, 3.0);
+        pickNumber("analysisValleyFloor", next.valleyFloor, 0.0, 0.3);
+        pickNumber("analysisToneWeight", next.toneWeight, 0.0, 1.0);
+        if (changed) {
+            globalAnalysis = next;
+            audio.applyAnalysis(globalAnalysis);
+        }
+    }
+
+    void mirrorAnalysisToActiveWallpaper()
+    {
+        if (selected >= packages.size()) return;
+        const auto& pkg = packages[selected];
+        auto& saved = stateStore.value("values");
+        bool touched = false;
+        touched |= storeSetting(pkg, saved, "analysisAdapt", globalAnalysis.adapt);
+        touched |= storeSetting(pkg, saved, "analysisGainDb", globalAnalysis.gainDb);
+        touched |= storeSetting(pkg, saved, "analysisResponse", globalAnalysis.bandwidthOffset);
+        touched |= storeSetting(pkg, saved, "analysisPeakWidth", globalAnalysis.peakWidth);
+        touched |= storeSetting(pkg, saved, "analysisContrast", globalAnalysis.contrast);
+        touched |= storeSetting(pkg, saved, "analysisValleyFloor", globalAnalysis.valleyFloor);
+        touched |= storeSetting(pkg, saved, "analysisToneWeight", globalAnalysis.toneWeight);
+        if (touched) {
+            sendSettings();
+            sendCatalog();
+        }
+    }
+
+    void refreshAudioConsoleLifecycle()
+    {
+        const bool windowActive = hub.window && hub.window->isVisible() && !hub.window->isMinimized();
+        const bool onAudioPage = (currentHubSection == HubSection::Audio) && !currentHubInSettings;
+        const bool nextActive = windowActive && onAudioPage;
+
+        if (hub.window) {
+            if (onAudioPage) {
+                const auto* screen = hub.window->screen() ? hub.window->screen() : QGuiApplication::primaryScreen();
+                const QRect work = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+                const QSize targetMin(std::min(960, work.width()), std::min(640, work.height()));
+                if (hub.window->minimumSize() != targetMin) {
+                    hub.window->setMinimumSize(targetMin);
+                    if (!hub.window->isMaximized()
+                        && (hub.window->width() < targetMin.width() || hub.window->height() < targetMin.height())) {
+                        placeHubWindow(hub.window, QRect(hub.window->pos(),
+                            QSize(std::max(hub.window->width(), targetMin.width()),
+                                  std::max(hub.window->height(), targetMin.height()))));
+                    }
+                }
+            } else {
+                constexpr QSize normalMin(390, 310);
+                if (hub.window->minimumSize() != normalMin) {
+                    hub.window->setMinimumSize(normalMin);
+                }
+            }
+        }
+
+        if (hubAudioConsoleVisible != nextActive) {
+            hubAudioConsoleVisible = nextActive;
+            audio.setConsoleActive(hubAudioConsoleVisible, audioConsoleStemsTab);
+            updateMediaDemand();
+            if (hub.ready) hub.post({{"type", "audioConsoleActive"}, {"active", hubAudioConsoleVisible}});
+            if (hubAudioConsoleVisible) {
+                if (hub.ready) {
+                    sendAudioConsoleState();
+                    sendAudioDevices(true);
+                }
+                hubMediaForcePush = true;
+                nextConsoleFrameMs = 0;
+                nextDevicePollMs = clock.elapsed() + 2500;
+            } else {
+                lastDeviceList = Json();
+                hubMediaRevision = hubMediaDetailsRevision = 0;
+            }
+        }
+    }
+
     void updateMediaDemand()
     {
-        nowPlaying.enable(mediaEnabled || widgetMediaNeeded(), (mediaEnabled && mediaLyricsEnabled) || widgetLyricsNeeded());
+        const bool consoleNeedsMedia = hubAudioConsoleVisible;
+        nowPlaying.enable(mediaEnabled || widgetMediaNeeded() || consoleNeedsMedia,
+                          (mediaEnabled && mediaLyricsEnabled) || widgetLyricsNeeded() || consoleNeedsMedia);
     }
 
     static Json mediaDetails(const MediaFrame& frame, bool lyrics)
@@ -1087,11 +1476,62 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
         }
     }
 
+    void sendHubMediaSnapshot(const MediaFrame& frame, bool force)
+    {
+        if (!hub.ready || !hubAudioConsoleVisible) return;
+        if (!force && frame.revision == hubMediaRevision) return;
+        hubMediaRevision = frame.revision;
+        const bool detailsChanged = force || frame.detailsRevision != hubMediaDetailsRevision;
+        hubMediaDetailsRevision = frame.detailsRevision;
+        Json sessions = Json::array();
+        for (const auto& item : frame.sessions) {
+            sessions.push_back({
+                {"id", item.id},
+                {"label", item.label},
+                {"playing", item.playing},
+                {"current", item.current},
+            });
+        }
+        Json payload{
+            {"type", "audioMedia"},
+            {"preferredSession", preferredMediaSession},
+            {"appId", frame.appId},
+            {"appLabel", frame.appLabel},
+            {"title", frame.title},
+            {"artist", frame.artist},
+            {"album", frame.album},
+            {"position", frame.position},
+            {"duration", frame.duration},
+            {"rate", frame.rate},
+            {"playing", frame.playing},
+            {"lyricsResolved", frame.lyricsResolved},
+            {"sessions", std::move(sessions)},
+        };
+        if (detailsChanged) {
+            payload["cover"] = frame.cover;
+            payload["lyrics"] = frame.lyrics;
+        }
+        hub.post(payload);
+    }
+
     void sendMedia(bool wallpaperVisible, bool activeWidgets)
     {
-        if (!mediaEnabled && !widgetMediaNeeded()) return;
+        const bool needConsole = hubAudioConsoleVisible && hub.ready;
+        if (!mediaEnabled && !widgetMediaNeeded() && !needConsole) return;
         const auto frame = nowPlaying.snapshot();
-        if (!frame) return;
+        if (!frame) {
+            if (needConsole && hubMediaForcePush) {
+                hubMediaForcePush = false;
+                MediaFrame empty;
+                sendHubMediaSnapshot(empty, true);
+            }
+            return;
+        }
+        if (needConsole) {
+            const bool force = hubMediaForcePush;
+            hubMediaForcePush = false;
+            sendHubMediaSnapshot(*frame, force);
+        }
         if (activeWidgets) sendWidgetMedia(*frame);
         if (!wallpaperVisible || !mediaEnabled || frame->revision == mediaRevision) return;
         mediaRevision = frame->revision;
@@ -1102,6 +1542,22 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
         }
         wall.post(mediaPosition(*frame));
         wall.frameClock.wake(clock.nsecsElapsed());
+    }
+
+    void sendAudioConsoleState() const
+    {
+        if (!hub.ready) return;
+        hub.post(audio.consoleState());
+    }
+
+    void sendAudioDevices(bool force)
+    {
+        if (!hub.ready) return;
+        Json list = AudioRuntime::deviceList();
+        if (!force && list == lastDeviceList) return;
+        lastDeviceList = list;
+        list["type"] = "audioDevices";
+        hub.post(list);
     }
 
 
@@ -1202,6 +1658,9 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
                 sendPlaybackState();
                 sendLoginPreference();
                 sendHostInfo();
+                sendAudioConsoleState();
+                sendExportInfo();
+                sendExportStatus(true);
                 hub.post(hubNavigation);
             } else if (message.value("version", 0) == 1) {
                 wall.ready = true;
@@ -1211,6 +1670,7 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
                 mediaRevision = mediaDetailsRevision = 0;
                 sendSettings();
                 applyPlayback();
+                sendExportInfo();
             }
             return;
         }
@@ -1222,14 +1682,266 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             return;
         }
         if (!hub.ready) return;
-        if (type == "navigation" && message.contains("library")) {
-            hubChrome->setNavigationState(message["library"] == "widgets", message.value("settings", false));
+        if (type == "navigation" && (message.contains("section") || message.contains("library"))) {
+            const auto sectionName = message.contains("section")
+                ? message["section"].get<std::string>()
+                : message["library"].get<std::string>();
+            const bool inSettings = message.value("settings", false);
+            const auto parsedSection = parseHubSection(sectionName);
+            currentHubSection = parsedSection;
+            currentHubInSettings = inSettings;
+            hubChrome->setNavigationState(parsedSection, inSettings);
+            refreshAudioConsoleLifecycle();
+        } else if (type == "audioConsoleView") {
+            const bool stemsTab = message.value("stemsTab", false);
+            audioConsoleStemsTab = stemsTab;
+            audio.setConsoleActive(hubAudioConsoleVisible, audioConsoleStemsTab);
+            sendAudioConsoleState();
+            sendHostInfo();
+            nextConsoleFrameMs = 0;
+        } else if (type == "audioDevicesRefresh") {
+            sendAudioDevices(true);
+        } else if (type == "audioInput" && message.is_object()) {
+            AudioInputConfig next = audio.inputConfig();
+            if (message.contains("mode") && message["mode"].is_string()) next.mode = message["mode"].get<std::string>();
+            if (message.contains("outputDeviceId") && message["outputDeviceId"].is_string()) next.outputDeviceId = message["outputDeviceId"].get<std::string>();
+            if (message.contains("inputDeviceId") && message["inputDeviceId"].is_string()) next.inputDeviceId = message["inputDeviceId"].get<std::string>();
+            if (message.contains("filePath") && message["filePath"].is_string()) next.filePath = message["filePath"].get<std::string>();
+            if (message.contains("fileBegin") && message["fileBegin"].is_number()) next.fileBegin = message["fileBegin"].get<double>();
+            if (message.contains("fileEnd") && message["fileEnd"].is_number()) next.fileEnd = message["fileEnd"].get<double>();
+            if (message.contains("fileAudible") && message["fileAudible"].is_boolean()) next.fileAudible = message["fileAudible"].get<bool>();
+            if (message.contains("fileLoop") && message["fileLoop"].is_boolean()) next.fileLoop = message["fileLoop"].get<bool>();
+            audioStarted = audio.applyInput(next);
+            mixedCapture = (audio.inputConfig().mode == "mixed");
+            savedAudioInput = audio.inputConfig();
+            persist();
+            sendCaptureMode();
+            sendAudioConsoleState();
+        } else if (type == "pickAudioFile") {
+            const QString chosen = QFileDialog::getOpenFileName(
+                hub.window,
+                QStringLiteral("选择音频文件"),
+                defaultBrowseDirectory(),
+                QStringLiteral("音频文件 (*.mp3 *.ogg *.oga *.wav *.flac *.m4a *.aac *.wma);;所有文件 (*.*)"));
+            if (!chosen.isEmpty()) {
+                const QString normalized = QDir::toNativeSeparators(QFileInfo(chosen).absoluteFilePath());
+                AudioInputConfig next = audio.inputConfig();
+                next.mode = "file";
+                next.filePath = normalized.toStdString();
+                audioStarted = audio.applyInput(next);
+                mixedCapture = false;
+                savedAudioInput = audio.inputConfig();
+                persist();
+                sendCaptureMode();
+                sendAudioConsoleState();
+            }
+        } else if (type == "audioTogglePause") {
+            audio.toggleFilePause();
+            nextConsoleFrameMs = 0;
+        } else if (type == "audioRestart") {
+            audio.restartInput();
+            audioStarted = audio.diagnostics().value("started", false);
+            mixedCapture = (audio.inputConfig().mode == "mixed");
+            savedAudioInput = audio.inputConfig();
+            persist();
+            sendCaptureMode();
+            sendAudioConsoleState();
+        } else if (type == "audioStop") {
+            audio.stopInput();
+            audioStarted = false;
+            mixedCapture = false;
+            savedAudioInput = audio.inputConfig();
+            persist();
+            sendCaptureMode();
+            sendAudioConsoleState();
+        } else if (type == "audioAnalysis" && message.contains("values") && message["values"].is_object()) {
+            const auto next = AudioRuntime::analysisConfigFromJson(message["values"], globalAnalysis);
+            if (audio.applyAnalysis(next)) {
+                globalAnalysis = audio.analysisConfig();
+                mirrorAnalysisToActiveWallpaper();
+                persist();
+                sendAudioConsoleState();
+            }
+        } else if (type == "resetAudioAnalysis") {
+            if (audio.applyAnalysis(spectrum::AnalysisConfig{})) {
+                globalAnalysis = audio.analysisConfig();
+                mirrorAnalysisToActiveWallpaper();
+                persist();
+                sendAudioConsoleState();
+            }
+        } else if (type == "audioStems" && message.is_object()) {
+            const bool enabled = message.value("enabled", audio.consoleStemsEnabled());
+            const auto preset = message.value("performance", audio.consoleStemPerformance());
+            const auto backend = message.value("backend", audio.consoleStemBackend());
+            audio.configureConsoleStems(enabled, preset, backend);
+            persist();
+            sendAudioConsoleState();
+            sendHostInfo();
+            nextConsoleFrameMs = 0;
+        } else if (type == "audioMediaSession") {
+            const auto appId = message.contains("appId") && message["appId"].is_string()
+                ? message["appId"].get<std::string>() : std::string();
+            preferredMediaSession = appId;
+            nowPlaying.setPreferredSession(preferredMediaSession);
+            persist();
+            hubMediaForcePush = true;
+            mediaRevision = mediaDetailsRevision = 0;
+            widgetMediaRevision.reset();
+            widgetPositionRevision.reset();
+        } else if (type == "audioRetryLyrics") {
+            nowPlaying.retryLyrics();
+            hubMediaForcePush = true;
+        } else if (type == "pickExportAudio") {
+            const QString chosen = QFileDialog::getOpenFileName(
+                hub.window,
+                QStringLiteral("选择本地音频"),
+                defaultBrowseDirectory(),
+                QStringLiteral("音频文件 (*.mp3 *.ogg *.wav *.flac *.m4a *.aac);;所有文件 (*.*)"));
+            if (!chosen.isEmpty()) {
+                lastExportDirectory = QFileInfo(chosen).absolutePath();
+                probeExportAudioPath(chosen);
+            }
+        } else if (type == "probeExportAudio" && message.contains("audioPath") && message["audioPath"].is_string()) {
+            const QString raw = QString::fromStdString(message["audioPath"].get<std::string>()).trimmed();
+            if (!raw.isEmpty()) {
+                lastExportDirectory = QFileInfo(raw).absolutePath();
+                probeExportAudioPath(raw);
+            }
+        } else if (type == "pickExportOutput") {
+            QString suggested = message.contains("suggestedPath") && message["suggestedPath"].is_string()
+                ? QString::fromStdString(message["suggestedPath"].get<std::string>()).trimmed()
+                : QString();
+            if (suggested.isEmpty()) suggested = QDir(defaultBrowseDirectory()).filePath(QStringLiteral("export.mp4"));
+            QString chosen = QFileDialog::getSaveFileName(
+                hub.window,
+                QStringLiteral("选择导出视频位置"),
+                suggested,
+                QStringLiteral("MP4 视频 (*.mp4)"),
+                nullptr,
+                QFileDialog::DontConfirmOverwrite);
+            if (!chosen.isEmpty()) {
+                if (!chosen.endsWith(QStringLiteral(".mp4"), Qt::CaseInsensitive)) {
+                    chosen += QStringLiteral(".mp4");
+                }
+                const QString normalized = QDir::toNativeSeparators(QFileInfo(chosen).absoluteFilePath());
+                lastExportDirectory = QFileInfo(normalized).absolutePath();
+                hub.post({
+                    {"type", "exportOutputSelected"},
+                    {"outputPath", normalized.toStdString()},
+                    {"outputExists", QFileInfo::exists(normalized)},
+                });
+            }
+        } else if (type == "pickExportCover") {
+            const QString chosen = QFileDialog::getOpenFileName(
+                hub.window,
+                QStringLiteral("选择封面图片"),
+                defaultBrowseDirectory(),
+                QStringLiteral("图片文件 (*.png *.jpg *.jpeg *.webp *.bmp);;所有文件 (*.*)"));
+            if (!chosen.isEmpty()) {
+                const QString normalized = QDir::toNativeSeparators(QFileInfo(chosen).absoluteFilePath());
+                hub.post({{"type", "exportCoverSelected"}, {"path", normalized.toStdString()}});
+            }
+        } else if (type == "pickExportLyrics") {
+            const QString chosen = QFileDialog::getOpenFileName(
+                hub.window,
+                QStringLiteral("选择同步歌词"),
+                defaultBrowseDirectory(),
+                QStringLiteral("LRC 歌词 (*.lrc);;文本文件 (*.txt);;所有文件 (*.*)"));
+            if (!chosen.isEmpty()) {
+                const QString normalized = QDir::toNativeSeparators(QFileInfo(chosen).absoluteFilePath());
+                hub.post({{"type", "exportLyricsSelected"}, {"path", normalized.toStdString()}});
+            }
+        } else if (type == "openExportFile" && message.contains("path") && message["path"].is_string()) {
+            const QString path = QString::fromStdString(message["path"].get<std::string>());
+            if (!path.isEmpty() && QFileInfo::exists(path)) {
+                QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+            }
+        } else if (type == "revealExportFile" && message.contains("path") && message["path"].is_string()) {
+            const QString path = QString::fromStdString(message["path"].get<std::string>());
+            if (!path.isEmpty() && QFileInfo::exists(path)) {
+#ifdef Q_OS_WIN
+                QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                        {QStringLiteral("/select,") + QDir::toNativeSeparators(path)});
+#else
+                QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+#endif
+            }
+        } else if (type == "startExport") {
+            try {
+                const auto rawAudio = message.value("audioPath", std::string());
+                const auto rawOutput = message.value("outputPath", std::string());
+                const bool overwrite = message.value("overwrite", false);
+                if (rawAudio.empty()) throw std::runtime_error("请先选择本地音频文件");
+                if (rawOutput.empty()) throw std::runtime_error("请指定输出 MP4 路径");
+
+                const auto outputFile = nativePath(QString::fromStdString(rawOutput));
+                std::error_code ec;
+                if (!overwrite && std::filesystem::exists(outputFile, ec) && !ec) {
+                    hub.post({
+                        {"type", "exportOverwriteRequired"},
+                        {"outputPath", QDir::toNativeSeparators(qpath(outputFile)).toStdString()},
+                    });
+                    return;
+                }
+
+                Json args = Json::object();
+                args["audioPath"] = rawAudio;
+                args["outputPath"] = rawOutput;
+                args["overwrite"] = overwrite;
+                if (message.contains("width") && message["width"].is_number_integer()) args["width"] = message["width"];
+                if (message.contains("height") && message["height"].is_number_integer()) args["height"] = message["height"];
+                if (message.contains("fps") && message["fps"].is_number()) args["fps"] = message["fps"];
+                if (message.contains("startSeconds") && message["startSeconds"].is_number()) args["startSeconds"] = message["startSeconds"];
+                if (message.contains("endSeconds") && message["endSeconds"].is_number()) args["endSeconds"] = message["endSeconds"];
+                if (message.contains("audioSource") && message["audioSource"].is_string()) args["audioSource"] = message["audioSource"];
+                if (message.value("includeWidgets", false)) {
+                    Json activeWidgets = Json::array();
+                    for (const auto& widget : widgets) {
+                        if (widget.package) {
+                            activeWidgets.push_back({{"id", widget.package->card.at("id")}});
+                        }
+                    }
+                    if (!activeWidgets.empty()) args["widgets"] = std::move(activeWidgets);
+                }
+                if (message.contains("track") && message["track"].is_object() && !message["track"].empty()) {
+                    args["track"] = message["track"];
+                }
+
+                const auto spec = buildOfflineRenderSpec(args);
+                const auto result = offlineRender.startJob(spec);
+                if (!result.started) {
+                    hub.post({
+                        {"type", "exportError"},
+                        {"error", result.error},
+                        {"busy", result.busy},
+                    });
+                }
+                sendExportStatus(true);
+            } catch (const std::exception& error) {
+                hub.post({
+                    {"type", "exportError"},
+                    {"error", error.what()},
+                    {"busy", false},
+                });
+                sendExportStatus(true);
+            }
+        } else if (type == "cancelExport") {
+            offlineRender.cancelJob();
+            sendExportStatus(true);
+        } else if (type == "requestExportStatus") {
+            sendExportInfo();
+            sendExportStatus(true);
         } else if (type == "togglePause") {
             playback.toggle();
             applyPlayback();
         } else if (type == "reconnectAudio") {
-            audioStarted = options.audioFile.isEmpty() ? audio.start(mixedCapture) : audio.startFile(nativePath(options.audioFile));
+            if (!options.audioFile.isEmpty()) audioStarted = audio.startFile(nativePath(options.audioFile));
+            else {
+                audio.restartInput();
+                audioStarted = audio.diagnostics().value("started", false);
+            }
             sendCaptureMode();
+            sendAudioConsoleState();
         } else if (type == "reloadPackages") {
             reloadPackages();
         } else if (type == "openDataDirectory") {
@@ -1275,9 +1987,10 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             const bool mixed = mode == "mixed";
             if (mixed != mixedCapture || !audioStarted) {
                 audioStarted = audio.start(mixed);
-                if (audioStarted) { mixedCapture = mixed; persist(); }
+                if (audioStarted) { mixedCapture = mixed; savedAudioInput = audio.inputConfig(); persist(); }
             }
             sendCaptureMode();
+            sendAudioConsoleState();
         } else if (type == "select") {
             selectWallpaper(message.at("id"));
         } else if ((type == "setting" || type == "resetSettings") && selected < packages.size()) {
@@ -1632,6 +2345,19 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             if (widget.view.ready && widget.view.window && widget.view.window->isVisible())
                 widget.view.tickFrame(nowNs);
         }
+        sendExportStatus(false);
+        refreshAudioConsoleLifecycle();
+        if (hub.ready && hubAudioConsoleVisible) {
+            const qint64 elapsedMs = clock.elapsed();
+            if (elapsedMs >= nextConsoleFrameMs) {
+                nextConsoleFrameMs = elapsedMs + 25;
+                hub.post(audio.consoleFrame(audioConsoleStemsTab && audio.consoleStemsEnabled()));
+            }
+            if (elapsedMs >= nextDevicePollMs) {
+                nextDevicePollMs = elapsedMs + 2500;
+                sendAudioDevices(false);
+            }
+        }
         if (options.smoke) smokeTick();
     }
     AppOptions options;
@@ -1660,8 +2386,17 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
     size_t selected = 0;
     bool lightTheme = false, mixedCapture = false, mounted = false, audioStarted = false, finished = false;
     bool mediaEnabled = false, mediaLyricsEnabled = false;
+    bool hubAudioConsoleVisible = false, audioConsoleStemsTab = false, hubMediaForcePush = false;
+    HubSection currentHubSection = HubSection::Wallpapers;
+    bool currentHubInSettings = false;
     std::uint64_t mediaRevision = 0, mediaDetailsRevision = 0;
+    std::uint64_t hubMediaRevision = 0, hubMediaDetailsRevision = 0;
     std::optional<std::uint64_t> widgetMediaRevision, widgetPositionRevision;
+    spectrum::AnalysisConfig globalAnalysis;
+    AudioInputConfig savedAudioInput;
+    std::string preferredMediaSession;
+    Json lastDeviceList;
+    qint64 nextConsoleFrameMs = 0, nextDevicePollMs = 0;
     std::string mediaStatus, statusText, widgetStatus, audioStatus, lastAudioStream;
     bool lastAudioActive = false;
     Json hubNavigation{{"type", "navigate"}, {"panel", "wallpapers"}}, lastCapture;
@@ -1670,6 +2405,12 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
     int smokeStep = 0;
     bool smokePending = false;
     Json checks = Json::object();
+    QPointer<QProcess> exportProbeProcess;
+    std::uint64_t exportProbeSeq = 0;
+    QString lastExportDirectory;
+    std::string lastExportStateKey;
+    std::uint64_t lastExportFrame = 0;
+    qint64 lastExportPushMs = 0;
 };
 }
 

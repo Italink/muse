@@ -9,10 +9,12 @@
 #include <QJsonObject>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
 #include <QWebEngineView>
+#include <algorithm>
 #include <iostream>
 
 int main(int argc, char** argv)
@@ -58,6 +60,7 @@ int main(int argc, char** argv)
     options.audioFile = app.arguments().at(1);
     options.preview = true;
     int failures = 0, phase = 0;
+    int audioMinCanvasH = 0, audioMinWindowH = 0;
     bool pending = false;
     QPointer<WebSurface> hub;
     QTimer timer;
@@ -77,7 +80,7 @@ int main(int argc, char** argv)
         });
     };
     QObject::connect(&timer, &QTimer::timeout, &app, [&] {
-        if (elapsed.elapsed() > 18000) { std::cout << "FAIL test timeout, phase=" << phase << '\n'; app.exit(1); return; }
+        if (elapsed.elapsed() > 22000) { std::cout << "FAIL test timeout, phase=" << phase << '\n'; app.exit(1); return; }
         if (pending) return;
         if (!hub) {
             for (auto* window : QApplication::topLevelWidgets())
@@ -125,13 +128,14 @@ int main(int argc, char** argv)
         } else if (phase == 2) {
             probe(R"JS((() => {
                 if (document.querySelector('#app-settings').hidden) return {};
-                const visible = element => element.getClientRects().length > 0;
+                const visible = element => !!element && element.getClientRects().length > 0;
                 const back = document.querySelector('#app-settings-back');
                 const grid = document.querySelector('.app-settings-grid');
                 return {headings:[...document.querySelectorAll('h1')].filter(visible).length,
                     browseHeading:visible(document.querySelector('.page-heading')),
                     audioEntry:visible(document.querySelector('#quick-settings')),
-                    capture:visible(document.querySelector('#capture-mode')),
+                    captureCard:visible(document.querySelector('#capture-section')),
+                    pauseFullscreen:visible(document.querySelector('#pause-on-fullscreen')),
                     back:visible(back),
                     backLeft:back ? Math.round(back.getBoundingClientRect().left) : 9999,
                     gridCols:grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
@@ -142,8 +146,10 @@ int main(int argc, char** argv)
                 check(true, "caption settings opens real application settings");
                 check(record.value("headings").toInt() == 1, "application settings has one visible page title");
                 check(!record.value("browseHeading").toBool(), "application settings omits duplicate browse header");
-                check(!record.value("audioEntry").toBool(), "application settings omits self-link audio entry");
-                check(record.value("capture").toBool() && record.value("back").toBool(), "application settings preserves capture control and back action");
+                check(!record.value("audioEntry").toBool() && !record.value("captureCard").toBool(),
+                    "application settings stays focused on app preferences without redundant audio controls");
+                check(record.value("pauseFullscreen").toBool() && record.value("back").toBool(),
+                    "application settings preserves desktop preference and back action");
                 check(record.value("backLeft").toInt() <= 48, "application settings back button stays anchored top-left");
                 check(!record.value("wide").toBool() || record.value("gridCols").toInt() == 2,
                     "wide application settings uses two-column card grid");
@@ -244,9 +250,9 @@ int main(int argc, char** argv)
                 ++phase;
             });
         } else if (phase == 10) {
-            probe("!document.querySelector('#wallpapers').hidden && !!document.querySelector('#quick-settings').getClientRects().length", [&](const QVariant& value) {
+            probe("!document.querySelector('#wallpapers').hidden && !!document.querySelector('.page-heading').getClientRects().length && !document.querySelector('#quick-settings')", [&](const QVariant& value) {
                 if (!value.toBool()) return;
-                check(true, "returning to library restores browse heading and audio entry");
+                check(true, "returning to library restores browse heading without redundant audio button");
                 button("muse-nav-widgets")->click();
                 phase = 11;
             });
@@ -477,13 +483,177 @@ int main(int argc, char** argv)
                     && record.value("version").toString() == "—"
                     && record.value("description").toString() == "暂无描述",
                     "legacy package without optional metadata displays clean placeholders");
+                button("muse-nav-audio")->click();
+                phase = 31;
+            });
+        } else if (phase == 31) {
+            probe(R"JS((() => {
+                const page = document.querySelector('#audio-control');
+                if (!page || page.hidden) return {};
+                const canvas = document.querySelector('#ac-spectrum-canvas');
+                const cr = canvas?.getBoundingClientRect();
+                const grid = document.querySelector('.audio-console-grid');
+                const params = document.querySelector('.audio-params-controls');
+                const liveText = document.querySelector('#audio-live-text')?.textContent || '';
+                const monitorText = document.querySelector('#ac-monitor-metrics')?.textContent || '';
+                if (!cr || cr.width < 200 || !monitorText || monitorText === '等待音频输入') return {};
+                return {
+                    title: document.querySelector('#page-title')?.textContent,
+                    noQuickSettings: !document.querySelector('#quick-settings'),
+                    hasSmtc: !!document.querySelector('#ac-smtc-session'),
+                    hasParams: !!document.querySelector('#ac-bands') && !!document.querySelector('#ac-gain'),
+                    gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+                    fitsX: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                    fitsY: document.documentElement.scrollHeight <= document.documentElement.clientHeight,
+                    paramsFitY: !params || params.scrollHeight <= params.clientHeight + 1,
+                    liveReady: liveText.length > 0,
+                    canvasH: Math.round(cr.height)
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(button("muse-nav-audio")->isChecked(), "native navigation highlights Audio Control tab");
+                check(record.value("title").toString() == "音频控制" && record.value("noQuickSettings").toBool(),
+                    "Audio Control tab renders dedicated console heading without header audio-settings button");
+                check(record.value("hasSmtc").toBool() && record.value("hasParams").toBool(),
+                    "Audio Control tab exposes SMTC selector and full analysis controls");
+                check(record.value("gridCols").toInt() == 2 && record.value("fitsX").toBool()
+                    && record.value("fitsY").toBool() && record.value("paramsFitY").toBool(),
+                    "Audio Control tab fits viewport cleanly with zero vertical or horizontal scrollbars");
+                capture("audio-light");
+                hub->evaluate(R"JS((() => {
+                    const sel = document.querySelector('#ac-source');
+                    sel.value = 'mixed';
+                    sel.dispatchEvent(new Event('change', {bubbles: true}));
+                    document.querySelector('[data-band-preset="128"]').click();
+                })())JS");
+                phase = 32;
+            });
+        } else if (phase == 32) {
+            probe(R"JS((() => {
+                if (document.querySelector('#ac-bands')?.value !== '128' || document.querySelector('#ac-source')?.value !== 'mixed') return {};
+                const bar = document.querySelector('.audio-source-bar');
+                const br = bar?.getBoundingClientRect();
+                return {
+                    singleRow: !!br && br.height <= 42,
+                    fitsX: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                    fitsY: document.documentElement.scrollHeight <= document.documentElement.clientHeight
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                QFile saved(data.filePath("settings.json"));
+                if (!saved.open(QIODevice::ReadOnly)) return;
+                const auto state = QJsonDocument::fromJson(saved.readAll()).object();
+                if (state.value("audioAnalysis").toObject().value("bandCount").toInt() != 128) return;
+                if (state.value("audioInput").toObject().value("mode").toString() != "mixed") return;
+                check(true, "Audio Control analysis parameter and input mode persist to settings.json");
+                check(record.value("singleRow").toBool() && record.value("fitsX").toBool() && record.value("fitsY").toBool(),
+                    "mixed capture mode keeps source bar single-row with zero scrollbars");
+                capture("audio-mixed-light");
+                hub->evaluate("document.querySelector('#ac-tab-stems').click()");
+                phase = 33;
+            });
+        } else if (phase == 33) {
+            probe(R"JS((() => {
+                const panel = document.querySelector('#ac-stems-panel');
+                if (!panel || panel.hidden) return {};
+                return {
+                    tiles: panel.querySelectorAll('.audio-stem-tile').length,
+                    fitsX: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                    fitsY: document.documentElement.scrollHeight <= document.documentElement.clientHeight
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(record.value("tiles").toInt() == 4 && record.value("fitsX").toBool() && record.value("fitsY").toBool(),
+                    "real-time 4-stem sub-tab renders four track monitors cleanly with zero scrollbars");
+                capture("audio-stems-light");
+                hub->evaluate("document.querySelector('#ac-tab-mix').click()");
+                hub->resize(500, 400);
+                phase = 34;
+            });
+        } else if (phase == 34) {
+            probe(R"JS((() => {
+                const mix = document.querySelector('#ac-mix-panel');
+                const canvas = document.querySelector('#ac-spectrum-canvas');
+                const params = document.querySelector('.audio-params-controls');
+                if (!mix || mix.hidden || !canvas) return {};
+                const cr = canvas.getBoundingClientRect();
+                if (cr.height < 60) return {};
+                return {
+                    fitsX: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                    fitsY: document.documentElement.scrollHeight <= document.documentElement.clientHeight,
+                    paramsFitY: !params || params.scrollHeight <= params.clientHeight + 1,
+                    canvasH: Math.round(cr.height)
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                const auto* screen = hub->screen() ? hub->screen() : QGuiApplication::primaryScreen();
+                const QRect work = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+                const int expectedMinW = std::min(960, work.width());
+                const int expectedMinH = std::min(640, work.height());
+                check(hub->width() >= expectedMinW && hub->height() >= expectedMinH,
+                    "Audio Control tab enforces minimum window size");
+                check(record.value("fitsX").toBool() && record.value("fitsY").toBool() && record.value("paramsFitY").toBool(),
+                    "minimum Audio Control window size stays free of scrollbars");
+                audioMinCanvasH = record.value("canvasH").toInt();
+                audioMinWindowH = hub->height();
+                capture("audio-min-light");
+                button("muse-theme")->click();
+                button("muse-maximize")->click();
+                phase = 35;
+            });
+        } else if (phase == 35) {
+            probe(R"JS((() => {
+                if (document.documentElement.dataset.theme !== 'dark'
+                    || document.documentElement.classList.contains('is-theme-switching')
+                    || document.querySelector('#ac-mix-panel').hidden) return {};
+                const cr = document.querySelector('#ac-spectrum-canvas')?.getBoundingClientRect();
+                if (!cr) return {};
+                return {
+                    fitsX: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                    fitsY: document.documentElement.scrollHeight <= document.documentElement.clientHeight,
+                    canvasH: Math.round(cr.height)
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty() || !hub->isMaximized()) return;
+                const bool grew = (hub->height() <= audioMinWindowH + 20)
+                    || (record.value("canvasH").toInt() > audioMinCanvasH);
+                check(grew && record.value("fitsX").toBool() && record.value("fitsY").toBool(),
+                    "maximized Audio Control tab adaptively stretches spectrum canvas with zero scrollbars");
+                capture("audio-dark-maximized");
+                button("muse-maximize")->click();
+                button("muse-theme")->click();
+                button("muse-nav-wallpapers")->click();
+                phase = 36;
+            });
+        } else if (phase == 36) {
+            probe(R"JS((() => {
+                if (document.querySelector('#wallpapers').hidden || !document.querySelector('#audio-control').hidden) return {};
+                const canvas = document.querySelector('#ac-spectrum-canvas');
+                return {
+                    activeClass: document.documentElement.classList.contains('audio-console-active'),
+                    canvasW: canvas ? canvas.width : -1,
+                    canvasH: canvas ? canvas.height : -1
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(!record.value("activeClass").toBool()
+                    && record.value("canvasW").toInt() == 0 && record.value("canvasH").toInt() == 0,
+                    "leaving Audio Control tab immediately releases canvas buffers and viewport lock");
+                check(hub->minimumWidth() <= 440 && hub->minimumHeight() <= 360,
+                    "leaving Audio Control tab restores normal window minimum size");
                 timer.stop();
                 app.exit(failures ? 1 : 0);
             });
         } else if (phase == 17) {
             probe(R"JS((() => {
                 if (document.querySelector('#app-settings').hidden) return {};
-                const visible = element => element.getClientRects().length > 0;
+                const visible = element => !!element && element.getClientRects().length > 0;
                 return {headings:[...document.querySelectorAll('h1')].filter(visible).length,
                     fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
                     audioEntry:visible(document.querySelector('#quick-settings'))};
@@ -494,16 +664,16 @@ int main(int argc, char** argv)
                     "narrow application settings remains free of duplicate content");
                 check(record.value("fits").toBool(), "narrow application settings has no horizontal overflow");
                 capture("settings-light-narrow");
-                hub->evaluate("const capture = document.querySelector('#capture-mode'); capture.value = 'mixed'; capture.dispatchEvent(new Event('change'))");
+                hub->evaluate("const sw = document.querySelector('#pause-on-fullscreen'); sw.click()");
                 phase = 18;
             });
         } else if (phase == 18) {
-            probe("!document.querySelector('#capture-mode').disabled && document.querySelector('#capture-mode').value === 'mixed'", [&](const QVariant& value) {
+            probe("!document.querySelector('#pause-on-fullscreen').disabled && !document.querySelector('#pause-on-fullscreen').checked", [&](const QVariant& value) {
                 if (!value.toBool()) return;
                 QFile saved(data.filePath("settings.json"));
                 if (!saved.open(QIODevice::ReadOnly)) { check(false, "settings state readable"); app.exit(1); return; }
                 const auto state = QJsonDocument::fromJson(saved.readAll()).object();
-                check(state.value("captureMode").toString() == "mixed", "capture mode change reaches native persisted state");
+                check(state.value("pauseOnFullscreen").toBool(true) == false, "app setting change reaches native persisted state");
                 hub->evaluate("document.querySelector('#app-settings-back').click()");
                 phase = 19;
             });
