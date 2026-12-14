@@ -25,3 +25,7 @@
 ### 参数布局
 
 修改 Hub、Wallpaper 或 Widget 的参数与条件显示时，读取[参数布局原则](docs/agents/parameter-layout.md)。
+
+### Hub 页面布局
+
+修改 Hub 页面容器、导航页头或子页面排版时，读取[Hub 页面布局原则](docs/agents/hub-layout.md)。

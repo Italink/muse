@@ -4,6 +4,8 @@
   "id": "io.muse.rain-glass-streetlife-roi",
   "name": "雨夜唱片店",
   "version": "2.4.2",
+  "author": "italink",
+  "description": "雨夜街头唱片店实景与实时水雾玻璃特效，橱窗香槟色导光条随音乐律动，窗台同步陈列当前专辑封套与玻璃水痕歌词。",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",
   "settings": [

@@ -18,6 +18,8 @@
 | `id` | 小写反向域名，例如 `io.muse.spectrum-bars`，作为跨机器稳定标识 |
 | `name` | Hub 显示名称 |
 | `version` | 可选字符串，建议用 SemVer，例如 `1.0.0` |
+| `author` | 可选字符串，作者或创作者名称，展示在壁纸详情页 |
+| `description` | 可选字符串，壁纸简介与亮点说明，展示在壁纸详情页 |
 | `entry` | 包内相对 `.html` 路径 |
 | `thumbnail` | 可选，包内相对 PNG、JPEG 或 WebP 路径，用于 Hub 卡片和分享目录 |
 | `settings` | 设置数组，按声明顺序生成表单，允许为空 |

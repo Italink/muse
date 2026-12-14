@@ -4,6 +4,8 @@
   "id": "io.muse.aurora-night",
   "name": "极光夜咏",
   "version": "1.0.0",
+  "author": "italink",
+  "description": "无缝循环极光夜景动态壁纸，叠加随节拍轻闪的程序化星辰、极光频谱与星座连线，以及换句星尘消散的逐行同步歌词。",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",
   "settings": [

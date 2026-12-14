@@ -60,8 +60,6 @@ const widgetToggle = document.querySelector('#widget-toggle');
 const libraryPanel = document.querySelector('#library-panel');
 const libraryTabs = [...document.querySelectorAll('[data-library]')];
 const detail = document.querySelector('#wallpaper-detail');
-const detailHeadingSlot = document.querySelector('#detail-heading-slot');
-const detailActionSlot = document.querySelector('#detail-action-slot');
 const contextMenu = document.querySelector('#context-menu');
 const hubToast = document.querySelector('#hub-toast');
 const panels = ['wallpapers', 'details', 'settings', 'app-settings'];
@@ -252,7 +250,7 @@ function wallpaperContextEntries(item, anchor) {
         inspected = item.id;
         renderDetail();
         showPanel('details');
-        focusHeading(detailHeadingSlot.querySelector('h1'));
+        focusHeading(detail.querySelector('h1'));
       },
     });
   }
@@ -443,7 +441,6 @@ function updateWorkspaceHeading() {
   heading.hidden = currentPanel !== 'wallpapers';
   if (!heading.hidden) {
     document.querySelector('#page-title').textContent = widget ? '桌面挂件' : '壁纸库';
-    document.querySelector('#page-subtitle').textContent = widget ? '小小的挂件，刚刚好的陪伴' : '让声音成为桌面的风景';
     pageSymbolUse.setAttribute('href', widget ? '#icon-widget' : '#icon-wall');
   }
   manageWidgetsButton.hidden = library === 'widgets';
@@ -524,7 +521,7 @@ function makeCard(item, featured = false, widget = false) {
       inspected = item.id;
       renderDetail();
       showPanel('details');
-      focusHeading(detailHeadingSlot.querySelector('h1'));
+      focusHeading(detail.querySelector('h1'));
     }
   });
   attachCardContextMenu(card, widget ? 'widget' : 'wallpaper', item);
@@ -537,13 +534,13 @@ function renderGallery() {
   const label = widgets ? '挂件' : '壁纸';
   const term = search.value.trim().toLocaleLowerCase();
   const items = (widgets ? widgetCatalog.packages : state.packages).filter(item =>
-    (item.name + ' ' + item.id).toLocaleLowerCase().includes(term));
+    [item.name, item.id, item.author, item.description].filter(Boolean).join(' ').toLocaleLowerCase().includes(term));
   items.sort((a, b) => (sort.value === 'reverse' ? -1 : 1) * collator.compare(a.name, b.name));
   packageCount.textContent = items.length + ' 个' + label;
   libraryEmpty.hidden = items.length > 0;
   if (!items.length) {
     libraryEmptyTitle.textContent = term ? '没有匹配的' + label : '暂无' + label;
-    libraryEmptyDesc.textContent = term ? '尝试更换关键词或清空搜索框' : '在 muse 设置中打开本地内容目录即可放入作品';
+    libraryEmptyDesc.textContent = term ? '清空搜索词重试' : '可在设置中打开本地目录添加';
   }
   for (const item of items) gallery.append(makeCard(item, false, widgets));
 }
@@ -570,23 +567,50 @@ function selectLibrary(next) {
 
 function renderDetail() {
   detail.replaceChildren();
-  detailHeadingSlot.replaceChildren();
-  detailActionSlot.replaceChildren();
   const item = state.packages.find(candidate => candidate.id === inspected);
   if (!item || item.id === state.selected) return;
-  detailHeadingSlot.append(element('h1', '', item.name));
-  const metadata = element('p', 'wallpaper-metadata');
-  metadata.append(element('span', '', item.id));
-  if (item.version) metadata.append(element('span', '', '版本 ' + item.version));
-  detailHeadingSlot.append(metadata);
-  const apply = element('button', 'action', '应用壁纸');
+
+  const media = element('div', 'detail-media');
+  media.append(coverFor(item));
+
+  const info = element('aside', 'detail-info');
+
+  const titleGroup = element('div', 'detail-title-group');
+  titleGroup.append(
+    element('h1', 'detail-title', item.name),
+    element('p', 'detail-id', item.id),
+  );
+
+  const meta = element('dl', 'detail-meta');
+  const addMetaRow = (label, value, attr, placeholder = false) => {
+    const row = element('div', 'detail-meta-row');
+    const dt = element('dt', '', label);
+    const dd = element('dd', placeholder ? 'is-placeholder' : '', value);
+    if (attr) dd.dataset[attr] = 'true';
+    row.append(dt, dd);
+    meta.append(row);
+  };
+  addMetaRow('作者', item.author || '未署名', 'detailAuthor', !item.author);
+  addMetaRow('版本', item.version || '—', 'detailVersion', !item.version);
+
+  const descBlock = element('div', 'detail-desc-block');
+  descBlock.append(element('h2', 'detail-section-label', '描述'));
+  const desc = element('p', item.description ? 'detail-description' : 'detail-description is-placeholder',
+    item.description || '暂无描述');
+  desc.dataset.detailDescription = 'true';
+  descBlock.append(desc);
+
+  const actions = element('div', 'detail-actions');
+  const apply = element('button', 'action detail-apply', '应用壁纸');
   apply.type = 'button';
   apply.addEventListener('click', () => {
     apply.disabled = true;
     bridge.postMessage({type: 'select', id: item.id});
   });
-  detailActionSlot.append(apply);
-  detail.append(coverFor(item));
+  actions.append(apply);
+
+  info.append(titleGroup, meta, descBlock, actions);
+  detail.append(media, info);
 }
 
 function estimateGroupWeight(group, defaultValues) {
@@ -670,6 +694,7 @@ function renderSettings() {
   settingsTitle.title = viewed?.name ?? '';
   if (viewed) {
     const parts = [viewed.id];
+    if (viewed.author) parts.push('作者 ' + viewed.author);
     if (viewed.version) parts.push('v' + viewed.version);
     settingsMeta.textContent = parts.join(' · ');
     settingsMeta.hidden = false;
@@ -1170,11 +1195,12 @@ bridge.addEventListener('message', ({data}) => {
     engine.dataset.tone = data.error ? 'error' : 'ok';
     engine.querySelector('span').textContent = data.error ? '音频暂不可用' : '音频输入就绪';
     engine.title = data.error || (data.mode === 'mixed' ? '混合采集：输出 + 输入' : '系统输出');
-    audioCardTitle.textContent = data.mode === 'mixed' ? '混合采集（输出 + 输入）' : '系统输出采集';
-    audioCardSubtitle.textContent = data.error ? '音频采集暂不可用，点击检查' : '实时响应系统声音';
+    audioCardTitle.textContent = data.mode === 'mixed' ? '混合采集' : '系统输出';
+    audioCardSubtitle.textContent = data.error ? '采集异常，点击检查' : '音频输入正常';
     audioCardLink.dataset.tone = data.error ? 'error' : 'ok';
   } else if (data.type === 'hostInfo') {
-    if (data.dataDirectory) dataDirPath.textContent = data.dataDirectory;
+    dataDirPath.textContent = data.dataDirectory || '';
+    dataDirPath.hidden = !data.dataDirectory;
     if (data.stemsAvailable) {
       const provider = data.stemsProvider || '按需启动';
       stemsInfo.textContent = `已内置 · ${provider}`;
@@ -1202,7 +1228,13 @@ bridge.addEventListener('message', ({data}) => {
     updateSettingNotices();
   } else if (data.type === 'theme') {
     const light = Boolean(data.light);
-    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    const nextTheme = light ? 'light' : 'dark';
+    if (document.documentElement.dataset.theme !== nextTheme) {
+      document.documentElement.classList.add('is-theme-switching');
+      document.documentElement.dataset.theme = nextTheme;
+      void document.documentElement.offsetHeight;
+      requestAnimationFrame(() => document.documentElement.classList.remove('is-theme-switching'));
+    }
     updateThemeButtons(light);
   } else if (data.type === 'navigate') {
     if (data.panel === 'app-settings') openAppSettings();

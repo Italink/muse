@@ -4,6 +4,8 @@
   "id": "io.muse.now-playing",
   "name": "挂件示例",
   "version": "3.3.1",
+  "author": "italink",
+  "description": "纯透明桌面频谱挂件，采用 WebGL2 GPU 多尺度辉光渲染，支持横向与环形布局及柱、线、面积、点四种形态。",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",
   "media": false,

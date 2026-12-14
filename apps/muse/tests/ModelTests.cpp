@@ -143,11 +143,28 @@ int main(int argc, char** argv)
     QDir().mkpath(packageDirectory);
     write(packageDirectory + "/index.html", "<!doctype html><title>Test</title>");
     Json manifest{{"schemaVersion", 1}, {"bridgeVersion", 1}, {"id", "io.muse.test"}, {"name", "Test"},
+                  {"version", " 1.2.3 "}, {"author", " italink "}, {"description", "  Sample wallpaper copy.  "},
                   {"entry", "index.html"}, {"settings", Json::array({setting})}};
     write(packageDirectory + "/wallpaper.json", manifest.dump());
     std::vector<Package> packages;
     scanPackages(nativePath(temporary.filePath("packages")), packages);
     check(packages.size() == 1 && packages[0].card.at("id") == "io.muse.test", "package catalog scan");
+    check(packages.size() == 1 && packages[0].card.value("version", "") == "1.2.3"
+        && packages[0].card.value("author", "") == "italink"
+        && packages[0].card.value("description", "") == "Sample wallpaper copy.",
+        "optional version, author and description metadata are trimmed and preserved");
+    manifest["author"] = "   ";
+    manifest["description"] = 42;
+    write(packageDirectory + "/wallpaper.json", manifest.dump());
+    packages.clear();
+    scanPackages(nativePath(temporary.filePath("packages")), packages);
+    check(packages.size() == 1 && !packages[0].card.contains("author") && !packages[0].card.contains("description"),
+        "blank or non-string optional metadata fields are omitted without rejecting the package");
+    manifest.erase("author");
+    manifest.erase("description");
+    write(packageDirectory + "/wallpaper.json", manifest.dump());
+    packages.clear();
+    scanPackages(nativePath(temporary.filePath("packages")), packages);
     scanPackages(nativePath(temporary.filePath("packages")), packages);
     check(packages.size() == 1, "duplicate package ignored");
     manifest["entry"] = "../index.html";
@@ -176,6 +193,8 @@ int main(int argc, char** argv)
             check(item != catalog.end(), "example retains stable package ID");
             if (item == catalog.end()) return;
             check(item->card.at("name") == name, "example has matching Chinese display name");
+            check(item->card.value("author", "") == "italink" && !item->card.value("description", "").empty(),
+                "built-in package declares author italink and description");
             const auto& settings = item->card.at("settings");
             bool retained = true;
             std::istringstream keys(required);

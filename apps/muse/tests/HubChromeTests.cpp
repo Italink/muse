@@ -4,9 +4,11 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
@@ -24,6 +26,31 @@ int main(int argc, char** argv)
     if (!settings.open(QIODevice::WriteOnly)) return 1;
     settings.write(R"({"lightTheme":true,"selected":"io.muse.spectrum-bars","values":{"io.muse.spectrum-bars":{"gain":1.25}},"widgetValues":{"io.muse.now-playing":{"padding":11}}})");
     settings.close();
+    const auto writeText = [](const QString& path, const QByteArray& content) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+    };
+    const auto detailDir = data.filePath("wallpapers/detail-sample");
+    const auto legacyDir = data.filePath("wallpapers/legacy-sample");
+    if (!QDir().mkpath(detailDir) || !QDir().mkpath(legacyDir)) return 1;
+    QImage sampleCover(640, 360, QImage::Format_RGB32);
+    {
+        QPainter painter(&sampleCover);
+        QLinearGradient gradient(0, 0, 640, 360);
+        gradient.setColorAt(0.0, QColor("#0d2238"));
+        gradient.setColorAt(0.55, QColor("#155a74"));
+        gradient.setColorAt(1.0, QColor("#081421"));
+        painter.fillRect(sampleCover.rect(), gradient);
+    }
+    if (!sampleCover.save(detailDir + "/thumbnail.png", "PNG")) return 1;
+    if (!writeText(detailDir + "/index.html", "<!doctype html><title>Detail Sample</title>")) return 1;
+    if (!writeText(detailDir + "/wallpaper.json",
+            R"({"schemaVersion":1,"bridgeVersion":1,"id":"io.muse.detail-sample","name":"极光星海示例","version":"2.1.0","author":"italink","description":"用于验收左图右信息详情页与作者、版本、描述字段展示的动态壁纸示例。","entry":"index.html","thumbnail":"thumbnail.png","settings":[]})"))
+        return 1;
+    if (!writeText(legacyDir + "/index.html", "<!doctype html><title>Legacy Sample</title>")) return 1;
+    if (!writeText(legacyDir + "/wallpaper.json",
+            R"({"schemaVersion":1,"bridgeVersion":1,"id":"io.muse.legacy-sample","name":"旧版壁纸示例","entry":"index.html","settings":[]})"))
+        return 1;
     const auto output = app.arguments().at(2);
     QDir().mkpath(output);
     AppOptions options;
@@ -50,7 +77,7 @@ int main(int argc, char** argv)
         });
     };
     QObject::connect(&timer, &QTimer::timeout, &app, [&] {
-        if (elapsed.elapsed() > 14000) { std::cout << "FAIL test timeout, phase=" << phase << '\n'; app.exit(1); return; }
+        if (elapsed.elapsed() > 18000) { std::cout << "FAIL test timeout, phase=" << phase << '\n'; app.exit(1); return; }
         if (pending) return;
         if (!hub) {
             for (auto* window : QApplication::topLevelWidgets())
@@ -99,11 +126,16 @@ int main(int argc, char** argv)
             probe(R"JS((() => {
                 if (document.querySelector('#app-settings').hidden) return {};
                 const visible = element => element.getClientRects().length > 0;
+                const back = document.querySelector('#app-settings-back');
+                const grid = document.querySelector('.app-settings-grid');
                 return {headings:[...document.querySelectorAll('h1')].filter(visible).length,
                     browseHeading:visible(document.querySelector('.page-heading')),
                     audioEntry:visible(document.querySelector('#quick-settings')),
                     capture:visible(document.querySelector('#capture-mode')),
-                    back:visible(document.querySelector('#app-settings-back'))};
+                    back:visible(back),
+                    backLeft:back ? Math.round(back.getBoundingClientRect().left) : 9999,
+                    gridCols:grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+                    wide:window.innerWidth >= 960};
             })())JS", [&](const QVariant& value) {
                 const auto record = value.toMap();
                 if (record.isEmpty()) return;
@@ -112,6 +144,9 @@ int main(int argc, char** argv)
                 check(!record.value("browseHeading").toBool(), "application settings omits duplicate browse header");
                 check(!record.value("audioEntry").toBool(), "application settings omits self-link audio entry");
                 check(record.value("capture").toBool() && record.value("back").toBool(), "application settings preserves capture control and back action");
+                check(record.value("backLeft").toInt() <= 48, "application settings back button stays anchored top-left");
+                check(!record.value("wide").toBool() || record.value("gridCols").toInt() == 2,
+                    "wide application settings uses two-column card grid");
                 capture("settings-light");
                 button("muse-theme")->click();
                 phase = 3;
@@ -175,12 +210,14 @@ int main(int argc, char** argv)
                     savedGain:document.querySelector('[data-setting="gain"]')?.value,
                     savedPadding:document.querySelector('[data-setting="padding"]')?.value,
                     reset:visible(document.querySelector('#reset-settings')),
+                    backLeft:Math.round(document.querySelector('#settings [data-back]').getBoundingClientRect().left),
                     widgetToggle:visible(document.querySelector('#widget-toggle'))};
             })())JS", [&](const QVariant& value) {
                 const auto record = value.toMap();
                 if (record.isEmpty()) return;
                 check(record.value("headings").toInt() == 1 && !record.value("browseHeading").toBool(),
                     phase == 7 ? "wallpaper settings has one header" : "widget settings has one header");
+                check(record.value("backLeft").toInt() <= 48, "package settings back button stays anchored top-left");
                 check(record.value("controls").toInt() >= (phase == 7 ? 61 : 39) && record.value("reset").toBool(),
                     "package settings preserves real controls and reset action");
                 check(record.value("nested").toBool(),"conditional controls stay under their owners in the same column");
@@ -307,7 +344,7 @@ int main(int argc, char** argv)
             });
         } else if (phase == 24) {
             probe(R"JS((() => {
-                const card = document.querySelector('#gallery [data-package]');
+                const card = document.querySelector('#gallery [data-package="io.muse.spectrum-bars"]');
                 if (!card || document.querySelector('#widget-active [data-widget]')) return {};
                 const r = card.getBoundingClientRect();
                 return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)};
@@ -335,6 +372,111 @@ int main(int argc, char** argv)
                 check(actions.contains("settings") && actions.contains("pause") && actions.contains("open-dir") && actions.contains("copy-id"),
                       "wallpaper card right-click opens themed context menu");
                 capture("context-menu-wallpaper");
+                hub->evaluate("document.querySelector('#gallery [data-package=\"io.muse.detail-sample\"]').click()");
+                button("muse-maximize")->click();
+                phase = 26;
+            });
+        } else if (phase == 26) {
+            probe(R"JS((() => {
+                const page = document.querySelector('#details');
+                if (!page || page.hidden) return {};
+                const back = page.querySelector('[data-back]');
+                const media = page.querySelector('.detail-media');
+                const info = page.querySelector('.detail-info');
+                const desc = page.querySelector('[data-detail-description]');
+                const apply = page.querySelector('.detail-apply');
+                const img = media?.querySelector('img');
+                if (!back || !media || !info || !desc || !apply || (img && (!img.complete || !img.naturalWidth))) return {};
+                const br = back.getBoundingClientRect();
+                const mr = media.getBoundingClientRect();
+                const ir = info.getBoundingClientRect();
+                const dr = desc.getBoundingClientRect();
+                const ar = apply.getBoundingClientRect();
+                return {
+                    backLeft: Math.round(br.left),
+                    backTop: Math.round(br.top),
+                    sideBySide: mr.right <= ir.left + 1 && Math.abs(mr.top - ir.top) <= 4,
+                    applyBelowDesc: ar.top >= dr.bottom && ar.bottom <= ir.bottom + 2,
+                    fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                    author: page.querySelector('[data-detail-author]')?.textContent,
+                    version: page.querySelector('[data-detail-version]')?.textContent,
+                    description: desc.textContent,
+                    title: page.querySelector('.detail-title')?.textContent,
+                    width: window.innerWidth
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty() || !hub->isMaximized()) return;
+                check(record.value("backLeft").toInt() <= 48 && record.value("backTop").toInt() <= 60,
+                    "maximized detail page anchors back button at top-left");
+                check(record.value("sideBySide").toBool(),
+                    "wide detail page places preview image on the left and info panel on the right");
+                check(record.value("applyBelowDesc").toBool(),
+                    "detail page places apply button below description inside info panel");
+                check(record.value("fits").toBool(), "maximized detail page has no horizontal overflow");
+                check(record.value("title").toString() == "极光星海示例"
+                    && record.value("author").toString() == "italink"
+                    && record.value("version").toString() == "2.1.0"
+                    && record.value("description").toString().contains("左图右信息"),
+                    "detail page displays title, author, version and description");
+                capture("detail-light-maximized");
+                button("muse-theme")->click();
+                phase = 27;
+            });
+        } else if (phase == 27) {
+            probe("document.documentElement.dataset.theme === 'dark' && !document.documentElement.classList.contains('is-theme-switching') && !document.querySelector('#details').hidden", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                capture("detail-dark-maximized");
+                button("muse-theme")->click();
+                button("muse-maximize")->click();
+                hub->resize(440, 720);
+                phase = 28;
+            });
+        } else if (phase == 28) {
+            probe(R"JS((() => {
+                const page = document.querySelector('#details');
+                if (!page || page.hidden || window.innerWidth > 500 || document.documentElement.dataset.theme !== 'light') return {};
+                const br = page.querySelector('[data-back]').getBoundingClientRect();
+                const mr = page.querySelector('.detail-media').getBoundingClientRect();
+                const ir = page.querySelector('.detail-info').getBoundingClientRect();
+                return {
+                    backLeft: Math.round(br.left),
+                    stacked: mr.bottom <= ir.top + 1,
+                    fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(record.value("backLeft").toInt() <= 48, "narrow detail page keeps back button at top-left");
+                check(record.value("stacked").toBool(), "narrow detail page stacks preview above info panel");
+                check(record.value("fits").toBool(), "narrow detail page has no horizontal overflow");
+                capture("detail-light-narrow");
+                hub->evaluate("document.querySelector('#details [data-back]').click()");
+                hub->resize(1100, 720);
+                phase = 29;
+            });
+        } else if (phase == 29) {
+            probe("!!document.querySelector('#gallery [data-package=\"io.muse.legacy-sample\"]') && !document.querySelector('#wallpapers').hidden", [&](const QVariant& value) {
+                if (!value.toBool()) return;
+                hub->evaluate("document.querySelector('#gallery [data-package=\"io.muse.legacy-sample\"]').click()");
+                phase = 30;
+            });
+        } else if (phase == 30) {
+            probe(R"JS((() => {
+                const page = document.querySelector('#details');
+                if (!page || page.hidden || page.querySelector('.detail-id')?.textContent !== 'io.muse.legacy-sample') return {};
+                return {
+                    author: page.querySelector('[data-detail-author]')?.textContent,
+                    version: page.querySelector('[data-detail-version]')?.textContent,
+                    description: page.querySelector('[data-detail-description]')?.textContent
+                };
+            })())JS", [&](const QVariant& value) {
+                const auto record = value.toMap();
+                if (record.isEmpty()) return;
+                check(record.value("author").toString() == "未署名"
+                    && record.value("version").toString() == "—"
+                    && record.value("description").toString() == "暂无描述",
+                    "legacy package without optional metadata displays clean placeholders");
                 timer.stop();
                 app.exit(failures ? 1 : 0);
             });

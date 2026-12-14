@@ -180,8 +180,15 @@ inline void scanPackages(const files::path& root, std::vector<Package>& packages
                         card["sizeProfiles"] = manifest["sizeProfiles"];
                     }
                 }
-                const auto version = manifest.find("version");
-                if (version != manifest.end() && version->is_string()) card["version"] = *version;
+                const auto copyOptionalText = [&](const char* field, size_t limit) {
+                    const auto it = manifest.find(field);
+                    if (it == manifest.end() || !it->is_string()) return;
+                    const auto text = QString::fromStdString(it->get<std::string>()).trimmed();
+                    if (!text.isEmpty()) card[field] = text.left(static_cast<qsizetype>(limit)).toStdString();
+                };
+                copyOptionalText("version", 64);
+                copyOptionalText("author", 128);
+                copyOptionalText("description", 1024);
                 packages.push_back({directory, entry, std::move(card), widgetSize});
             } catch (const Json::exception&) {
                 continue;

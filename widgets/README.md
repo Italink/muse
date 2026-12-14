@@ -10,7 +10,7 @@
 
 用 Agent 创作时，在 muse 项目中指定 [muse-widget skill](../.agents/skills/muse-widget/SKILL.md)，说明想要的挂件效果和可调参数。
 
-`widget.json` 使用 UTF-8。`schemaVersion` 和 `bridgeVersion` 均为整数 `1`，`id` 采用小写反向域名，`name` 是显示名，`entry` 是包内相对 HTML 路径。`size.width` 为 180–640 的整数，`size.height` 为 64–600 的整数，按 96 DPI 下的逻辑像素声明。可选 `version` 与 Wallpaper Package 一致。
+`widget.json` 使用 UTF-8。`schemaVersion` 和 `bridgeVersion` 均为整数 `1`，`id` 采用小写反向域名，`name` 是显示名，`entry` 是包内相对 HTML 路径。`size.width` 为 180–640 的整数，`size.height` 为 64–600 的整数，按 96 DPI 下的逻辑像素声明。可选 `version`、`author`、`description` 与 Wallpaper Package 一致。
 
 用 `thumbnail` 声明包内 PNG、JPEG 或 WebP 缩略图，建议用 640 × 360、至多 256 KiB 的预览截图。Hub 在「挂件」Tab 和顶部当前挂件区显示同一张图。省略或读图失败时使用默认封面。
 

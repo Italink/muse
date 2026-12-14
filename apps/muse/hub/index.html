@@ -39,7 +39,7 @@
     <header class="page-heading">
       <div class="page-identity">
         <span class="page-symbol"><svg class="icon" aria-hidden="true"><use id="page-symbol-use" href="#icon-wall"/></svg></span>
-        <div><h1 id="page-title">壁纸库</h1><p id="page-subtitle">让声音成为桌面的风景</p></div>
+        <h1 id="page-title">壁纸库</h1>
       </div>
       <div class="page-actions">
         <span id="engine-state" class="engine-state" data-tone="loading" role="status"><i></i><span>正在连接音频</span></span>
@@ -78,8 +78,8 @@
           <button id="audio-settings-link" class="audio-card" type="button">
             <span class="audio-symbol"><svg class="icon" aria-hidden="true"><use href="#icon-audio"/></svg></span>
             <span class="audio-card-copy">
-              <strong id="audio-card-title">系统输出采集</strong>
-              <span id="audio-card-subtitle">正在连接音频…</span>
+              <strong id="audio-card-title">系统输出</strong>
+              <span id="audio-card-subtitle">正在连接…</span>
             </span>
             <svg class="icon audio-card-arrow" aria-hidden="true"><use href="#icon-arrow"/></svg>
           </button>
@@ -103,19 +103,17 @@
           <div id="library-empty" class="library-hint" hidden>
             <svg class="icon" aria-hidden="true"><use href="#icon-audio"/></svg>
             <strong id="library-empty-title">暂无内容</strong>
-            <p id="library-empty-desc">尝试清除搜索词，或在设置中打开本地内容目录添加作品</p>
+            <p id="library-empty-desc">清空搜索，或在设置中打开本地目录</p>
           </div>
         </div>
       </section>
     </section>
 
     <section id="details" class="detail-page" aria-label="壁纸详情" hidden>
-      <header class="settings-header detail-header">
+      <header class="detail-topbar">
         <button class="back" data-back type="button"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"/></svg><span>返回</span></button>
-        <div id="detail-heading-slot" class="settings-title-block"></div>
-        <div id="detail-action-slot" class="settings-actions"></div>
       </header>
-      <div id="wallpaper-detail"></div>
+      <div id="wallpaper-detail" class="detail-layout"></div>
     </section>
 
     <section id="settings" class="settings-page" aria-label="壁纸设置" hidden>
@@ -142,7 +140,7 @@
         </div>
       </div>
 
-      <p id="widget-edit-tip" class="settings-status" data-tone="info" hidden>在桌面双击或右键单击挂件可进入编辑态，拖动四角即可自由缩放尺寸。</p>
+      <p id="widget-edit-tip" class="settings-status" data-tone="info" hidden>双击或右键挂件可调整位置与尺寸</p>
       <p id="audio-status" class="settings-status" data-tone="info" role="status" hidden></p>
       <p id="media-status" class="settings-status" data-tone="info" role="status" hidden></p>
       <p id="widget-status" class="settings-status" data-tone="warning" role="status" hidden></p>
@@ -155,101 +153,88 @@
         <button id="app-settings-back" class="back" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"/></svg><span>返回</span></button>
         <div class="settings-title-block">
           <h1 id="app-settings-title">muse 设置</h1>
-          <p class="settings-subtitle">桌面常驻、音频输入与本地内容管理</p>
         </div>
       </header>
 
-      <section class="settings-section" aria-labelledby="appearance-heading">
-        <h2 id="appearance-heading" class="settings-group-title">外观</h2>
-        <div class="settings-controls">
-          <div class="field is-segmented">
-            <div class="field-copy">
-              <span class="field-label">界面主题</span>
-              <span class="field-desc">同步应用于 Hub 窗口、系统托盘菜单与桌面挂件工具栏（快捷键 Alt+T）</span>
-            </div>
-            <div class="control control-end">
-              <div class="segmented" role="group" aria-label="界面主题">
-                <button id="theme-light" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>浅色</button>
-                <button id="theme-dark" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-moon"/></svg>深色</button>
+      <div class="app-settings-grid">
+        <div class="settings-column">
+          <section class="settings-section" aria-labelledby="appearance-heading">
+            <h2 id="appearance-heading" class="settings-group-title">外观</h2>
+            <div class="settings-controls">
+              <div class="field is-segmented">
+                <span class="field-label">界面主题</span>
+                <div class="control control-end">
+                  <div class="segmented" role="group" aria-label="界面主题" title="快捷键 Alt+T">
+                    <button id="theme-light" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>浅色</button>
+                    <button id="theme-dark" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-moon"/></svg>深色</button>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <section class="settings-section" aria-labelledby="desktop-heading">
-        <h2 id="desktop-heading" class="settings-group-title">桌面与常驻</h2>
-        <div class="settings-controls">
-          <div class="field is-boolean">
-            <div class="field-copy">
-              <label for="pause-on-fullscreen" class="field-label">全屏时自动暂停壁纸</label>
-              <span class="field-desc">壁纸所在屏幕运行全屏游戏或视频时暂停壁纸渲染，不影响音乐与可见挂件</span>
+          <section class="settings-section" aria-labelledby="desktop-heading">
+            <h2 id="desktop-heading" class="settings-group-title">桌面</h2>
+            <div class="settings-controls">
+              <div class="field is-boolean">
+                <label for="pause-on-fullscreen" class="field-label">全屏时自动暂停壁纸</label>
+                <div class="control control-end"><input id="pause-on-fullscreen" type="checkbox" role="switch" disabled></div>
+              </div>
+              <div class="field is-boolean">
+                <label for="login-startup" class="field-label">开机自启（驻留托盘）</label>
+                <div class="control control-end"><input id="login-startup" type="checkbox" role="switch" disabled></div>
+              </div>
+              <div id="login-startup-notice-row" class="notice-row" hidden>
+                <p id="login-startup-status" class="settings-status" data-tone="warning" role="status"></p>
+                <button id="open-startup-apps" class="quiet-button compact-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg>打开系统启动应用</button>
+              </div>
             </div>
-            <div class="control control-end"><input id="pause-on-fullscreen" type="checkbox" role="switch" disabled></div>
-          </div>
-          <div class="field is-boolean">
-            <div class="field-copy">
-              <label for="login-startup" class="field-label">开机自启（登录后驻留托盘）</label>
-              <span class="field-desc">登录 Windows 后静默恢复上次壁纸与挂件，不弹出 Hub 窗口</span>
-            </div>
-            <div class="control control-end"><input id="login-startup" type="checkbox" role="switch" disabled></div>
-          </div>
-          <div id="login-startup-notice-row" class="notice-row" hidden>
-            <p id="login-startup-status" class="settings-status" data-tone="warning" role="status"></p>
-            <button id="open-startup-apps" class="quiet-button compact-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg>打开系统启动应用</button>
-          </div>
+          </section>
         </div>
-      </section>
 
-      <section id="capture-section" class="settings-section" aria-labelledby="capture-heading">
-        <h2 id="capture-heading" class="settings-group-title">音频采集与声部分离</h2>
-        <div class="settings-controls">
-          <div class="field">
-            <div class="field-copy">
-              <label for="capture-mode" class="field-label">采集模式</label>
-              <span class="field-desc">系统输出监听电脑播放声音；混合采集同时并入麦克风输入</span>
+        <div class="settings-column">
+          <section id="capture-section" class="settings-section" aria-labelledby="capture-heading">
+            <h2 id="capture-heading" class="settings-group-title">音频采集</h2>
+            <div class="settings-controls">
+              <div class="field">
+                <label for="capture-mode" class="field-label">采集模式</label>
+                <div class="control">
+                  <select id="capture-mode" disabled>
+                    <option value="output">系统输出</option>
+                    <option value="mixed">混合采集（输出 + 输入）</option>
+                  </select>
+                  <button id="reconnect-audio" class="quiet-button compact-button" type="button" title="重新连接音频采集"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>重连</button>
+                </div>
+              </div>
+              <p id="capture-status" class="settings-status" data-tone="error" role="alert" hidden></p>
+              <div class="field is-readonly">
+                <span class="field-label">声部分离（Stems）</span>
+                <div class="control control-end"><span id="stems-info" class="info-pill">检测中…</span></div>
+              </div>
             </div>
-            <div class="control">
-              <select id="capture-mode" disabled>
-                <option value="output">系统输出</option>
-                <option value="mixed">混合采集（输出 + 输入）</option>
-              </select>
-              <button id="reconnect-audio" class="quiet-button compact-button" type="button" title="重新连接音频采集"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>重连</button>
-            </div>
-          </div>
-          <p id="capture-status" class="settings-status" data-tone="error" role="alert" hidden></p>
-          <div class="field is-readonly">
-            <div class="field-copy">
-              <span class="field-label">声部分离（Stems）</span>
-              <span class="field-desc">按人声、鼓、贝斯或伴奏驱动壁纸频谱</span>
-            </div>
-            <div class="control control-end"><span id="stems-info" class="info-pill">检测中…</span></div>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <section class="settings-section" aria-labelledby="local-heading">
-        <h2 id="local-heading" class="settings-group-title">本地内容与本机控制</h2>
-        <div class="settings-controls">
-          <div class="field is-action-row">
-            <div class="field-copy">
-              <span class="field-label">本地壁纸与挂件目录</span>
-              <span id="data-dir-path" class="field-desc">放入自定义 Wallpaper Package 或 Widget Package 后点击重新扫描即可加载</span>
+          <section class="settings-section" aria-labelledby="local-heading">
+            <h2 id="local-heading" class="settings-group-title">本地与控制</h2>
+            <div class="settings-controls">
+              <div class="field is-action-row">
+                <div class="field-copy">
+                  <span class="field-label">本地内容目录</span>
+                  <span id="data-dir-path" class="field-desc" hidden></span>
+                </div>
+                <div class="control control-end action-button-group">
+                  <button id="open-data-dir" class="quiet-button compact-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>打开目录</button>
+                  <button id="reload-packages" class="quiet-button compact-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>重新扫描</button>
+                </div>
+              </div>
+              <div class="field is-readonly">
+                <span class="field-label">本机 MCP</span>
+                <div class="control control-end"><span id="mcp-info" class="info-pill">检测中…</span></div>
+              </div>
             </div>
-            <div class="control control-end action-button-group">
-              <button id="open-data-dir" class="quiet-button compact-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>打开目录</button>
-              <button id="reload-packages" class="quiet-button compact-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>重新扫描</button>
-            </div>
-          </div>
-          <div class="field is-readonly">
-            <div class="field-copy">
-              <span class="field-label">内置本机 MCP Server</span>
-              <span class="field-desc">仅监听本机回环地址，供 Agent 直接安装、预览与调试作品</span>
-            </div>
-            <div class="control control-end"><span id="mcp-info" class="info-pill">检测中…</span></div>
-          </div>
+          </section>
         </div>
-      </section>
+      </div>
     </section>
   </main>
   <div id="context-menu" class="context-menu" role="menu" aria-label="快捷操作" hidden></div>

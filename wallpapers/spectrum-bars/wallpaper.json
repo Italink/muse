@@ -4,6 +4,8 @@
   "id": "io.muse.spectrum-bars",
   "name": "壁纸示例",
   "version": "1.3.0",
+  "author": "italink",
+  "description": "电影感氛围背景与实时音频频谱壁纸，支持自动封面提色、对称镜像频谱、曲目信息与同步歌词展示。",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",
   "settings": [
