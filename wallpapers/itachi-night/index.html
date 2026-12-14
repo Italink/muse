@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>宇智波鼬 · 月夜凝视</title>
+  <link rel="stylesheet" href="wallpaper.css">
+</head>
+<body>
+  <div id="scene-stage" aria-hidden="true">
+    <img id="poster" src="assets/poster.webp" alt="">
+    <video id="vid-a" src="assets/state-a-loop.webm" muted loop playsinline preload="auto"></video>
+    <video id="vid-b" src="assets/state-b-awakening.webm" muted playsinline preload="auto"></video>
+    <canvas id="bg-canvas"></canvas>
+    <div id="vignette-layer"></div>
+  </div>
+
+  <canvas id="atmosphere" aria-hidden="true"></canvas>
+
+  <main id="void-stage" class="is-idle" aria-live="polite">
+    <div id="idle-clock" class="is-hidden" aria-hidden="true">
+      <div id="clock-time">00:00</div>
+      <div id="clock-date"></div>
+    </div>
+    <div id="media-zone" class="is-hidden">
+      <div id="spine-rail" aria-hidden="true">
+        <span id="spine-pip"></span>
+      </div>
+      <div id="media-content">
+        <div id="plaque" class="is-empty">
+          <div id="track-title"></div>
+          <div id="track-artist"></div>
+        </div>
+        <div id="lyrics-zone">
+          <p id="lyric-current" class="lyric-line lyric-current is-blank"></p>
+        </div>
+      </div>
+    </div>
+    <div id="spectrum-zone">
+      <canvas id="spectrum"></canvas>
+      <canvas id="spectrum-gl"></canvas>
+    </div>
+  </main>
+
+  <canvas id="lyric-fx" aria-hidden="true"></canvas>
+
+  <script src="scene-settings.js"></script>
+  <script src="offline-video.js"></script>
+  <script src="atmosphere.js"></script>
+  <script src="lyric-dissolve.js"></script>
+  <script src="media-lyrics.js"></script>
+  <script src="shader-silver.js"></script>
+  <script src="shader-blade.js"></script>
+  <script src="shader-mist.js"></script>
+  <script src="spectrum-webgl.js"></script>
+  <script src="wallpaper.js"></script>
+</body>
+</html>
