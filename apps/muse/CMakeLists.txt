@@ -61,7 +61,27 @@ if(BUILD_TESTING AND TARGET muse::Stems)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
-add_custom_target(museAppAssets ALL
+option(MUSE_BUNDLE_FFMPEG "Bundle local ffmpeg executable with the muse desktop application" ${WIN32})
+set(MUSE_FFMPEG_EXECUTABLE "" CACHE FILEPATH "Optional local ffmpeg executable to bundle instead of downloading")
+set(MUSE_BUNDLED_FFMPEG_EXECUTABLE "")
+set(MUSE_BUNDLED_FFMPEG_LICENSE_DIR "")
+set(MUSE_BUNDLED_FFMPEG_VERSION "")
+if(MUSE_BUNDLE_FFMPEG)
+    if(MUSE_FFMPEG_EXECUTABLE)
+        if(NOT EXISTS "${MUSE_FFMPEG_EXECUTABLE}")
+            message(FATAL_ERROR "MUSE_FFMPEG_EXECUTABLE must point to an existing ffmpeg executable: ${MUSE_FFMPEG_EXECUTABLE}")
+        endif()
+        set(MUSE_BUNDLED_FFMPEG_EXECUTABLE "${MUSE_FFMPEG_EXECUTABLE}")
+        set(MUSE_BUNDLED_FFMPEG_VERSION "custom")
+    elseif(WIN32)
+        include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/FetchFfmpeg.cmake")
+        muse_fetch_ffmpeg()
+    else()
+        message(FATAL_ERROR "Set MUSE_FFMPEG_EXECUTABLE when MUSE_BUNDLE_FFMPEG=ON on non-Windows platforms")
+    endif()
+endif()
+
+set(muse_app_asset_commands
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/hub" "${app_output}/hub"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars" "${app_output}/wallpapers/spectrum-bars"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/widgets/now-playing" "${app_output}/widgets/now-playing"
@@ -76,10 +96,34 @@ add_custom_target(museAppAssets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/docs/agents" "${app_output}/docs/agents"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/docs/adr" "${app_output}/docs/adr"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/docs/muse-mcp.md" "${app_output}/docs/muse-mcp.md"
+)
+if(MUSE_BUNDLED_FFMPEG_EXECUTABLE)
+    if(WIN32)
+        set(muse_ffmpeg_target_name "ffmpeg.exe")
+    else()
+        set(muse_ffmpeg_target_name "ffmpeg")
+    endif()
+    list(APPEND muse_app_asset_commands
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MUSE_BUNDLED_FFMPEG_EXECUTABLE}" "${app_output}/${muse_ffmpeg_target_name}"
+    )
+    if(MUSE_BUNDLED_FFMPEG_LICENSE_DIR AND IS_DIRECTORY "${MUSE_BUNDLED_FFMPEG_LICENSE_DIR}")
+        list(APPEND muse_app_asset_commands
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${MUSE_BUNDLED_FFMPEG_LICENSE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-licenses"
+        )
+    endif()
+endif()
+add_custom_target(museAppAssets ALL
+    ${muse_app_asset_commands}
     VERBATIM
 )
 add_dependencies(museApp museAppAssets)
 install(TARGETS museApp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(MUSE_BUNDLED_FFMPEG_EXECUTABLE)
+    install(PROGRAMS "${MUSE_BUNDLED_FFMPEG_EXECUTABLE}" DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME "${muse_ffmpeg_target_name}")
+endif()
+if(MUSE_BUNDLED_FFMPEG_LICENSE_DIR AND IS_DIRECTORY "${MUSE_BUNDLED_FFMPEG_LICENSE_DIR}")
+    install(DIRECTORY "${MUSE_BUNDLED_FFMPEG_LICENSE_DIR}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/muse/FFmpeg")
+endif()
 install(DIRECTORY hub DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars" DESTINATION "${CMAKE_INSTALL_BINDIR}/wallpapers")
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/widgets/now-playing" DESTINATION "${CMAKE_INSTALL_BINDIR}/widgets")

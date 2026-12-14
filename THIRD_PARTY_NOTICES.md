@@ -22,4 +22,4 @@
 | Feather Icons（Hub 部分 SVG 图标） | MIT | [`apps/muse/hub/THIRD_PARTY_NOTICES.md`](apps/muse/hub/THIRD_PARTY_NOTICES.md) |
 | ZCOOL XiaoWei 站酷小薇体（`wallpapers/rain-glass`） | SIL OFL-1.1 | [`wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt`](wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt) |
 | Microsoft Visual C++ Runtime / DirectX Shader Compiler | Microsoft / UIUC-NCSA | 见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
-| 外部 FFmpeg（离线渲染按需调用，不随包捆绑） | LGPL / GPL（取决于用户本机版本） | 见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
+| FFmpeg 9.1（`GyanD/codexffmpeg essentials_build`，随 Windows 应用发布携带） | GPL-3.0 | 随发行包 `licenses/FFmpeg/` 分发，详见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |

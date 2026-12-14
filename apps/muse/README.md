@@ -16,7 +16,7 @@ ctest --test-dir build/muse-qt --output-on-failure
 
 也可先设置环境变量 `MUSE_QT_ROOT`（或 `QTDIR`）指向 Qt 6.12.1 安装目录，再省略 `-QtRoot`。
 
-脚本校验 Qt 正式版本，下载并核对 nlohmann/json，通过 `windeployqt` 部署 Qt、WebEngine 子进程、资源和 MSVC Runtime。不再需要 WebView2 SDK 或 Evergreen Runtime。运行和分发时保留完整部署目录，不能只复制 EXE。
+脚本校验 Qt 正式版本，下载并核对 nlohmann/json 与固定版本的 FFmpeg 9.1（支持传 `-Ffmpeg <ffmpeg.exe>` 覆盖或通过 `-DMUSE_BUNDLE_FFMPEG=OFF` 关闭），通过 `windeployqt` 部署 Qt、WebEngine 子进程、资源和 MSVC Runtime，并将 `ffmpeg.exe` 部署到 `muse.exe` 同级目录。不再需要 WebView2 SDK 或 Evergreen Runtime。运行和分发时保留完整部署目录，不能只复制 EXE。
 
 可选分轨构建传入 `-StemBundle <模型包路径>`；包内应包含 `manifest.json`、模型与权重、`runtime/onnxruntime.dll`、`runtime/DirectML.dll` 及相关许可。混音不加载模型，选择声部后按需启动 Stems，支持低延迟、平衡、质量预设。
 
@@ -79,4 +79,4 @@ Windows 桌面层暂时不可用时提供普通窗口预览，每五秒尝试恢
 .\tools\package-muse.ps1 -QtRoot <Qt 6.12.1 MSVC x64 安装目录>
 ```
 
-可传 `-StemBundle` 生成分轨版。ZIP 包含 Qt Runtime、WebEngine 子进程和资源、本地内容、构建源码、主要许可、实际 Qt SBOM 及对应 WebEngine 官方文档包中的第三方 Attributions。`build-info.json` 记录 Qt 版本和 WebEngine DLL SHA256，下载旁的 `.sha256` 校验整个 ZIP。
+可传 `-StemBundle` 生成分轨版，或传 `-Ffmpeg <ffmpeg.exe>` 覆盖默认随包携带的 FFmpeg 9.1。ZIP 包含 Qt Runtime、WebEngine 子进程和资源、随包 `ffmpeg.exe`、本地内容、构建源码、主要许可（含 `licenses/FFmpeg/`）、实际 Qt SBOM 及对应 WebEngine 官方文档包中的第三方 Attributions。`build-info.json` 记录 Qt 版本、WebEngine DLL SHA256 与 `ffmpeg.exe` 版本/SHA256，下载旁的 `.sha256` 校验整个 ZIP。

@@ -2,6 +2,7 @@ param(
     [string]$OutputDirectory,
     [string]$Ninja,
     [string]$StemBundle,
+    [string]$Ffmpeg,
     [string]$QtRoot = $(if ($env:MUSE_QT_ROOT) { $env:MUSE_QT_ROOT } else { $env:QTDIR })
 )
 
@@ -21,6 +22,11 @@ if ($Ninja) { $buildOptions.Ninja = $Ninja }
 if ($StemBundle) {
     $profile = 'stems'
     $buildOptions.StemBundle = $StemBundle
+}
+if ($Ffmpeg) {
+    if (-not (Test-Path -LiteralPath $Ffmpeg -PathType Leaf)) { throw "Ffmpeg executable not found: $Ffmpeg" }
+    $Ffmpeg = (Resolve-Path -LiteralPath $Ffmpeg).Path
+    $buildOptions.Ffmpeg = $Ffmpeg
 }
 
 $revision = git -C $repository rev-parse HEAD
@@ -64,16 +70,37 @@ try {
             Copy-Item -LiteralPath $cached -Destination $downloads
         }
     }
+    if (-not $Ffmpeg) {
+        $ffmpegArchiveName = 'ffmpeg-9.1-essentials_build.7z'
+        $ffmpegHash = '835B9A733445BA7A56A37A26CF7BDE84E2F3CE7DA2A8EC984276BB2ABB1B922C'
+        foreach ($cache in @(
+            "build/muse-qt/_deps/ffmpeg/$ffmpegArchiveName",
+            "build/offline-verify/_deps/ffmpeg/$ffmpegArchiveName",
+            "build/muse-qt-stems/_deps/ffmpeg/$ffmpegArchiveName",
+            "build/muse-qt/dependencies/$ffmpegArchiveName"
+        )) {
+            $cachedFfmpeg = Join-Path $repository $cache
+            if ((Test-Path -LiteralPath $cachedFfmpeg -PathType Leaf) -and (Get-FileHash -LiteralPath $cachedFfmpeg).Hash -eq $ffmpegHash) {
+                $ffmpegTargetDir = (New-Item -ItemType Directory -Path (Join-Path $build '_deps/ffmpeg') -Force).FullName
+                Copy-Item -LiteralPath $cachedFfmpeg -Destination (Join-Path $ffmpegTargetDir $ffmpegArchiveName) -Force
+                break
+            }
+        }
+    }
     & (Join-Path $source 'tools/build-muse.ps1') -BuildDirectory $build @buildOptions | Out-Host
 
     $app = Join-Path $build 'apps/muse/Release'
     $exe = Join-Path $app 'muse.exe'
-    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
-    try {
-        $reader.BaseStream.Position = 0x3c
-        $reader.BaseStream.Position = $reader.ReadInt32() + 4
-        if ($reader.ReadUInt16() -ne 0x8664) { throw 'Build the preview with an x64 MSVC toolchain.' }
-    } finally { $reader.Dispose() }
+    $bundledFfmpeg = Join-Path $app 'ffmpeg.exe'
+    if (-not (Test-Path -LiteralPath $bundledFfmpeg -PathType Leaf)) { throw 'Bundled ffmpeg.exe is missing from the release staging directory.' }
+    foreach ($binary in @($exe, $bundledFfmpeg)) {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($binary))
+        try {
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadInt32() + 4
+            if ($reader.ReadUInt16() -ne 0x8664) { throw "Expected an x64 Windows PE executable: $binary" }
+        } finally { $reader.Dispose() }
+    }
 
     $package = (New-Item -ItemType Directory -Path (Join-Path $stage 'package')).FullName
     Get-ChildItem -LiteralPath $app | Copy-Item -Destination $package -Recurse
@@ -95,6 +122,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/fftw3/AUTHORS') -Destination (Join-Path $licenses 'FFTW-AUTHORS')
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/stb_vorbis/LICENSE') -Destination (Join-Path $licenses 'stb_vorbis-LICENSE')
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/nlohmann-json/LICENSE.MIT') -Destination (Join-Path $licenses 'nlohmann-json-LICENSE.MIT')
+    $ffmpegLicenses = Join-Path $build 'apps/muse/ffmpeg-licenses'
+    if (Test-Path -LiteralPath $ffmpegLicenses -PathType Container) {
+        Copy-Item -LiteralPath $ffmpegLicenses -Destination (Join-Path $licenses 'FFmpeg') -Recurse
+    } elseif (-not $Ffmpeg) {
+        throw 'Bundled FFmpeg license files are missing from build output.'
+    }
     Copy-Item -LiteralPath (Join-Path $source '3rdparty/qt-release') -Destination (Join-Path $licenses 'Qt') -Recurse
     $sbomSource = Join-Path $QtRoot 'sbom'
     if (Test-Path -LiteralPath $sbomSource -PathType Container) {
@@ -117,6 +150,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $build 'dependencies/json.hpp') -Destination (Join-Path $source '3rdparty/nlohmann-json/json.hpp')
     $sourceArchive = Join-Path $package 'muse-source.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($source, $sourceArchive)
+    $packagedFfmpeg = Join-Path $package 'ffmpeg.exe'
+    $ffmpegVersionLine = ((& $packagedFfmpeg -version 2>&1) | Select-Object -First 1).ToString().Trim()
+    if ($LASTEXITCODE -or -not $ffmpegVersionLine) { throw 'Bundled ffmpeg.exe failed version check.' }
     [ordered]@{
         revision = $revision
         workingTreeDirty = [bool]$changes
@@ -127,6 +163,8 @@ try {
         qtWebEngineVersion = (Get-Item -LiteralPath (Join-Path $package 'Qt6WebEngineCore.dll')).VersionInfo.FileVersion
         qtWebEngineSha256 = (Get-FileHash -LiteralPath (Join-Path $package 'Qt6WebEngineCore.dll')).Hash
         qtWebEngineExtension = (Get-Content -LiteralPath (Join-Path $licenses 'Qt/WebEngine-Attributions/provenance.json') -Raw | ConvertFrom-Json).version
+        ffmpegVersion = $ffmpegVersionLine
+        ffmpegSha256 = (Get-FileHash -LiteralPath $packagedFfmpeg -Algorithm SHA256).Hash
         sourceSha256 = (Get-FileHash -LiteralPath $sourceArchive -Algorithm SHA256).Hash
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package 'build-info.json') -Encoding UTF8
 

@@ -43,7 +43,7 @@ description: 为 muse 执行离线渲染（Offline Rendering），将本地音�
 2. 以合理间隔（分析与准备期约 `1–2 s`，逐帧渲染与无损拼接封装期约 `2–4 s`；支持硬件编码与自适应多 Worker 并行，长曲目 `1080p 60fps` 导出通常显著快于实时）持续轮询 `muse_get_render_status`（携带 `jobId`），跟踪阶段演进与聚合帧进度（`currentFrame / totalFrames`）：
    `decoding` → `stems`（仅非 `mix` 时）→ `analyzing` → `preparing` → `rendering` → `muxing` → 终态（`completed` / `failed` / `cancelled`）。
 3. 遇到致命错误（`stage === "failed"` 或启动被拒）时停止轮询，清晰向用户汇报 `error`、`diagnostics` 与修复步骤，重点区分：
-   - **缺失本地 `ffmpeg`**：宿主依次查找 `<appDir>/ffmpeg.exe` → `<appDir>/tools/ffmpeg.exe` → `MUSE_FFMPEG_PATH` → 系统 `PATH`，无回退编码器；指引用户放置 `ffmpeg.exe` 或配置路径。
+   - **缺失本地 `ffmpeg`**：Windows 发行包默认随包携带 `<appDir>/ffmpeg.exe`；宿主依次查找 `<appDir>/ffmpeg.exe` → `<appDir>/tools/ffmpeg.exe` → `MUSE_FFMPEG_PATH` → 系统 `PATH`，无回退编码器。若目录中缺失，指引用户保留随包 `ffmpeg.exe` 或配置路径。
    - **不支持宿主帧时钟（Frame Clock）**：目标壁纸或挂件未在 `ready.capabilities.frameClock` 声明 `true`，宿主直接拒绝；指引按 `muse-wallpaper` / `muse-widget` 规范接入帧时钟。
    - **目标已存在未授权覆盖 / 缺少分轨模型包 / 单帧超时**：对照 [references/render-reference.md](references/render-reference.md) 的排错矩阵给出精确处置建议。
 

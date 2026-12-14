@@ -27,9 +27,10 @@
   - 由 `windeployqt` 随 Qt WebEngine / Qt Quick 渲染后端按需部署。`dxcompiler.dll` 源自 Microsoft DirectXShaderCompiler（UIUC / NCSA / Apache-2.0 with LLVM Exception），`d3dcompiler_47.dll` 与 `dxil.dll` 属于 Microsoft Windows SDK 可再分发组件（Microsoft 专有许可）。
 - **Zstandard 1.5.7 与 ICU（仅源码自建 Qt 的 Algorithm Console 需要时）**
   - 官方 Qt 6.12.1 正式版 `muse` 包不依赖外部 `zstd.dll`。若本机源码构建的 Qt `Qt6Core.dll` 动态依赖 Zstandard 或 ICU，`tools/deploy-qt.ps1` 会递归收集相关 DLL，并随包附带 [`3rdparty/zstd-runtime/LICENSE`](../3rdparty/zstd-runtime/LICENSE)（BSD-3-Clause）及 Qt 源码树中的 `Unicode-3.0.txt` 等许可文件。
-- **FFmpeg（离线渲染外部工具，不随包捆绑）**
-  - `apps/muse/FfmpegMuxer.cpp` 在离线渲染导出 MP4 时按需调用用户本机提供的外部 `ffmpeg.exe`（依次检查应用目录、`tools/ffmpeg.exe`、`MUSE_FFMPEG_PATH` 与系统 `PATH`），**仓库与默认发行包均不捆绑 FFmpeg 二进制**。
-  - 若第三方再分发者在发行包中额外捆绑含 `libx264` 等 GPL 编码器的 `ffmpeg.exe`，须自行履行 FFmpeg 与相关编码器的开源源码义务及编解码专利合规义务。
+- **FFmpeg 9.1（`GyanD/codexffmpeg essentials_build`，`GPL-3.0`，随 Windows 应用发布携带）**
+  - Windows 构建与发行包通过 `apps/muse/cmake/FetchFfmpeg.cmake` 从官方推荐 Windows 构建来源 `GyanD/codexffmpeg` 固定发布版 `9.1`（`https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z`，SHA256 `835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c`）获取并校验静态单文件 `ffmpeg.exe`，随应用部署至与 `muse.exe` 同级的根目录，供 Hub 视频导出与 MCP 离线渲染开箱即用。
+  - `apps/muse/FfmpegMuxer.cpp` 优先调用随包携带的 `<appDir>/ffmpeg.exe`（仍支持 `<appDir>/tools/ffmpeg.exe`、`MUSE_FFMPEG_PATH` 与系统 `PATH` 覆盖）。完整 GPLv3 许可原文与构建配置/上游源码提交记录随发行包保留在 `licenses/FFmpeg/FFmpeg-LICENSE` 与 `licenses/FFmpeg/FFmpeg-README.txt`（CMake 安装产物保留在 `share/licenses/muse/FFmpeg/`）。
+  - 对应 FFmpeg 上游源码提交记录于 `FFmpeg-README.txt`（`https://github.com/FFmpeg/FFmpeg/commit/74e4393595`）。对外公开发行含 `libx264` 等编码器的 FFmpeg 二进制时，请遵守 GPLv3 源码提供义务及所在司法辖区的编解码专利合规要求。
 
 ## 3. 可选 Stems 分轨模块依赖（`engine/musestems`）
 
@@ -70,5 +71,5 @@
 ---
 
 **发行包内许可证位置**：
-- `muse` Windows 预览 ZIP：根目录 `LICENSE`、第三方许可位于 `licenses/`（Qt 许可与 SBOM 位于 `licenses/Qt/`），对应源码归档为 `muse-source.zip`；Stems 模型与 Runtime 许可位于 `stems/`。
+- `muse` Windows 预览 ZIP：根目录 `LICENSE`、第三方许可位于 `licenses/`（Qt 许可与 SBOM 位于 `licenses/Qt/`，FFmpeg 许可与构建说明位于 `licenses/FFmpeg/`），对应源码归档为 `muse-source.zip`；Stems 模型与 Runtime 许可位于 `stems/`。
 - SDK / Algorithm Console 发行包（`cmake --install` / `tools/package.ps1`）：`share/licenses/muse/`。

@@ -824,7 +824,7 @@ function renderExportContext() {
   }
 
   if (!exportInfoState.ffmpegAvailable) {
-    setBanner(exportEnvBanner, '未检测到本地 ffmpeg，暂无法导出 MP4（可将 ffmpeg.exe 放到程序目录、配置 MUSE_FFMPEG_PATH 或加入系统 PATH）。', 'error');
+    setBanner(exportEnvBanner, '未检测到随包或本机 ffmpeg，暂无法导出 MP4（请保留程序目录中的 ffmpeg.exe，或配置 MUSE_FFMPEG_PATH / 加入系统 PATH）。', 'error');
     exportEnvBanner.hidden = false;
   } else if (exportInfoState.wallpaperReady && !exportInfoState.wallpaperFrameClock) {
     setBanner(exportEnvBanner, '当前壁纸未接入宿主帧时钟（Frame Clock），无法用于确定性离线视频导出。', 'warning');

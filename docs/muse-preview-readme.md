@@ -4,7 +4,7 @@
 
 在 Windows 11 x64 上把 ZIP 解压到普通文件夹，保留 `muse.exe` 旁的 `hub/`、`wallpapers/` 和 `widgets/`，双击 `muse.exe`。「壁纸示例」使用默认输出设备的声音，播放音乐即可看到频谱。
 
-Qt 6.12.1、Qt WebEngine 和 MSVC Runtime 已随包部署，无需安装 WebView2。请保留 EXE 旁的全部 DLL、`QtWebEngineProcess.exe`、`platforms/`、`resources/` 与 `translations/`，不要只复制 EXE。
+Qt 6.12.1、Qt WebEngine、FFmpeg 9.1 与 MSVC Runtime 已随包部署，无需安装 WebView2 或额外配置 FFmpeg。请保留 EXE 旁的全部 DLL、`QtWebEngineProcess.exe`、`ffmpeg.exe`、`platforms/`、`resources/` 与 `translations/`，不要只复制 EXE。
 
 ## 使用 Hub
 
@@ -42,4 +42,4 @@ Qt 6.12.1、Qt WebEngine 和 MSVC Runtime 已随包部署，无需安装 WebView
 
 ## 版本与源码
 
-`build-info.json` 记录源码修订、构建类型、Qt 版本与 WebEngine DLL SHA256。预览版的构建源码与 FFTW 等依赖源码位于 `muse-source.zip`，第三方声明位于 `licenses/`。解压源码后参照其中的 `apps/muse/README.md` 构建。下载处的 `.zip.sha256` 可用于核对 ZIP。
+`build-info.json` 记录源码修订、构建类型、Qt 版本、WebEngine DLL SHA256 与随包 `ffmpeg.exe` 版本/SHA256。预览版的构建源码与 FFTW 等依赖源码位于 `muse-source.zip`，第三方声明位于 `licenses/`（含 `licenses/FFmpeg/`）。解压源码后参照其中的 `apps/muse/README.md` 构建。下载处的 `.zip.sha256` 可用于核对 ZIP。
