@@ -306,6 +306,54 @@ body {
   display: none;
 }
 
+#scene-stage.is-portrait #poster,
+#scene-stage.is-portrait #bg-video,
+#scene-stage.is-portrait #bg-canvas {
+  object-position: 73% 48%;
+}
+
+#scene-stage.is-portrait #vignette-layer {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(5, 32, 92, 0.44) 0%,
+      rgba(6, 38, 106, 0.14) 20%,
+      rgba(6, 38, 106, 0) 36%,
+      rgba(6, 38, 106, 0) 60%,
+      rgba(7, 36, 98, 0.42) 82%,
+      rgba(5, 24, 72, 0.64) 100%
+    ),
+    radial-gradient(
+      ellipse 92% 88% at 50% 48%,
+      rgba(6, 30, 82, 0) 56%,
+      rgba(4, 18, 52, var(--vignette-alpha)) 100%
+    );
+}
+
+#sky-stage.is-portrait #dome-content {
+  top: 0;
+  bottom: 0;
+  justify-content: flex-start;
+}
+
+#sky-stage.is-portrait.is-prism-caustics #dome-content {
+  top: 2%;
+  bottom: 50%;
+}
+
+#sky-stage.is-portrait #plaque {
+  max-width: 100%;
+  gap: calc(8px * var(--stage-scale));
+}
+
+#sky-stage.is-portrait #track-title {
+  max-width: 72%;
+}
+
+#sky-stage.is-portrait #track-artist {
+  max-width: 38%;
+}
+
 #sky-stage.is-portrait .lyric-line,
 #sky-stage.is-portrait #track-title,
 #sky-stage.is-portrait #track-artist,

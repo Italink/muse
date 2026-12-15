@@ -37,3 +37,9 @@ body { background: #0b1220; }
   margin: 0; max-width: 100%; color: var(--lyric-color); text-align: var(--text-align);
   font-size: calc(var(--lyric-size) * var(--scene-scale) * 1px); font-weight: 400; line-height: 1.55; letter-spacing: .02em;
 }
+@media (max-aspect-ratio: 1/1) {
+  .media {
+    top: 52%;
+    width: min(88vw, calc(100vw - 28px));
+  }
+}

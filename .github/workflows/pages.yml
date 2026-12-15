@@ -69,17 +69,29 @@ jobs:
           if [ ! -f _site/wallpapers/aurora-night/assets/aurora-loop.webm ]; then
             curl -fL "$RELEASE_BASE/aurora-loop.webm" -o _site/wallpapers/aurora-night/assets/aurora-loop.webm || echo "Warning: aurora-loop.webm not yet published in latest release; falling back to poster."
           fi
+          if [ ! -f _site/wallpapers/aurora-night/assets/aurora-loop-1080p.mp4 ]; then
+            curl -fL "$RELEASE_BASE/aurora-loop-1080p.mp4" -o _site/wallpapers/aurora-night/assets/aurora-loop-1080p.mp4 || echo "Warning: aurora-loop-1080p.mp4 not yet published in latest release."
+          fi
           if [ ! -f _site/wallpapers/summer-breeze/assets/summer-breeze-loop.webm ]; then
             curl -fL "$RELEASE_BASE/summer-breeze-loop.webm" -o _site/wallpapers/summer-breeze/assets/summer-breeze-loop.webm || echo "Warning: summer-breeze-loop.webm not yet published in latest release; falling back to poster."
+          fi
+          if [ ! -f _site/wallpapers/summer-breeze/assets/summer-breeze-loop-1080p.mp4 ]; then
+            curl -fL "$RELEASE_BASE/summer-breeze-loop-1080p.mp4" -o _site/wallpapers/summer-breeze/assets/summer-breeze-loop-1080p.mp4 || echo "Warning: summer-breeze-loop-1080p.mp4 not yet published in latest release."
           fi
           if [ ! -f _site/wallpapers/itachi-night/assets/state-a-loop.webm ]; then
             curl -fL "$RELEASE_BASE/itachi-state-a-loop.webm" -o _site/wallpapers/itachi-night/assets/state-a-loop.webm || echo "Warning: itachi-state-a-loop.webm not yet published in latest release; falling back to poster."
           fi
+          if [ ! -f _site/wallpapers/itachi-night/assets/state-a-loop-1080p.mp4 ]; then
+            curl -fL "$RELEASE_BASE/itachi-state-a-loop-1080p.mp4" -o _site/wallpapers/itachi-night/assets/state-a-loop-1080p.mp4 || echo "Warning: itachi-state-a-loop-1080p.mp4 not yet published in latest release."
+          fi
           if [ ! -f _site/wallpapers/itachi-night/assets/state-b-awakening.webm ]; then
             curl -fL "$RELEASE_BASE/itachi-state-b-awakening.webm" -o _site/wallpapers/itachi-night/assets/state-b-awakening.webm || echo "Warning: itachi-state-b-awakening.webm not yet published in latest release; falling back to poster."
           fi
+          if [ ! -f _site/wallpapers/itachi-night/assets/state-b-awakening-1080p.mp4 ]; then
+            curl -fL "$RELEASE_BASE/itachi-state-b-awakening-1080p.mp4" -o _site/wallpapers/itachi-night/assets/state-b-awakening-1080p.mp4 || echo "Warning: itachi-state-b-awakening-1080p.mp4 not yet published in latest release."
+          fi
           if [ ! -f _site/assets/default-track.mp3 ]; then
-            curl -fL "$RELEASE_BASE/roa-sea-breeze.mp3" -o _site/assets/default-track.mp3 || echo "Warning: roa-sea-breeze.mp3 not yet published in latest release."
+            curl -fL "$RELEASE_BASE/maou-shining-star.mp3" -o _site/assets/default-track.mp3 || echo "Warning: maou-shining-star.mp3 not yet published in latest release."
           fi
 
       - name: Configure Pages

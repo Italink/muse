@@ -39,13 +39,16 @@
     return cues[lo-1]?.text||'';
   }
   function layout(f){
-    const right=f[0]+f[2],margin=Math.min(.014,f[2]*.035);
+    const portrait=f[2]<0.45;
+    const right=f[0]+f[2],margin=portrait?f[2]*0.075:Math.min(.014,f[2]*.035);
     // The inner edge of the photographed jamb is at x=820 on the 1672px plate.
-    const paneLeft=Math.max(820/PHOTO_W,f[0]),inset=Math.min(20,f[2]*PHOTO_W*.05);
+    const paneLeft=Math.max(820/PHOTO_W,f[0]+(portrait?margin:0)),inset=portrait?Math.min(12,f[2]*PHOTO_W*.03):Math.min(20,f[2]*PHOTO_W*.05);
     const left=paneLeft+(inset-window.rainLettering.inkGuard)/PHOTO_W,end=Math.min(.923,right-margin);
-    const top=Math.max(.192,f[1]+.022*f[3]);
-    const copy=[left,top,Math.max(1/PHOTO_W,Math.min(.411,end-left)),.077];
-    const mist=[left,top+.077,copy[2],.084];
+    const top=Math.max(portrait?.235:.192,f[1]+(portrait?.045:.022)*f[3]);
+    const hScale=portrait?Math.max(0.56,Math.min(1,f[2]/0.42)):1;
+    const copyH=.077*hScale,mistH=.084*hScale;
+    const copy=[left,top,Math.max(1/PHOTO_W,Math.min(.411,end-left)),copyH];
+    const mist=[left,top+copyH,copy[2],mistH];
     const w=Math.min(.111,f[2]*.222),r=Math.min(.948,right-margin);
     const h=w*PHOTO_W/PHOTO_H*HEIGHT/WIDTH;
     return {copy,mist,sleeve:[r-w,book.sillY-h*book.footY/HEIGHT,w,h]};

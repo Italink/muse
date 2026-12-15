@@ -231,7 +231,7 @@ vec4 evalVolumetricSilkPM(vec2 uv) {
   // Graceful S-curve spine nestled cleanly in the lifted cerulean gallery below the clouds & above the lyrics
   float baseSpineY = isLandscape
     ? (0.548 - 0.018 * sin(u * PI * 1.15) - 0.056 * smoothstep(0.42, 1.0, u) + 0.012 * cos(u * PI * 2.0))
-    : (uStageBox.y + uStageBox.w * 0.34 - 0.014 * sin(u * PI));
+    : (0.785 - 0.016 * sin(u * PI));
 
   float yRel = uv.y - baseSpineY; // negative = up toward clouds, positive = down toward lyrics
   if (abs(yRel) > 0.32) return vec4(0.0);
@@ -245,7 +245,7 @@ vec4 evalVolumetricSilkPM(vec2 uv) {
   // --- Sub-layer A: Beat-triggered 22-degree atmospheric solar prism halo centered in the left sky dome ---
   if (uShowHalo == 1 && uPresence > 0.01) {
     float aspect = uRes.x / max(1.0, uRes.y);
-    vec2 hCenter = isLandscape ? vec2(0.220, 0.545) : vec2(0.50, uStageBox.y + uStageBox.w * 0.36);
+    vec2 hCenter = isLandscape ? vec2(0.220, 0.545) : vec2(0.50, 0.775);
     vec2 hd = (uv - hCenter) * vec2(aspect, 1.0);
     float hr = length(hd);
     float hang = atan(-hd.y, hd.x);

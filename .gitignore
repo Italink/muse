@@ -25,7 +25,11 @@ desktop.ini
 
 # Large wallpaper video loops distributed via GitHub Releases (fetch with tools/fetch-wallpapers.ps1)
 wallpapers/aurora-night/assets/aurora-loop.webm
+wallpapers/aurora-night/assets/aurora-loop-1080p.mp4
 wallpapers/summer-breeze/assets/summer-breeze-loop.webm
+wallpapers/summer-breeze/assets/summer-breeze-loop-1080p.mp4
 wallpapers/itachi-night/assets/state-a-loop.webm
+wallpapers/itachi-night/assets/state-a-loop-1080p.mp4
 wallpapers/itachi-night/assets/state-b-awakening.webm
+wallpapers/itachi-night/assets/state-b-awakening-1080p.mp4
 apps/muse-web/assets/default-track.mp3

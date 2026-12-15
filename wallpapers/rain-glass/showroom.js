@@ -8,6 +8,14 @@
     const center=.5+.18*weight;
     return [Math.max(0,Math.min(1-width,center-width/2)),(1-height)/2,width,height];
   }
+  function curtainBounds(aspect){
+    if(aspect>=0.85)return bounds;
+    const f=frame(aspect);
+    const margin=f[2]*0.085;
+    const w=Math.max(0.08,f[2]-margin*2);
+    const h=Math.max(0.20,Math.min(0.32,0.38*(aspect/0.82)));
+    return [f[0]+margin,bounds[1]+bounds[3]-h,w,h];
+  }
   const champagne='#E7AF70';
   let rearCanvas;
   function paintLights(ctx,x,y,width,height,settings,audio){
@@ -25,7 +33,7 @@
     }
   }
   function drawFallback(ctx,w,h,settings,audio){
-    const f=frame(w/h),b=bounds;
+    const f=frame(w/h),b=curtainBounds(w/h);
     const x=(b[0]-f[0])/f[2]*w,y=(b[1]-f[1])/f[3]*h;
     const width=b[2]/f[2]*w,height=b[3]/f[3]*h,count=Math.round(settings.curtainCount);
     ctx.save();ctx.strokeStyle='rgba(122,112,91,.2)';ctx.lineWidth=Math.max(1,w/1600);
@@ -132,5 +140,5 @@ vec3 showroom(vec3 background,vec2 imageUV){
   return background+(emission+spill)*visible;
 }
 `;
-  window.rainShowroom=Object.freeze({bounds,frame,drawFallback,shader});
+  window.rainShowroom=Object.freeze({bounds,curtainBounds,frame,drawFallback,shader});
 })();

@@ -2,10 +2,12 @@
   "defaultWallpaper": "io.muse.summer-breeze",
   "defaultTrack": {
     "url": "./assets/default-track.mp3",
-    "title": "Sea Breeze",
-    "artist": "Roa",
-    "album": "CC BY 3.0",
-    "credit": "Music: Sea Breeze by Roa (CC BY 3.0 · soundcloud.com/roa_music1031)"
+    "lyricsUrl": "./assets/default-lyrics.lrc",
+    "title": "シャイニングスター",
+    "artist": "魔王魂",
+    "album": "MaouDamashii",
+    "license": "魔王魂",
+    "credit": "音楽：魔王魂 — シャイニングスター（https://maou.audio/14_shining_star/）"
   },
   "wallpapers": [
     {

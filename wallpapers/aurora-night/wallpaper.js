@@ -15,6 +15,7 @@
   const previewInstrumental = query.get('instrumental') === '1';
   const previewDissolveDemo = query.get('dissolveDemo') === '1';
 
+  const sceneStage = document.querySelector('#scene-stage');
   const poster = document.querySelector('#poster');
   const video = document.querySelector('#bg-video');
   const bgCanvas = document.querySelector('#bg-canvas');
@@ -334,21 +335,25 @@
       height = clampedBottom - clampedTop;
       mode = 'landscape';
     } else {
-      // Compact upper-sky safe zone for portrait or narrow windows.
-      width = Math.max(220, vw - marginX * 2);
-      height = clamp(vh * 0.34, 210, 340);
+      // Bottom poster safe zone for portrait screens so the girl and aurora remain unobstructed above.
+      width = Math.max(240, vw - marginX * 2);
+      height = clamp(vh * 0.28, 200, 265);
       left = (vw - width) * 0.5;
-      top = clamp(vh * 0.08, marginY, vh * 0.16);
+      top = vh - height - clamp(vh * 0.095, 74, 98);
       mode = 'portrait';
     }
 
     stageRect = {left, top, width, height, mode};
+    sceneStage.classList.toggle('is-portrait', mode === 'portrait');
+    skyStage.classList.toggle('is-portrait', mode === 'portrait');
     skyStage.style.left = `${left.toFixed(1)}px`;
     skyStage.style.top = `${top.toFixed(1)}px`;
     skyStage.style.width = `${width.toFixed(1)}px`;
     skyStage.style.height = `${height.toFixed(1)}px`;
 
-    stageScale = clamp(Math.min(width / 740, height / 415), 0.62, 1.38);
+    stageScale = mode === 'portrait'
+      ? clamp(width / 460, 0.76, 1.06)
+      : clamp(Math.min(width / 740, height / 415), 0.62, 1.38);
     document.documentElement.style.setProperty('--stage-scale', stageScale.toFixed(4));
     resizeCanvas();
     media.fitSingleLine();

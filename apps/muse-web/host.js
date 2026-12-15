@@ -347,13 +347,50 @@
       };
     }
 
+    shouldUse1080pVideo() {
+      const probe = document.createElement('video');
+      if (!probe.canPlayType || !probe.canPlayType('video/mp4; codecs="avc1.640028"')) return false;
+      const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      const uaMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      const narrow = Math.min(window.innerWidth || 0, window.innerHeight || 0) <= 820;
+      if (coarse || uaMobile || narrow) return true;
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const physMax = Math.max(
+        (window.screen?.width || 0) * dpr,
+        (window.screen?.height || 0) * dpr,
+        (window.innerWidth || 0) * dpr,
+        (window.innerHeight || 0) * dpr
+      );
+      return physMax <= 2048;
+    }
+
     async buildInjectedHtml(slug, bridgeId, forcePreserveDrawingBuffer = false, baseRoot = null) {
       const root = baseRoot || this.wallpapersBase;
       const dirUrl = new URL(`${root}${slug}/`, window.location.href).href;
       const entryUrl = `${dirUrl}index.html`;
       const res = await fetch(entryUrl);
       if (!res.ok) throw new Error(`Failed to fetch package entry: ${entryUrl}`);
-      const rawHtml = await res.text();
+      let rawHtml = await res.text();
+
+      const use1080p = !forcePreserveDrawingBuffer && !baseRoot && this.shouldUse1080pVideo();
+      if (use1080p) {
+        rawHtml = rawHtml.replace(
+          /src="(assets\/(?:summer-breeze-loop|aurora-loop|state-a-loop|state-b-awakening))\.webm"/gi,
+          'src="$1-1080p.mp4" data-fallback-src="$1.webm"'
+        );
+      }
+
+      const videoFallbackHook = use1080p
+        ? `document.addEventListener('error', function(ev) {
+             var el = ev && ev.target;
+             if (el && el.tagName === 'VIDEO' && el.dataset && el.dataset.fallbackSrc) {
+               var fb = el.dataset.fallbackSrc;
+               delete el.dataset.fallbackSrc;
+               el.src = fb;
+               el.load();
+             }
+           }, true);`
+        : '';
 
       const preserveHook = forcePreserveDrawingBuffer
         ? `const origGetContext = HTMLCanvasElement.prototype.getContext;
@@ -368,6 +405,7 @@
       const bootstrap = `<base href="${dirUrl}"><script>
         (function(){
           ${preserveHook}
+          ${videoFallbackHook}
           var host = window.parent && window.parent.__museWebHost;
           if (host) {
             var b = host.createBridge('${bridgeId}');
@@ -424,6 +462,7 @@
 
     async loadDefaultTrack(trackInfo) {
       const status = document.querySelector('#audio-status');
+      const licenseTag = trackInfo.license || trackInfo.album || '魔王魂';
       try {
         const {meta, duration, autoplayBlocked} = await this.audio.loadUrlTrack(trackInfo.url, trackInfo);
         this.loadedDuration = duration;
@@ -433,25 +472,39 @@
         this.lyricCandidates = [];
         this.selectedCandidateId = null;
         this.renderLyricCandidates();
-        document.querySelector('#player-filename').textContent = `${meta.title} — ${meta.artist} (CC BY 3.0)`;
+
+        if (trackInfo.lyricsUrl) {
+          try {
+            const lr = await fetch(trackInfo.lyricsUrl);
+            if (lr.ok) {
+              const lrc = await lr.text();
+              if (lrc && lrc.includes('[')) {
+                this.lyricsText = lrc;
+                this.hasLocalLrc = true;
+              }
+            }
+          } catch {}
+        }
+
+        document.querySelector('#player-filename').textContent = `${meta.title} — ${meta.artist} (${licenseTag})`;
         const defaultEnd = Math.min(duration || 15, 15);
         document.querySelector('#export-start').value = '0';
         document.querySelector('#export-end').value = defaultEnd.toFixed(1);
         this.syncMetadataInputs();
-        document.querySelector('#lyrics-badge').textContent = '纯音乐';
-        document.querySelector('#lyrics-status').textContent = trackInfo.credit || 'Music: Sea Breeze by Roa (CC BY 3.0)';
+        document.querySelector('#lyrics-badge').textContent = this.lyricsText ? '内置同步歌词' : '纯音乐';
+        document.querySelector('#lyrics-status').textContent = trackInfo.credit || '音楽：魔王魂（https://maou.audio/）';
 
         if (autoplayBlocked) {
           this.waitingForAudioGesture = true;
           this.bindAutoplayUnlock();
           this.setAutoplayPillVisible(true);
-          status.textContent = `默认曲目已就绪：${meta.title} — ${meta.artist}（CC BY 3.0），点击页面任意位置或播放键即可开始播放。`;
+          status.textContent = `默认曲目已就绪：${meta.title} — ${meta.artist}（${licenseTag}），点击页面任意位置或播放键即可开始播放。`;
           clearTimeout(this.dockCollapseTimer);
           this.dockEl.classList.remove('is-collapsed');
         } else {
           this.waitingForAudioGesture = false;
           this.setAutoplayPillVisible(false);
-          status.textContent = `正在播放默认曲目：${meta.title} — ${meta.artist}（CC BY 3.0 · ${formatTime(duration)}）`;
+          status.textContent = `正在播放默认曲目：${meta.title} — ${meta.artist}（${licenseTag} · ${formatTime(duration)}）`;
         }
         this.pushMediaToPreview();
         this.updateAudioUi();
@@ -475,8 +528,9 @@
           this.waitingForAudioGesture = false;
           this.setAutoplayPillVisible(false);
           cleanup();
+          const lic = this.defaultTrackInfo?.license || this.defaultTrackInfo?.album || '魔王魂';
           document.querySelector('#audio-status').textContent =
-            `正在播放默认曲目：${this.mediaMeta.title} — ${this.mediaMeta.artist}（CC BY 3.0 · ${formatTime(this.loadedDuration)}）`;
+            `正在播放默认曲目：${this.mediaMeta.title} — ${this.mediaMeta.artist}（${lic} · ${formatTime(this.loadedDuration)}）`;
           this.pushMediaToPreview();
           this.updateAudioUi();
           this.scheduleDockCollapse(3200);

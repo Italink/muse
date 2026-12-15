@@ -16,6 +16,7 @@
   const previewInstrumental = query.get('instrumental') === '1';
   const previewDissolveDemo = query.get('dissolveDemo') === '1';
 
+  const sceneStage = document.querySelector('#scene-stage');
   const poster = document.querySelector('#poster');
   const video = document.querySelector('#bg-video');
   const bgCanvas = document.querySelector('#bg-canvas');
@@ -241,8 +242,10 @@
     const coverScale = Math.max(vw / SRC_W, vh / SRC_H);
     const drawW = SRC_W * coverScale;
     const drawH = SRC_H * coverScale;
-    const offsetX = (vw - drawW) * 0.5;
-    const offsetY = (vh - drawH) * 0.5;
+    const focalX = ratio < 1.15 ? 0.73 : 0.5;
+    const focalY = ratio < 1.15 ? 0.48 : 0.5;
+    const offsetX = (vw - drawW) * focalX;
+    const offsetY = (vh - drawH) * focalY;
 
     // Track exact normalized screen coordinates of the midday sun behind the girl's crown
     sunPos = {
@@ -268,11 +271,11 @@
       height = clampedBottom - clampedTop;
       mode = 'landscape';
     } else {
-      // In 9:16 portrait, place cleanly in the pure deep cerulean sky pocket below the clouds and above the golden fence
+      // In portrait, frame the girl cleanly in the center and float title/lyrics + veil in the upper cobalt sky
       width = Math.max(260, vw - marginX * 2);
-      height = clamp(vh * 0.24, 240, 340);
-      left = marginX;
-      top = clamp(vh * 0.36, vh * 0.30, vh * 0.44);
+      height = clamp(vh * 0.28, 210, 276);
+      left = (vw - width) * 0.5;
+      top = clamp(vh * 0.06, 32, 74);
       mode = 'portrait';
     }
 
@@ -284,13 +287,16 @@
       height: height / Math.max(1, vh)
     };
 
+    sceneStage.classList.toggle('is-portrait', mode === 'portrait');
     skyStage.classList.toggle('is-portrait', mode === 'portrait');
     skyStage.style.left = `${left.toFixed(1)}px`;
     skyStage.style.top = `${top.toFixed(1)}px`;
     skyStage.style.width = `${width.toFixed(1)}px`;
     skyStage.style.height = `${height.toFixed(1)}px`;
 
-    stageScale = clamp(Math.min(width / 730, height / 378), 0.72, 1.32);
+    stageScale = mode === 'portrait'
+      ? clamp(width / 460, 0.78, 1.06)
+      : clamp(Math.min(width / 730, height / 378), 0.72, 1.32);
     document.documentElement.style.setProperty('--stage-scale', stageScale.toFixed(4));
     resizeCanvas();
     media.fitSingleLine();

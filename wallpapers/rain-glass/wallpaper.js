@@ -178,7 +178,7 @@
     uniform(scene,'uPhotoFrame',...photoFrame);
     uniform(scene,'uCurtainCount',Math.round(settings.curtainCount));
     uniform(scene,'uCurtainSoftness',settings.curtainSoftness);
-    uniform(scene,'uCurtainRect',...window.rainShowroom.bounds);
+    uniform(scene,'uCurtainRect',...window.rainShowroom.curtainBounds(canvas.width / Math.max(1, canvas.height)));
     uniform(scene,'uSceneTime',frozenTime!==null&&settings.sceneMotion?frozenTime:sceneTime);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.useProgram(bokeh.program);gl.bindVertexArray(bokeh.vao);

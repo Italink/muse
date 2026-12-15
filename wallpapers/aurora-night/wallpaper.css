@@ -212,3 +212,47 @@ body {
   height: 100%;
   display: block;
 }
+
+#scene-stage.is-portrait #poster,
+#scene-stage.is-portrait #bg-video,
+#scene-stage.is-portrait #bg-canvas {
+  object-position: 24% 48%;
+}
+
+#scene-stage.is-portrait #vignette-layer {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(3, 10, 24, 0.12) 0%,
+      rgba(3, 10, 24, 0) 44%,
+      rgba(3, 10, 24, 0.68) 78%,
+      rgba(2, 7, 18, 0.90) 100%
+    ),
+    radial-gradient(
+      ellipse 86% 84% at 50% 48%,
+      rgba(4, 12, 26, 0) 48%,
+      rgba(2, 6, 16, var(--vignette-alpha)) 100%
+    );
+}
+
+#sky-stage.is-portrait #media-zone {
+  gap: calc(12px * var(--stage-scale));
+  margin-bottom: calc(12px * var(--stage-scale));
+}
+
+#sky-stage.is-portrait #plaque {
+  height: auto;
+  gap: calc(4px * var(--stage-scale));
+}
+
+#sky-stage.is-portrait #track-title {
+  font-size: calc(28px * var(--stage-scale) * var(--title-fit));
+}
+
+#sky-stage.is-portrait #lyrics-zone {
+  height: calc(36px * var(--stage-scale) * var(--lyric-scale));
+}
+
+#sky-stage.is-portrait #spectrum-zone {
+  height: calc(88px * var(--stage-scale));
+}
