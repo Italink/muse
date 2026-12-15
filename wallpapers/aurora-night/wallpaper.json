@@ -3,9 +3,9 @@
   "bridgeVersion": 1,
   "id": "io.muse.aurora-night",
   "name": "极光夜咏",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "author": "italink",
-  "description": "云海上的极光夜景。保留经典细柱，可切换云隙冰光，看冰晶随音乐在歌词下方起伏。",
+  "description": "云海上的极光夜景。默认使用「云隙冰光」，冰晶随音乐在歌词下方起伏。也可切换回经典细柱。",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",
   "settings": [
@@ -87,7 +87,7 @@
       "key": "spectrumStyle",
       "label": "频谱形态",
       "type": "select",
-      "default": "bars",
+      "default": "cloud-ice",
       "options": [
         {
           "value": "bars",

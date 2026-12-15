@@ -9,7 +9,7 @@
     {key: 'starDensity', type: 'number', default: 8, min: 0.3, max: 8},
     {key: 'starRhythm', type: 'number', default: 1.5, min: 0, max: 1.5},
     {key: 'showSpectrum', type: 'boolean', default: true},
-    {key: 'spectrumStyle', type: 'select', default: 'bars', options: ['bars', 'cloud-ice', 'native-aurora', 'ribbon', 'constellation']},
+    {key: 'spectrumStyle', type: 'select', default: 'cloud-ice', options: ['bars', 'cloud-ice', 'native-aurora', 'ribbon', 'constellation']},
     {key: 'auroraDepth', type: 'number', default: 1, min: 0.25, max: 1.5},
     {key: 'barCount', type: 'number', default: 256, min: 40, max: 256},
     {key: 'constellationSegments', type: 'number', default: 24, min: 16, max: 64},
