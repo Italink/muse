@@ -27,12 +27,19 @@ class MusePcmTapProcessor extends AudioWorkletProcessor {
     return this.pool.length > 0 ? this.pool.pop() : new Float32Array(this.hopSize * 2);
   }
 
-  process(inputs) {
+  process(inputs, outputs) {
     if (!this.workerPort) return true;
     const input = inputs[0];
+    const output = outputs[0];
     const ch0 = input && input.length > 0 ? input[0] : null;
     const ch1 = input && input.length > 1 ? input[1] : ch0;
     const frames = ch0 ? ch0.length : 128;
+
+    // Pass input through to output (attenuated by -120 dB silentSink) so mobile browsers never cull the worklet
+    if (output && ch0) {
+      if (output[0]) output[0].set(ch0);
+      if (output[1] && ch1) output[1].set(ch1);
+    }
 
     let readPos = 0;
     while (readPos < frames) {

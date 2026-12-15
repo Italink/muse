@@ -60,6 +60,7 @@
   let dpr = 1;
   let presence = 0;
   let videoPlayAttempt = false;
+  let videoPlayAttemptAt = -1e5;
   let lastPlayTry = -1e5;
   let inOfflineMode = false;
   let allowRealtimeVideo = false;
@@ -150,9 +151,16 @@
     if (video.readyState >= 2) {
       video.classList.add('is-ready');
     }
+    if (videoPlayAttempt && nowSec - videoPlayAttemptAt > 1.5) {
+      videoPlayAttempt = false;
+    }
     if (video.paused && !videoPlayAttempt && !video.error && nowSec - lastPlayTry > 0.5) {
       lastPlayTry = nowSec;
       videoPlayAttempt = true;
+      videoPlayAttemptAt = nowSec;
+      if (video.ended || (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration - 0.05)) {
+        try { video.currentTime = 0; } catch {}
+      }
       const promise = video.play();
       if (promise && typeof promise.then === 'function') {
         promise
@@ -233,6 +241,17 @@
     applyVideoState();
   });
   video.addEventListener('canplay', () => applyVideoState());
+  video.addEventListener('ended', () => {
+    if (inOfflineMode || !settings.videoMotion) return;
+    try { video.currentTime = 0; } catch {}
+    lastPlayTry = -1e5;
+    applyVideoState();
+  });
+  video.addEventListener('pause', () => {
+    if (inOfflineMode || !settings.videoMotion || document.hidden) return;
+    lastPlayTry = -1e5;
+    applyVideoState();
+  });
   video.addEventListener('error', () => {
     if (inOfflineMode) return;
     videoError = 'MediaError ' + String(video.error?.code ?? 'unknown');

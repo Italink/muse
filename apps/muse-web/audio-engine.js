@@ -214,10 +214,26 @@
       this.workerSeq = 0;
       this.lastSentWorkerSeq = -1;
       this.lastWorkerSentAt = 0;
+      this.lastWorkerMsgAt = 0;
+      this.lastNonZeroWorkerAt = 0;
+      this.lastCtxResumeAt = 0;
       this.workerFrameCount = 0;
       this.workerRmsDb = -120;
       this.workerAutoGainDb = 0;
       this.workerTempoBpm = 0;
+
+      // Decoded-PCM C++ WASM fallback for mobile browsers that stall/zero MediaElementAudioSourceNode
+      this.pcmSyncActive = false;
+      this.pcmSyncLoading = false;
+      this.pcmSyncFailed = false;
+      this.pcmWasmMod = null;
+      this.pcmWasmHandle = 0;
+      this.pcmPtrL = 0;
+      this.pcmPtrR = 0;
+      this.pcmLastSamplePos = -1;
+      this.pcmBands = new Array(BAND_COUNT).fill(0);
+      this.pcmBeatPulse = 0;
+      this.pcmOnsetPulse = 0;
 
       // Fallback AnalyserNode + main-thread C++ WASM handle if AudioWorklet is unavailable
       this.splitter = null;
@@ -238,6 +254,9 @@
       this.fileUrl = null;
       this.fileBuffer = null;
       this.decodedBuffer = null;
+      this.pcmSyncActive = false;
+      this.pcmSyncFailed = false;
+      this.pcmLastSamplePos = -1;
       this.fileName = '';
       this.pendingDefaultTrack = false;
       this.streamIdCounter = 1;
@@ -258,7 +277,8 @@
         this.stereoBus.channelInterpretation = 'speakers';
 
         this.silentSink = this.ctx.createGain();
-        this.silentSink.gain.value = 0;
+        // Keep tiny sub-audible gain (-120 dB) so mobile Chromium/WebKit never culls AudioWorklet as dead silence
+        this.silentSink.gain.value = 1e-6;
         this.silentSink.connect(this.ctx.destination);
 
         this.initWorkletPipeline();
@@ -309,7 +329,18 @@
                 const src = msg.bands;
                 const dst = this.workerBands;
                 if (dst.length !== src.length) dst.length = src.length;
-                for (let i = 0; i < src.length; i++) dst[i] = src[i];
+                let maxBand = 0;
+                for (let i = 0; i < src.length; i++) {
+                  const v = src[i];
+                  dst[i] = v;
+                  if (v > maxBand) maxBand = v;
+                }
+                const nowSec = performance.now() / 1000;
+                this.lastWorkerMsgAt = nowSec;
+                if (maxBand > 0.003) {
+                  this.lastNonZeroWorkerAt = nowSec;
+                  if (this.pcmSyncActive) this.pcmSyncActive = false;
+                }
                 this.workerBeatPulse = msg.beatPulse || 0;
                 this.workerOnsetPulse = msg.onsetPulse || 0;
                 this.workerRmsDb = msg.rmsDb ?? -120;
@@ -322,7 +353,6 @@
                 const audioTimeSec = Number.isFinite(msg.samples) && msg.samples > 0
                   ? msg.samples / sr
                   : (this.hopQueue.length ? this.hopQueue[this.hopQueue.length - 1].audioTimeSec + HOP_SIZE / sr : 0);
-                const nowSec = performance.now() / 1000;
 
                 // Buffer slightly behind incoming WASAPI 10ms bursts and align with speaker outputLatency
                 const outLat = Number(this.ctx?.outputLatency);
@@ -442,8 +472,17 @@
       this.workerBeatPulse = 0;
       this.workerOnsetPulse = 0;
       this.lastSentWorkerSeq = -1;
+      this.lastWorkerMsgAt = 0;
+      this.lastNonZeroWorkerAt = 0;
+      this.pcmLastSamplePos = -1;
+      this.pcmBands.fill(0);
+      this.pcmBeatPulse = 0;
+      this.pcmOnsetPulse = 0;
       this.lastSampleSig = '';
       this.cachedFallback = null;
+      if (this.pcmWasmMod && this.pcmWasmHandle) {
+        this.pcmWasmMod._muse_wasm_reset(this.pcmWasmHandle);
+      }
       if (this.workletNode) {
         try { this.workletNode.port.postMessage({type: 'reset'}); } catch {}
       }
@@ -475,6 +514,100 @@
         this.dspWorker.postMessage({type: 'configure', patch});
       }
       this.applyFallbackWasmConfig();
+      this.applyPcmWasmConfig();
+    }
+
+    applyPcmWasmConfig() {
+      if (!this.pcmWasmMod || !this.pcmWasmHandle) return;
+      const c = this.analysisConfig;
+      this.pcmWasmMod._muse_wasm_configure(
+        this.pcmWasmHandle,
+        c.adapt ? 1 : 0,
+        c.gainDb,
+        c.bandwidthOffset,
+        c.peakWidth,
+        c.contrast,
+        c.valleyFloor,
+        c.toneWeight
+      );
+    }
+
+    ensureDecodedPcmSync() {
+      if (this.pcmSyncLoading || this.pcmSyncFailed) return;
+      if (this.decodedBuffer && this.pcmWasmMod && this.pcmWasmHandle) {
+        this.pcmSyncActive = true;
+        return;
+      }
+      this.pcmSyncLoading = true;
+      Promise.all([this.decodeLoadedFile(), loadMainWasmModule()])
+        .then(([buf, mod]) => {
+          this.pcmSyncLoading = false;
+          if (!buf || !mod) return;
+          if (this.pcmWasmHandle && this.pcmWasmMod) {
+            this.pcmWasmMod._muse_wasm_destroy(this.pcmWasmHandle);
+            this.pcmWasmHandle = 0;
+          }
+          this.pcmWasmMod = mod;
+          if (!this.pcmPtrL) this.pcmPtrL = mod._malloc(HOP_SIZE * 4);
+          if (!this.pcmPtrR) this.pcmPtrR = mod._malloc(HOP_SIZE * 4);
+          this.pcmWasmHandle = mod._muse_wasm_create(buf.sampleRate, 2, BAND_COUNT);
+          this.applyPcmWasmConfig();
+          this.pcmLastSamplePos = -1;
+          this.pcmSyncActive = true;
+          this.dspBackend = 'cpp-wasm-pcm-sync';
+        })
+        .catch(() => {
+          this.pcmSyncLoading = false;
+          this.pcmSyncFailed = true;
+        });
+    }
+
+    sampleDecodedPcmFrame(audioTimeSec) {
+      const buf = this.decodedBuffer;
+      const mod = this.pcmWasmMod;
+      const h = this.pcmWasmHandle;
+      if (!buf || !mod || !h) return null;
+      const sr = buf.sampleRate;
+      const total = buf.length;
+      if (total < HOP_SIZE) return null;
+      const chL = buf.getChannelData(0);
+      const chR = buf.numberOfChannels > 1 ? buf.getChannelData(1) : chL;
+      const targetPos = Math.floor(clamp(audioTimeSec, 0, buf.duration || (total / sr)) * sr);
+      let cursor = this.pcmLastSamplePos;
+      if (cursor < 0 || targetPos < cursor || (targetPos - cursor) > sr * 0.75) {
+        mod._muse_wasm_reset(h);
+        cursor = Math.max(0, targetPos - Math.min(total, Math.floor(sr * 0.6)));
+      }
+      let steps = 0;
+      const maxSteps = 48;
+      while (cursor + HOP_SIZE <= targetPos && steps < maxSteps) {
+        mod.HEAPF32.set(chL.subarray(cursor, cursor + HOP_SIZE), this.pcmPtrL >> 2);
+        mod.HEAPF32.set(chR.subarray(cursor, cursor + HOP_SIZE), this.pcmPtrR >> 2);
+        mod._muse_wasm_push_planar(h, this.pcmPtrL, this.pcmPtrR, HOP_SIZE);
+        cursor += HOP_SIZE;
+        steps++;
+      }
+      if (steps > 0) {
+        this.pcmLastSamplePos = cursor;
+        const ptr = mod._muse_wasm_bands_f32(h) >> 2;
+        for (let i = 0; i < BAND_COUNT; i++) this.pcmBands[i] = mod.HEAPF32[ptr + i];
+        this.pcmBeatPulse = mod._muse_wasm_beat_pulse(h);
+        this.pcmOnsetPulse = mod._muse_wasm_onset_pulse(h);
+      }
+      const outBuf = this.outBandsBuffers[this.outBufIdx ^= 1];
+      if (outBuf.length !== BAND_COUNT) outBuf.length = BAND_COUNT;
+      for (let i = 0; i < BAND_COUNT; i++) outBuf[i] = this.pcmBands[i];
+      return {
+        type: 'audio',
+        version: 1,
+        source: 'mix',
+        streamId: this.currentStreamId,
+        timeSeconds: audioTimeSec,
+        bands: outBuf,
+        beatPulse: this.pcmBeatPulse,
+        onsetPulse: this.pcmOnsetPulse,
+        fresh: true
+      };
     }
 
     stopLiveStream() {
@@ -534,6 +667,9 @@
       this.fileName = file.name;
       this.fileBuffer = await file.arrayBuffer();
       this.decodedBuffer = null;
+      this.pcmSyncActive = false;
+      this.pcmSyncFailed = false;
+      this.pcmLastSamplePos = -1;
       const meta = parseAudioTags(this.fileBuffer, file.name);
 
       await new Promise((resolve, reject) => {
@@ -569,6 +705,9 @@
       this.fileUrl = url;
       this.fileBuffer = null;
       this.decodedBuffer = null;
+      this.pcmSyncActive = false;
+      this.pcmSyncFailed = false;
+      this.pcmLastSamplePos = -1;
       this.fileName = trackMeta.title ? `${trackMeta.title}.mp3` : 'default-track.mp3';
 
       await new Promise((resolve, reject) => {
@@ -808,6 +947,27 @@
       }
 
       const t = this.mode === 'file' ? (this.audioEl.currentTime || 0) : timestampSeconds;
+
+      // Mobile / WebView watchdog: resume suspended AudioContext and fall back to decoded-PCM C++ WASM
+      // if MediaElementAudioSourceNode or AudioWorklet stalls or outputs zeros while audio is playing.
+      if (this.mode === 'file' && !this.audioEl.paused) {
+        if (this.ctx && this.ctx.state !== 'running' && (timestampSeconds - this.lastCtxResumeAt) > 1.0) {
+          this.lastCtxResumeAt = timestampSeconds;
+          this.ctx.resume().catch(() => {});
+        }
+        if (t > 0.6) {
+          const workerSilentFor = this.lastNonZeroWorkerAt > 0
+            ? (timestampSeconds - this.lastNonZeroWorkerAt)
+            : (this.lastWorkerMsgAt > 0 ? (timestampSeconds - this.lastWorkerMsgAt) + 1.5 : 1.5);
+          if (!this.pcmSyncActive && (!this.workletReady || workerSilentFor > 1.35)) {
+            this.ensureDecodedPcmSync();
+          }
+        }
+        if (this.pcmSyncActive) {
+          const pcmMsg = this.sampleDecodedPcmFrame(t);
+          if (pcmMsg) return pcmMsg;
+        }
+      }
 
       // Primary path: AudioWorklet -> DSP Worker running compiled C++ muse-dsp.wasm (187.5 Hz)
       // Interpolate smoothly across timestamped hops so every display VSync (60-240 Hz) gets

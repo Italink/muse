@@ -521,10 +521,36 @@
       }
     }
 
+    kickWallpaperVideos() {
+      if (document.hidden || this.activeSettings?.videoMotion === false) return;
+      try {
+        const doc = this.stageIframe?.contentDocument;
+        if (!doc) return;
+        const vids = doc.querySelectorAll('video');
+        for (const v of vids) {
+          if (v.error) continue;
+          v.muted = true;
+          v.defaultMuted = true;
+          v.playsInline = true;
+          // Skip dual-state secondary video (vid-b in itachi-night) unless it is currently visible
+          if (v.id === 'vid-b' && !v.classList.contains('is-active')) continue;
+          if (v.ended || (Number.isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.05)) {
+            if (v.loop) {
+              try { v.currentTime = 0; } catch {}
+            }
+          }
+          if (v.paused && v.readyState >= 2) {
+            v.play().catch(() => {});
+          }
+        }
+      } catch {}
+    }
+
     bindAutoplayUnlock() {
       if (this._unlockBound) return;
       this._unlockBound = true;
       const onGesture = async () => {
+        this.kickWallpaperVideos();
         if (!this.waitingForAudioGesture) {
           cleanup();
           return;
@@ -706,6 +732,7 @@
       const timeTotal = document.querySelector('#time-total');
       const dockTime = document.querySelector('#dock-time');
       let lastUiSync = 0;
+      let lastVideoKick = 0;
       let lastWidgetTime = 0;
       const isMobile = Boolean(
         (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
@@ -759,6 +786,10 @@
           this.pushMediaPositionToPreview(nowSec, false);
         }
 
+        if (nowSec - lastVideoKick >= 1.5 && !document.hidden) {
+          lastVideoKick = nowSec;
+          this.kickWallpaperVideos();
+        }
         if (nowSec - lastUiSync >= 0.25 && this.audio.mode === 'file' && Number.isFinite(this.audio.audioEl.duration)) {
           lastUiSync = nowSec;
           const cur = this.audio.audioEl.currentTime || 0;
@@ -1931,6 +1962,13 @@
       };
       window.addEventListener('pointerup', finish);
       window.addEventListener('pointercancel', finish);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          this.audio.armContextFromGesture();
+          this.kickWallpaperVideos();
+        }
+      });
+
       window.addEventListener('resize', () => {
         const cur = parseFloat(getComputedStyle(this.drawerEl).width);
         if (Number.isFinite(cur)) this.setDrawerWidth(cur, false);
@@ -1966,6 +2004,7 @@
       });
 
       this.autoplayPillEl?.addEventListener('click', async () => {
+        this.kickWallpaperVideos();
         if (!this.waitingForAudioGesture) return;
         const ok = await this.audio.unlockDefaultTrack();
         if (ok) {
@@ -1978,6 +2017,7 @@
       });
 
       document.querySelector('#dock-play').addEventListener('click', async () => {
+        this.kickWallpaperVideos();
         if (this.waitingForAudioGesture) {
           const ok = await this.audio.unlockDefaultTrack();
           if (ok) {
@@ -2138,6 +2178,13 @@
 
       document.querySelector('#settings-reset').addEventListener('click', () => this.resetActiveSettings());
       document.querySelector('#widget-settings-reset')?.addEventListener('click', () => this.resetSelectedWidgetSettings());
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          this.audio.armContextFromGesture();
+          this.kickWallpaperVideos();
+        }
+      });
+
       window.addEventListener('resize', () => {
         for (const id of this.activeWidgets.keys()) this.applyWidgetBoxGeometry(id);
       });
