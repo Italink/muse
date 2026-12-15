@@ -1,13 +1,12 @@
 {
   "defaultWallpaper": "io.muse.summer-breeze",
   "defaultTrack": {
-    "url": "./assets/default-track.mp3",
-    "lyricsUrl": "./assets/default-lyrics.lrc",
-    "title": "シャイニングスター",
-    "artist": "魔王魂",
-    "album": "MaouDamashii",
-    "license": "魔王魂",
-    "credit": "音楽：魔王魂 — シャイニングスター（https://maou.audio/14_shining_star/）"
+    "url": "./assets/tracks/track-summer-breeze.mp3",
+    "title": "The Ocean",
+    "artist": "LiQWYD",
+    "album": "CC BY 4.0",
+    "license": "CC BY 4.0",
+    "credit": "Music: “The Ocean” — LiQWYD (https://liqwyd.bandcamp.com/track/the-ocean) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | Changes: -14 LUFS & MP3 192k"
   },
   "wallpapers": [
     {
@@ -16,7 +15,15 @@
       "name": "盛夏晴风",
       "subtitle": "Summer Breeze",
       "thumbnail": "thumbnail.webp",
-      "description": "4K sunlit summer sky loop with WebGL2 volumetric veil ribbons, solar corona halo, and backlit lyric dissolve."
+      "description": "4K sunlit summer sky loop with WebGL2 volumetric veil ribbons, solar corona halo, and backlit lyric dissolve.",
+      "defaultTrack": {
+        "url": "./assets/tracks/track-summer-breeze.mp3",
+        "title": "The Ocean",
+        "artist": "LiQWYD",
+        "album": "CC BY 4.0",
+        "license": "CC BY 4.0",
+        "credit": "Music: “The Ocean” — LiQWYD (https://liqwyd.bandcamp.com/track/the-ocean) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | Changes: -14 LUFS & MP3 192k"
+      }
     },
     {
       "id": "io.muse.aurora-night",
@@ -24,7 +31,15 @@
       "name": "极光夜咏",
       "subtitle": "Aurora Nocturne",
       "thumbnail": "thumbnail.png",
-      "description": "4K seamless aurora loop with aurora bars, ribbon, constellation spectrum, and star-dust lyric dissolve."
+      "description": "4K seamless aurora loop with aurora bars, ribbon, constellation spectrum, and star-dust lyric dissolve.",
+      "defaultTrack": {
+        "url": "./assets/tracks/track-aurora-night.mp3",
+        "title": "Blue Hour",
+        "artist": "Punch Deck",
+        "album": "CC BY 4.0",
+        "license": "CC BY 4.0",
+        "credit": "Music: “Blue Hour” — Punch Deck (https://punchdeck.bandcamp.com/track/blue-hour) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | Changes: -14 LUFS & MP3 192k"
+      }
     },
     {
       "id": "io.muse.itachi-night",
@@ -32,7 +47,15 @@
       "name": "itachi",
       "subtitle": "Moonlit Awakening",
       "thumbnail": "thumbnail.jpg",
-      "description": "2.7K dual-state seamless loop with WebGL2 HDR poster spectrum, metallic clock, and crow-feather lyric dissolve."
+      "description": "2.7K dual-state seamless loop with WebGL2 HDR poster spectrum, metallic clock, and crow-feather lyric dissolve.",
+      "defaultTrack": {
+        "url": "./assets/tracks/track-itachi-night.mp3",
+        "title": "What We Don't Say",
+        "artist": "Scott Buckley",
+        "album": "CC BY 4.0",
+        "license": "CC BY 4.0",
+        "credit": "Music: “What We Don't Say” — Scott Buckley (https://www.scottbuckley.com.au/library/what-we-dont-say/) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | Changes: -14 LUFS & MP3 192k"
+      }
     },
     {
       "id": "io.muse.rain-glass",
@@ -40,7 +63,15 @@
       "name": "雨夜唱片店",
       "subtitle": "Rainy Record Shop",
       "thumbnail": "thumbnail.png",
-      "description": "Rain-on-glass refraction, layered city bokeh, and scene-integrated audio spectrum."
+      "description": "Rain-on-glass refraction, layered city bokeh, and scene-integrated audio spectrum.",
+      "defaultTrack": {
+        "url": "./assets/tracks/track-rain-glass.mp3",
+        "title": "Roof Tops",
+        "artist": "HoliznaCC0",
+        "album": "CC0 1.0",
+        "license": "CC0 1.0",
+        "credit": "Music: “Roof Tops” — HoliznaCC0 (https://freemusicarchive.org/music/holiznacc0/summer-air-lo-fi/roof-tops/) | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
     },
     {
       "id": "io.muse.spectrum-bars",
@@ -48,7 +79,15 @@
       "name": "壁纸示例",
       "subtitle": "Spectrum Bars",
       "thumbnail": "thumbnail.png",
-      "description": "Clean Wallpaper Package v1 reference with ambient artwork palette and customizable spectrum."
+      "description": "Clean Wallpaper Package v1 reference with ambient artwork palette and customizable spectrum.",
+      "defaultTrack": {
+        "url": "./assets/tracks/track-spectrum-bars.mp3",
+        "title": "Pattern Recognition",
+        "artist": "Punch Deck",
+        "album": "CC BY 4.0",
+        "license": "CC BY 4.0",
+        "credit": "Music: “Pattern Recognition” — Punch Deck (https://punchdeck.bandcamp.com/track/pattern-recognition) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | Changes: -14 LUFS & MP3 192k"
+      }
     }
   ],
   "widgets": [

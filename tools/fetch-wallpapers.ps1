@@ -20,7 +20,11 @@ $assets = @(
     @{ Name = "itachi-state-a-loop-1080p.mp4"; Dest = "wallpapers\itachi-night\assets\state-a-loop-1080p.mp4" },
     @{ Name = "itachi-state-b-awakening.webm"; Dest = "wallpapers\itachi-night\assets\state-b-awakening.webm" },
     @{ Name = "itachi-state-b-awakening-1080p.mp4"; Dest = "wallpapers\itachi-night\assets\state-b-awakening-1080p.mp4" },
-    @{ Name = "maou-shining-star.mp3"; Dest = "apps\muse-web\assets\default-track.mp3" }
+    @{ Name = "track-summer-breeze.mp3"; Dest = "apps\muse-web\assets\tracks\track-summer-breeze.mp3" },
+    @{ Name = "track-aurora-night.mp3"; Dest = "apps\muse-web\assets\tracks\track-aurora-night.mp3" },
+    @{ Name = "track-itachi-night.mp3"; Dest = "apps\muse-web\assets\tracks\track-itachi-night.mp3" },
+    @{ Name = "track-rain-glass.mp3"; Dest = "apps\muse-web\assets\tracks\track-rain-glass.mp3" },
+    @{ Name = "track-spectrum-bars.mp3"; Dest = "apps\muse-web\assets\tracks\track-spectrum-bars.mp3" }
 )
 
 foreach ($asset in $assets) {

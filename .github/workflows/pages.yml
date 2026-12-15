@@ -65,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           RELEASE_BASE="https://github.com/${{ github.repository }}/releases/latest/download"
-          mkdir -p _site/wallpapers/aurora-night/assets _site/wallpapers/summer-breeze/assets _site/wallpapers/itachi-night/assets
+          mkdir -p _site/wallpapers/aurora-night/assets _site/wallpapers/summer-breeze/assets _site/wallpapers/itachi-night/assets _site/assets/tracks
           if [ ! -f _site/wallpapers/aurora-night/assets/aurora-loop.webm ]; then
             curl -fL "$RELEASE_BASE/aurora-loop.webm" -o _site/wallpapers/aurora-night/assets/aurora-loop.webm || echo "Warning: aurora-loop.webm not yet published in latest release; falling back to poster."
           fi
@@ -90,9 +90,11 @@ jobs:
           if [ ! -f _site/wallpapers/itachi-night/assets/state-b-awakening-1080p.mp4 ]; then
             curl -fL "$RELEASE_BASE/itachi-state-b-awakening-1080p.mp4" -o _site/wallpapers/itachi-night/assets/state-b-awakening-1080p.mp4 || echo "Warning: itachi-state-b-awakening-1080p.mp4 not yet published in latest release."
           fi
-          if [ ! -f _site/assets/default-track.mp3 ]; then
-            curl -fL "$RELEASE_BASE/maou-shining-star.mp3" -o _site/assets/default-track.mp3 || echo "Warning: maou-shining-star.mp3 not yet published in latest release."
-          fi
+          for track in track-summer-breeze.mp3 track-aurora-night.mp3 track-itachi-night.mp3 track-rain-glass.mp3 track-spectrum-bars.mp3; do
+            if [ ! -f "_site/assets/tracks/$track" ]; then
+              curl -fL "$RELEASE_BASE/$track" -o "_site/assets/tracks/$track" || echo "Warning: $track not yet published in latest release."
+            fi
+          done
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

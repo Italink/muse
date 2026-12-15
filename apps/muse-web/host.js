@@ -2,9 +2,9 @@
   'use strict';
 
   const DEMO_TRACK = {
-    title: 'Sea Breeze',
-    artist: 'Roa',
-    album: 'CC BY 3.0',
+    title: 'The Ocean',
+    artist: 'LiQWYD',
+    album: 'CC BY 4.0',
     cover: '',
     lyrics: ''
   };
@@ -206,6 +206,10 @@
       this.localApiAvailable = false;
       this.loadedDuration = 0;
       this.defaultTrackInfo = null;
+      this.activeDefaultTrackInfo = null;
+      this.activeDefaultTrackUrl = '';
+      this.isUsingCustomTrack = false;
+      this.defaultTrackLoadSeq = 0;
       this.waitingForAudioGesture = false;
       this.unlockedAtMs = -1e9;
       this.exportController = null;
@@ -556,8 +560,9 @@
       this.prefetchWallpaperAssets();
 
       const bgTasks = [this.restoreSavedWidgets()];
-      if (this.defaultTrackInfo?.url) {
-        bgTasks.push(this.loadDefaultTrack(this.defaultTrackInfo));
+      const initialTrack = initial?.defaultTrack || this.defaultTrackInfo;
+      if (initialTrack?.url) {
+        bgTasks.push(this.loadDefaultTrack(initialTrack));
       }
       await Promise.allSettled(bgTasks);
       if (!this.waitingForAudioGesture) {
@@ -565,11 +570,16 @@
       }
     }
 
-    async loadDefaultTrack(trackInfo) {
+    async loadDefaultTrack(trackInfo, options = {}) {
+      if (!trackInfo?.url) return;
+      const seq = ++this.defaultTrackLoadSeq;
+      this.activeDefaultTrackInfo = trackInfo;
+      this.activeDefaultTrackUrl = trackInfo.url;
       const status = document.querySelector('#audio-status');
-      const licenseTag = trackInfo.license || trackInfo.album || '魔王魂';
+      const licenseTag = trackInfo.license || trackInfo.album || 'CC BY 4.0';
       try {
-        const {meta, duration, autoplayBlocked} = await this.audio.loadUrlTrack(trackInfo.url, trackInfo);
+        const {meta, duration, autoplayBlocked} = await this.audio.loadUrlTrack(trackInfo.url, trackInfo, options);
+        if (seq !== this.defaultTrackLoadSeq) return;
         this.loadedDuration = duration;
         this.mediaMeta = meta;
         this.lyricsText = '';
@@ -590,30 +600,37 @@
             }
           } catch {}
         }
+        if (seq !== this.defaultTrackLoadSeq) return;
 
         document.querySelector('#player-filename').textContent = `${meta.title} — ${meta.artist} (${licenseTag})`;
         const defaultEnd = Math.min(duration || 15, 15);
         document.querySelector('#export-start').value = '0';
         document.querySelector('#export-end').value = defaultEnd.toFixed(1);
         this.syncMetadataInputs();
-        document.querySelector('#lyrics-badge').textContent = this.lyricsText ? '内置同步歌词' : '纯音乐';
-        document.querySelector('#lyrics-status').textContent = trackInfo.credit || '音楽：魔王魂（https://maou.audio/）';
+        document.querySelector('#lyrics-badge').textContent = this.lyricsText ? '内置同步歌词' : '壁纸专属曲';
+        document.querySelector('#lyrics-status').textContent = trackInfo.credit || `${meta.title} — ${meta.artist} (${licenseTag})`;
 
         if (autoplayBlocked) {
           this.waitingForAudioGesture = true;
           this.bindAutoplayUnlock();
           this.setAutoplayPillVisible(true);
-          status.textContent = `默认曲目已就绪：${meta.title} — ${meta.artist}（${licenseTag}），点击页面任意位置或播放键即可开始播放。`;
+          status.textContent = `壁纸专属曲已就绪：${meta.title} — ${meta.artist}（${licenseTag}），点击页面任意位置或播放键即可开始播放。`;
           clearTimeout(this.dockCollapseTimer);
           this.dockEl.classList.remove('is-collapsed');
+        } else if (options.stayPaused) {
+          this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
+          status.textContent = `已切换至壁纸专属曲（已暂停）：${meta.title} — ${meta.artist}（${licenseTag}）`;
         } else {
           this.waitingForAudioGesture = false;
           this.setAutoplayPillVisible(false);
-          status.textContent = `正在播放默认曲目：${meta.title} — ${meta.artist}（${licenseTag} · ${formatTime(duration)}）`;
+          const durText = duration > 0 ? ` · ${formatTime(duration)}` : '';
+          status.textContent = `正在播放壁纸专属曲：${meta.title} — ${meta.artist}（${licenseTag}${durText}）`;
         }
         this.pushMediaToPreview();
         this.updateAudioUi();
       } catch {
+        if (seq !== this.defaultTrackLoadSeq) return;
         this.waitingForAudioGesture = false;
         this.setAutoplayPillVisible(false);
         status.textContent = '当前使用内置合成律动演示；拖入本地音频可播放并分析频谱。';
@@ -709,9 +726,10 @@
           cleanup();
           const dur = this.audio.getDuration() || this.loadedDuration;
           if (dur > 0) this.loadedDuration = dur;
-          const lic = this.defaultTrackInfo?.license || this.defaultTrackInfo?.album || '魔王魂';
+          const activeTrack = this.activeDefaultTrackInfo || this.defaultTrackInfo;
+          const lic = activeTrack?.license || activeTrack?.album || 'CC BY 4.0';
           document.querySelector('#audio-status').textContent =
-            `正在播放默认曲目：${this.mediaMeta.title} — ${this.mediaMeta.artist}（${lic} · ${formatTime(this.loadedDuration)}）`;
+            `正在播放壁纸专属曲：${this.mediaMeta.title} — ${this.mediaMeta.artist}（${lic} · ${formatTime(this.loadedDuration)}）`;
           this.pushMediaToPreview();
           this.updateAudioUi();
           this.scheduleDockCollapse(3200);
@@ -765,8 +783,17 @@
     async selectWallpaper(id) {
       const pkg = this.catalog.find(w => w.id === id);
       if (!pkg) return;
+      const isInitialMount = !this.activePackage;
       const seq = ++this.wallpaperSelectSeq;
-      const keepAudioPlaying = this.audio.mode === 'file' && !this.audio.userPaused;
+      const nextTrack = pkg.defaultTrack || this.defaultTrackInfo;
+      const shouldSwitchDefaultTrack = !isInitialMount
+        && !this.isUsingCustomTrack
+        && (this.audio.mode === 'file' || this.audio.mode === 'demo')
+        && Boolean(nextTrack?.url)
+        && nextTrack.url !== this.activeDefaultTrackUrl;
+      const wasPlayingBeforeSwitch = this.audio.mode === 'file' && !this.audio.userPaused && !this.waitingForAudioGesture;
+      const wasPausedBeforeSwitch = this.audio.mode === 'file' && this.audio.userPaused;
+      const keepAudioPlaying = wasPlayingBeforeSwitch && !shouldSwitchDefaultTrack;
       this.wallpaperSwitchUntil = performance.now() + 3500;
       if (keepAudioPlaying) {
         this.audio.ensurePlayingIfExpected();
@@ -776,6 +803,13 @@
       if (this.previewBridge) {
         this.previewBridge.dispose();
         this.previewBridge = null;
+      }
+
+      if (shouldSwitchDefaultTrack) {
+        this.loadDefaultTrack(nextTrack, {
+          autoPlay: wasPlayingBeforeSwitch,
+          stayPaused: wasPausedBeforeSwitch
+        });
       }
 
       const bridgeHandle = this.createIframeBridge(msg => {
@@ -1598,6 +1632,8 @@
       const isFile = this.audio.mode === 'file';
       const isPlaying = this.audio.isPlaying();
       document.querySelector('#player-card').hidden = !isFile;
+      const restoreBtn = document.querySelector('#restore-wallpaper-track-btn');
+      if (restoreBtn) restoreBtn.hidden = !this.isUsingCustomTrack;
       document.querySelector('#dock-play-icon').setAttribute('href', isPlaying ? '#icon-pause' : '#icon-play');
       document.querySelector('#player-toggle').textContent = isPlaying ? '暂停' : '播放';
 
@@ -1701,6 +1737,9 @@
       status.textContent = `正在加载 ${file.name}...`;
       this.expandDockTemporarily();
       try {
+        this.defaultTrackLoadSeq++;
+        this.isUsingCustomTrack = true;
+        this.activeDefaultTrackUrl = '';
         const {meta, duration} = await this.audio.loadLocalFile(file);
         this.loadedDuration = duration;
         this.mediaMeta = meta;
@@ -2328,6 +2367,12 @@
         this.audio.togglePlay();
         this.updateAudioUi();
         setTimeout(() => this.kickWallpaperVideos(), 140);
+      });
+      document.querySelector('#restore-wallpaper-track-btn')?.addEventListener('click', () => {
+        const track = this.activePackage?.defaultTrack || this.defaultTrackInfo;
+        if (!track?.url) return;
+        this.isUsingCustomTrack = false;
+        this.loadDefaultTrack(track, {autoPlay: true});
       });
       document.querySelector('#seek-bar').addEventListener('input', ev => {
         this.audio.seek(Number(ev.target.value));
