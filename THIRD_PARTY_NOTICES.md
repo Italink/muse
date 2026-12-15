@@ -25,3 +25,4 @@
 | Microsoft Visual C++ Runtime / DirectX Shader Compiler | Microsoft / UIUC-NCSA | 见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
 | FFmpeg 9.1（`GyanD/codexffmpeg essentials_build`，随 Windows 应用发布携带） | GPL-3.0 | 随发行包 `licenses/FFmpeg/` 分发，详见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
 | Emscripten Runtime / LLVM `libc++` / `musl`（`apps/muse-web/wasm/muse-dsp.wasm`） | MIT / NCSA / Apache-2.0 WITH LLVM-exception | 随 WebAssembly 产物静态链接，详见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
+| Roa — *Sea Breeze*（`muse Web` 默认演示背景音乐，经 Release 分发） | CC-BY-3.0 | Music: Sea Breeze by Roa Music (<https://soundcloud.com/roa_music1031>), CC BY 3.0 |

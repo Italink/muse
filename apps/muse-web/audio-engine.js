@@ -228,9 +228,11 @@
 
       this.activeStream = null;
       this.objectUrl = null;
+      this.fileUrl = null;
       this.fileBuffer = null;
       this.decodedBuffer = null;
       this.fileName = '';
+      this.pendingDefaultTrack = false;
       this.streamIdCounter = 1;
       this.currentStreamId = 'web-demo:1';
     }
@@ -475,6 +477,8 @@
       this.setMediaBusConnected(true);
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
       this.objectUrl = URL.createObjectURL(file);
+      this.fileUrl = null;
+      this.pendingDefaultTrack = false;
       this.fileName = file.name;
       this.fileBuffer = await file.arrayBuffer();
       this.decodedBuffer = null;
@@ -504,7 +508,121 @@
       };
     }
 
+    async loadUrlTrack(url, trackMeta = {}) {
+      this.stopLiveStream();
+      if (this.objectUrl) {
+        URL.revokeObjectURL(this.objectUrl);
+        this.objectUrl = null;
+      }
+      this.fileUrl = url;
+      this.fileBuffer = null;
+      this.decodedBuffer = null;
+      this.fileName = trackMeta.title ? `${trackMeta.title}.mp3` : 'default-track.mp3';
+
+      await new Promise((resolve, reject) => {
+        const onLoaded = () => { cleanup(); resolve(); };
+        const onErr = () => { cleanup(); reject(new Error(`Unable to load track: ${url}`)); };
+        const cleanup = () => {
+          this.audioEl.removeEventListener('loadedmetadata', onLoaded);
+          this.audioEl.removeEventListener('error', onErr);
+        };
+        this.audioEl.addEventListener('loadedmetadata', onLoaded, {once: true});
+        this.audioEl.addEventListener('error', onErr, {once: true});
+        this.audioEl.src = url;
+        this.audioEl.load();
+      });
+
+      const duration = Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : 0;
+      const meta = {
+        title: trackMeta.title || 'Sea Breeze',
+        artist: trackMeta.artist || 'Roa',
+        album: trackMeta.album || '',
+        cover: trackMeta.cover || '',
+        embeddedLyrics: ''
+      };
+
+      // Try starting AudioContext + playback immediately; if browser blocks autoplay, wait for first gesture
+      this.ensureContext();
+      if (this.ctx.state === 'suspended') {
+        await Promise.race([
+          this.ctx.resume().catch(() => {}),
+          new Promise(r => setTimeout(r, 150))
+        ]);
+      }
+      if (this.ctx.state !== 'running') {
+        this.pendingDefaultTrack = true;
+        this.mode = 'demo';
+        this.setWorkerActive(false);
+        return {meta, duration, autoplayBlocked: true};
+      }
+
+      await this.initWorkletPipeline();
+      if (!this.mediaNode) {
+        this.audioEl.volume = 1.0;
+        this.mediaNode = this.ctx.createMediaElementSource(this.audioEl);
+        this.mediaNode.connect(this.outputGain);
+      }
+      this.setMediaBusConnected(true);
+
+      let autoplayBlocked = false;
+      try {
+        await this.audioEl.play();
+      } catch {
+        autoplayBlocked = true;
+      }
+
+      if (autoplayBlocked || this.audioEl.paused) {
+        this.audioEl.pause();
+        this.pendingDefaultTrack = true;
+        this.mode = 'demo';
+        this.setWorkerActive(false);
+        return {meta, duration, autoplayBlocked: true};
+      }
+
+      this.pendingDefaultTrack = false;
+      this.mode = 'file';
+      this.currentStreamId = `web-file:${++this.streamIdCounter}`;
+      this.setWorkerActive(true);
+      this.resetAnalyzers();
+      return {meta, duration, autoplayBlocked: false};
+    }
+
+    async unlockDefaultTrack() {
+      if (!this.pendingDefaultTrack || !this.fileUrl) return false;
+      this.pendingDefaultTrack = false;
+      this.ensureContext();
+      // Resume AudioContext and start playback synchronously inside the user gesture turn
+      const resumePromise = this.ctx.state === 'suspended' ? this.ctx.resume().catch(() => {}) : Promise.resolve();
+      if (!this.mediaNode) {
+        this.audioEl.volume = 1.0;
+        this.mediaNode = this.ctx.createMediaElementSource(this.audioEl);
+        this.mediaNode.connect(this.outputGain);
+      }
+      this.setMediaBusConnected(true);
+      const playPromise = this.audioEl.play();
+      try {
+        await resumePromise;
+        await playPromise;
+        await this.initWorkletPipeline();
+        this.mode = 'file';
+        this.currentStreamId = `web-file:${++this.streamIdCounter}`;
+        this.setWorkerActive(true);
+        this.resetAnalyzers();
+        return true;
+      } catch {
+        this.pendingDefaultTrack = true;
+        this.mode = 'demo';
+        this.setWorkerActive(false);
+        return false;
+      }
+    }
+
     async decodeLoadedFile() {
+      if (!this.fileBuffer && this.fileUrl) {
+        const res = await fetch(this.fileUrl);
+        if (!res.ok) throw new Error(`Failed to fetch audio track (${res.status}).`);
+        this.fileBuffer = await res.arrayBuffer();
+      }
       if (!this.fileBuffer) throw new Error('Load a local audio file first.');
       if (this.decodedBuffer) return this.decodedBuffer;
       this.ensureContext();
@@ -582,10 +700,11 @@
     }
 
     resumeLocalFile() {
-      if (!this.fileBuffer) return false;
+      if (!this.fileBuffer && !this.fileUrl) return false;
       this.stopLiveStream();
       this.ensureContext();
       this.setMediaBusConnected(true);
+      this.pendingDefaultTrack = false;
       this.mode = 'file';
       this.currentStreamId = `web-file:${++this.streamIdCounter}`;
       this.setWorkerActive(true);

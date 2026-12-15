@@ -72,6 +72,9 @@ jobs:
           if [ ! -f _site/wallpapers/itachi-night/assets/state-b-awakening.webm ]; then
             curl -fL "$RELEASE_BASE/itachi-state-b-awakening.webm" -o _site/wallpapers/itachi-night/assets/state-b-awakening.webm || echo "Warning: itachi-state-b-awakening.webm not yet published in latest release; falling back to poster."
           fi
+          if [ ! -f _site/assets/default-track.mp3 ]; then
+            curl -fL "$RELEASE_BASE/roa-sea-breeze.mp3" -o _site/assets/default-track.mp3 || echo "Warning: roa-sea-breeze.mp3 not yet published in latest release."
+          fi
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

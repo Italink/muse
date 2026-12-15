@@ -15,7 +15,8 @@ $assets = @(
     @{ Name = "aurora-loop.webm"; Dest = "wallpapers\aurora-night\assets\aurora-loop.webm" },
     @{ Name = "summer-breeze-loop.webm"; Dest = "wallpapers\summer-breeze\assets\summer-breeze-loop.webm" },
     @{ Name = "itachi-state-a-loop.webm"; Dest = "wallpapers\itachi-night\assets\state-a-loop.webm" },
-    @{ Name = "itachi-state-b-awakening.webm"; Dest = "wallpapers\itachi-night\assets\state-b-awakening.webm" }
+    @{ Name = "itachi-state-b-awakening.webm"; Dest = "wallpapers\itachi-night\assets\state-b-awakening.webm" },
+    @{ Name = "roa-sea-breeze.mp3"; Dest = "apps\muse-web\assets\default-track.mp3" }
 )
 
 foreach ($asset in $assets) {

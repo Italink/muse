@@ -63,6 +63,8 @@
   - `wallpapers/rain-glass/`、`wallpapers/aurora-night/`、`wallpapers/summer-breeze/` 与 `wallpapers/itachi-night/` 中的生成式视频/图像素材并非纯代码产物，公开二次分发前请同时核对各壁纸包 `README.md` 中的素材来源与使用条款。所有大型视频循环文件（`.webm`）与独立壁纸压缩包均统一通过 GitHub Releases 分发，不进入 Git 代码仓库。
 - **测试音频素材**
   - [`tests/fixtures/tone.ogg`](../tests/fixtures/README.md) 为自行合成的 440 Hz 正弦音，按 **CC0-1.0** 释放。
+- **muse Web 默认演示曲目**
+  - *Sea Breeze* by **Roa Music**（<https://soundcloud.com/roa_music1031>），采用 **Creative Commons Attribution 3.0 Unported (`CC-BY-3.0`)** 许可，通过 GitHub Releases（`roa-sea-breeze.mp3`）分发供 `muse Web` 默认演示播放。
 
 ## 5. 算法文献与开源思路致谢（未拷贝上游源码）
 

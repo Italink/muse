@@ -2,17 +2,11 @@
   'use strict';
 
   const DEMO_TRACK = {
-    title: '极光夜咏 · Aurora Nocturne',
-    artist: 'muse Web',
-    album: '',
+    title: 'Sea Breeze',
+    artist: 'Roa',
+    album: 'CC BY 3.0',
     cover: '',
-    lyrics: [
-      '[00:00.00]极光在遥远的天际缓缓铺开',
-      '[00:05.50]Turn sound into living desktop scenery',
-      '[00:11.00]星芒随每一拍轻声闪烁',
-      '[00:16.50]导入本地音乐即可自动匹配同步歌词与频谱',
-      '[00:22.00]在寂静夜空里聆听光与声的共鸣'
-    ].join('\n')
+    lyrics: ''
   };
 
   const DESKTOP_ONLY_KEYS = new Set(['audioSource', 'stemPerformance']);
@@ -169,6 +163,8 @@
       this.lyricsProxyUrl = '';
       this.localApiAvailable = false;
       this.loadedDuration = 0;
+      this.defaultTrackInfo = null;
+      this.waitingForAudioGesture = false;
       this.exportController = null;
       this.rafId = 0;
       this.lastFrameTime = 0;
@@ -326,9 +322,92 @@
         || this.catalog[0];
       if (initial) await this.selectWallpaper(initial.id);
 
+      this.defaultTrackInfo = catData.defaultTrack || null;
       this.updateAudioUi();
       this.startLoop();
-      this.scheduleDockCollapse(3600);
+      if (this.defaultTrackInfo?.url) {
+        await this.loadDefaultTrack(this.defaultTrackInfo);
+      }
+      this.scheduleDockCollapse(this.waitingForAudioGesture ? 8000 : 3600);
+    }
+
+    async loadDefaultTrack(trackInfo) {
+      const status = document.querySelector('#audio-status');
+      try {
+        const {meta, duration, autoplayBlocked} = await this.audio.loadUrlTrack(trackInfo.url, trackInfo);
+        this.loadedDuration = duration;
+        this.mediaMeta = meta;
+        this.lyricsText = '';
+        this.hasLocalLrc = false;
+        this.lyricCandidates = [];
+        this.selectedCandidateId = null;
+        this.renderLyricCandidates();
+        document.querySelector('#player-filename').textContent = `${meta.title} — ${meta.artist} (CC BY 3.0)`;
+        const defaultEnd = Math.min(duration || 15, 15);
+        document.querySelector('#export-start').value = '0';
+        document.querySelector('#export-end').value = defaultEnd.toFixed(1);
+        this.syncMetadataInputs();
+        document.querySelector('#lyrics-badge').textContent = '纯音乐';
+        document.querySelector('#lyrics-status').textContent = trackInfo.credit || 'Music: Sea Breeze by Roa (CC BY 3.0)';
+
+        if (autoplayBlocked) {
+          this.waitingForAudioGesture = true;
+          this.bindAutoplayUnlock();
+          status.textContent = `默认曲目已就绪：${meta.title} — ${meta.artist}（CC BY 3.0），点击页面任意位置或播放键即可开始播放。`;
+          this.expandDockTemporarily(8000);
+        } else {
+          this.waitingForAudioGesture = false;
+          status.textContent = `正在播放默认曲目：${meta.title} — ${meta.artist}（CC BY 3.0 · ${formatTime(duration)}）`;
+        }
+        this.pushMediaToPreview();
+        this.updateAudioUi();
+      } catch {
+        this.waitingForAudioGesture = false;
+        status.textContent = '当前使用内置合成律动演示；拖入本地音频可播放并分析频谱。';
+      }
+    }
+
+    bindAutoplayUnlock() {
+      if (this._unlockBound) return;
+      this._unlockBound = true;
+      const onGesture = async () => {
+        if (!this.waitingForAudioGesture) {
+          cleanup();
+          return;
+        }
+        const ok = await this.audio.unlockDefaultTrack();
+        if (ok) {
+          this.waitingForAudioGesture = false;
+          cleanup();
+          document.querySelector('#audio-status').textContent =
+            `正在播放默认曲目：${this.mediaMeta.title} — ${this.mediaMeta.artist}（CC BY 3.0 · ${formatTime(this.loadedDuration)}）`;
+          this.pushMediaToPreview();
+          this.updateAudioUi();
+          this.scheduleDockCollapse(3200);
+        }
+      };
+      const cleanup = () => {
+        this._unlockBound = false;
+        window.removeEventListener('pointerdown', onGesture, true);
+        window.removeEventListener('keydown', onGesture, true);
+        try {
+          const iwin = this.stageIframe?.contentWindow;
+          if (iwin) {
+            iwin.removeEventListener('pointerdown', onGesture, true);
+            iwin.removeEventListener('keydown', onGesture, true);
+          }
+        } catch {}
+      };
+      window.addEventListener('pointerdown', onGesture, true);
+      window.addEventListener('keydown', onGesture, true);
+      try {
+        const iwin = this.stageIframe?.contentWindow;
+        if (iwin) {
+          iwin.addEventListener('pointerdown', onGesture, true);
+          iwin.addEventListener('keydown', onGesture, true);
+        }
+      } catch {}
+      this._gestureUnlockFn = onGesture;
     }
 
     loadSavedSettings(manifest) {
@@ -376,6 +455,14 @@
       this.previewBridge = bridgeHandle;
 
       const html = await this.buildInjectedHtml(pkg.slug, bridgeHandle.id, false);
+      this.stageIframe.onload = () => {
+        try {
+          const iwin = this.stageIframe.contentWindow;
+          if (iwin && this._gestureUnlockFn) {
+            iwin.addEventListener('pointerdown', this._gestureUnlockFn, {once: true, capture: true});
+          }
+        } catch {}
+      };
       this.stageIframe.srcdoc = html;
 
       document.querySelector('#current-thumb').src = `${this.wallpapersBase}${pkg.slug}/${pkg.thumbnail || 'thumbnail.png'}`;
@@ -697,7 +784,7 @@
 
       const prereq = document.querySelector('#export-prereq');
       const exportBtn = document.querySelector('#export-start-btn');
-      if (this.audio.fileBuffer && this.loadedDuration > 0) {
+      if ((this.audio.fileBuffer || this.audio.fileUrl) && this.loadedDuration > 0) {
         prereq.hidden = true;
         exportBtn.disabled = Boolean(this.exportController);
       } else {
@@ -709,7 +796,9 @@
 
     updateDockTrackLabel() {
       const label = document.querySelector('#dock-track');
-      if (this.audio.mode === 'file') {
+      if (this.waitingForAudioGesture && this.mediaMeta.title) {
+        label.textContent = `点击播放 · ${this.mediaMeta.title} · ${this.mediaMeta.artist}`;
+      } else if (this.audio.mode === 'file') {
         const title = this.mediaMeta.title || this.audio.fileName || '本地曲目';
         label.textContent = this.mediaMeta.artist ? `${title} · ${this.mediaMeta.artist}` : title;
       } else if (this.audio.mode === 'capture') {
@@ -1007,7 +1096,7 @@
     }
 
     async startExport() {
-      if (!this.audio.fileBuffer || !this.activePackage) return;
+      if ((!this.audio.fileBuffer && !this.audio.fileUrl) || !this.activePackage) return;
       const [width, height] = document.querySelector('#export-res').value.split('x').map(Number);
       const fps = Number(document.querySelector('#export-fps').value) || 30;
       const startSec = Math.max(0, Number(document.querySelector('#export-start').value) || 0);
@@ -1128,11 +1217,20 @@
         return;
       }
       if (mode === 'file') {
-        if (this.audio.mode !== 'file' && this.audio.fileBuffer) {
+        if (this.waitingForAudioGesture) {
+          const ok = await this.audio.unlockDefaultTrack();
+          if (ok) {
+            this.waitingForAudioGesture = false;
+            this.pushMediaToPreview();
+            this.updateAudioUi();
+            return;
+          }
+        }
+        if (this.audio.mode !== 'file' && (this.audio.fileBuffer || this.audio.fileUrl)) {
           this.audio.resumeLocalFile();
           this.pushMediaToPreview();
           this.updateAudioUi();
-          status.textContent = `继续播放本地曲目：${this.audio.fileName}`;
+          status.textContent = `继续播放曲目：${this.mediaMeta.title || this.audio.fileName}`;
           return;
         }
         // Clicking local-player mode while already active (or when no file is loaded) opens the file picker directly
@@ -1213,11 +1311,20 @@
         }
       });
 
-      document.querySelector('#dock-play').addEventListener('click', () => {
+      document.querySelector('#dock-play').addEventListener('click', async () => {
+        if (this.waitingForAudioGesture) {
+          const ok = await this.audio.unlockDefaultTrack();
+          if (ok) {
+            this.waitingForAudioGesture = false;
+            this.pushMediaToPreview();
+            this.updateAudioUi();
+          }
+          return;
+        }
         if (this.audio.mode === 'file') {
           this.audio.togglePlay();
           this.updateAudioUi();
-        } else if (this.audio.fileBuffer) {
+        } else if (this.audio.fileBuffer || this.audio.fileUrl) {
           this.activateMode('file');
         } else {
           document.querySelector('#audio-file-input').click();
