@@ -43,9 +43,14 @@
   let peakAtlasKey = '';
 
   const settings = {...window.museAuroraSettings.defaults};
+  const aurora = window.museNativeAurora.create(document.querySelector('#native-aurora'));
   const starfield = window.museAuroraStarfield.createStarfield(starCanvas);
   const constellation = window.museAuroraConstellation.createConstellation(constellationCanvas, starfield.catalog());
   const constellationLevels = new Float32Array(64);
+  const ice = window.museCloudIce.create(document.querySelector('#cloud-ice'));
+  const iceLevels = new Float32Array(256);
+  const iceTails = new Float32Array(256);
+  let iceGeometry;
   const dissolve = window.museAuroraDissolve.createDissolveEngine(lyricFxCanvas);
   let stageScale = 1;
   const media = window.museAuroraMedia.createController(settings, {
@@ -100,6 +105,12 @@
   let framesDrawn = 0;
   let offlineQueue = Promise.resolve();
   let stageRect = {left: 0, top: 0, width: 0, height: 0, mode: 'landscape'};
+  let anchorX = 0.5;
+  let anchorY = 0.5;
+
+  function nativeSpectrum() {
+    return settings.showSpectrum && settings.spectrumStyle === 'native-aurora';
+  }
 
   function hexToRgb(hex) {
     const clean = hex.replace('#', '');
@@ -171,10 +182,10 @@
     let sh = fh;
     if (srcAspect > dstAspect) {
       sw = fh * dstAspect;
-      sx = (fw - sw) * 0.5;
+      sx = (fw - sw) * anchorX;
     } else if (srcAspect < dstAspect) {
       sh = fw / dstAspect;
-      sy = (fh - sh) * 0.5;
+      sy = (fh - sh) * anchorY;
     }
     bgCtx.drawImage(frame, sx, sy, sw, sh, 0, 0, cw, ch);
     offlineCanvasDirty = false;
@@ -403,7 +414,13 @@
       glowCanvas.width = cw;
       glowCanvas.height = ch;
     }
-    starfield.resize(MAX_DPR);
+    const portrait = stageRect.mode === 'portrait';
+    anchorX = portrait ? (nativeSpectrum() ? 0.32 : 0.24) : 0.5;
+    anchorY = portrait ? 0.48 : 0.5;
+    iceGeometry = {dpr, zone: spectrumZone.getBoundingClientRect(), time: 0};
+    sceneStage.style.setProperty('--cover-origin', `${anchorX * 100}% ${anchorY * 100}%`);
+    starfield.resize(MAX_DPR, anchorX, anchorY);
+    aurora.resize(dpr, anchorX, anchorY);
     constellation.resize(MAX_DPR);
     dissolve.resize(MAX_DPR);
     offlineCanvasDirty = true;
@@ -738,6 +755,9 @@
     }
     const decay = settings.releaseMs > 0 ? Math.exp(-dt / settings.releaseMs) : 0;
     const peakGravity = dtSec * 1.45;
+    const iceOn = settings.showSpectrum && settings.spectrumStyle === 'cloud-ice';
+    const reflectedDecay = iceOn ? Math.exp(-dt / 170) : 0;
+    let reflection = 0;
 
     let maxHeight = 0;
     let maxInput = 0;
@@ -751,6 +771,11 @@
       if (nextVal < 0.0012 && target === 0) nextVal = 0;
       heights[i] = nextVal;
       if (nextVal > maxHeight) maxHeight = nextVal;
+      if (iceOn) {
+        iceLevels[i] = nextVal;
+        iceTails[i] = Math.max(nextVal, iceTails[i] * reflectedDecay);
+        reflection = Math.max(reflection, iceTails[i]);
+      }
 
       if (nextVal >= peaks[i]) {
         peaks[i] = nextVal;
@@ -773,6 +798,18 @@
     }, warmup);
 
     const constellationOn = settings.showSpectrum && settings.spectrumStyle === 'constellation';
+    const nativeOn = nativeSpectrum();
+    if (nativeOn) {
+      aurora.update(liveAudio ? bands : [], settings.gain, Math.max(currentBeat, currentOnset), settings.releaseMs, dt);
+      if (!warmup) {
+        const frame = offline ? (bgCanvasReady ? bgCanvas : poster) :
+          (settings.videoMotion && video.readyState >= 2 ? video : poster);
+        const stamp = frame === poster ? 0 : offline ? offlineFrameIndex : Math.floor(video.currentTime * 24);
+        aurora.draw(frame === poster && !poster.naturalWidth ? null : frame, stamp, timestamp, settings);
+      }
+    } else if (!warmup) {
+      aurora.hide();
+    }
     let constellationMoving = false;
     if (constellationOn) {
       const segmentCount = clamp(Math.round(settings.constellationSegments), 16, 64);
@@ -809,7 +846,13 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      if (presence > 0.002 && settings.showSpectrum && !constellationOn) {
+      if (iceOn) {
+        if (reflection > .002) {
+          iceGeometry.time = timestamp;
+          ice.draw(iceLevels, iceTails, Math.max(currentBeat, currentOnset), settings.glowStrength, iceGeometry);
+          framesDrawn++;
+        } else ice.hide();
+      } else if (presence > 0.002 && settings.showSpectrum && !constellationOn && !nativeOn) {
         glowCtx.clearRect(0, 0, w, h);
         if (settings.spectrumStyle === 'ribbon') {
           drawRibbon(glowCtx, w, h, presence);
@@ -833,7 +876,7 @@
     }
 
     const dissolveActive = settings.lyricDissolve ? dissolve.draw(dt, warmup) : false;
-    const stillMoving = settings.showStars || dissolveActive || mediaMoving || syntheticActive || constellationMoving || presence > 0.002 || maxHeight > 0.001;
+    const stillMoving = settings.showStars || dissolveActive || mediaMoving || syntheticActive || constellationMoving || presence > 0.002 || maxHeight > 0.001 || reflection > .002;
     if (!warmup && preview && stillMoving) {
       schedulePreview();
     }
@@ -850,10 +893,13 @@
   function receiveAudio(data) {
     if (streamId !== data.streamId) {
       streamId = data.streamId;
+      iceTails.fill(0);
+      beatPulse = onsetPulse = 0;
       heights.fill(0);
       peaks.fill(0);
       peakVel.fill(0);
       constellation.reset();
+      aurora.reset();
     }
     bands = data.bands;
     beatPulse = Math.max(beatPulse, clamp(Number(data.beatPulse) || 0, 0, 1));
@@ -864,14 +910,25 @@
 
   function updateSettings(values) {
     const prevMirror = settings.spectrumMirror;
+    const prevStyle = settings.spectrumStyle;
+    const wasNative = nativeSpectrum();
     window.museAuroraSettings.merge(settings, values);
-    const nextCount = clamp(Math.round(settings.barCount), 40, 256);
+    const nativeOn = nativeSpectrum();
+    skyStage.classList.toggle('native', nativeOn);
+    if (wasNative !== nativeOn && stageRect.width) resizeCanvas();
+    if (!nativeOn) aurora.reset();
+    const reset = prevMirror !== settings.spectrumMirror || prevStyle !== settings.spectrumStyle || !settings.showSpectrum;
+    if (reset) {
+      iceTails.fill(0);
+      ice.hide();
+    }
+    const nextCount = settings.spectrumStyle === 'cloud-ice' ? iceLevels.length : clamp(Math.round(settings.barCount), 40, 256);
     if (nextCount !== barCount) {
       barCount = nextCount;
       heights = new Float64Array(barCount);
       peaks = new Float64Array(barCount);
       peakVel = new Float64Array(barCount);
-    } else if (prevMirror !== settings.spectrumMirror) {
+    } else if (reset) {
       heights.fill(0);
       peaks.fill(0);
       peakVel.fill(0);
@@ -934,6 +991,7 @@
         offlineVideo: wcState,
         posterLoaded: poster.complete && poster.naturalWidth > 0,
         settings: {...settings},
+        aurora: aurora.state(),
         media: media.getState(),
         spectrum: {
           presence,

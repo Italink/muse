@@ -3,9 +3,9 @@
   "bridgeVersion": 1,
   "id": "io.muse.aurora-night",
   "name": "极光夜咏",
-  "version": "1.0.0",
+  "version": "1.3.1",
   "author": "italink",
-  "description": "无缝循环极光夜景动态壁纸，叠加随节拍轻闪的程序化星辰、极光频谱与星座连线，以及换句星尘消散的逐行同步歌词。",
+  "description": "云海上的极光夜景。保留经典细柱，可切换云隙冰光，看冰晶随音乐在歌词下方起伏。",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",
   "settings": [
@@ -94,6 +94,14 @@
           "label": "极光细柱"
         },
         {
+          "value": "cloud-ice",
+          "label": "云隙冰光"
+        },
+        {
+          "value": "native-aurora",
+          "label": "原生极光"
+        },
+        {
           "value": "ribbon",
           "label": "极光丝带"
         },
@@ -105,6 +113,21 @@
       "parent": "showSpectrum",
       "visibleWhen": {
         "showSpectrum": true
+      }
+    },
+    {
+      "group": "频谱",
+      "key": "auroraDepth",
+      "label": "极光垂落幅度",
+      "type": "number",
+      "default": 1,
+      "min": 0.25,
+      "max": 1.5,
+      "step": 0.05,
+      "parent": "spectrumStyle",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumStyle": "native-aurora"
       }
     },
     {
@@ -157,9 +180,14 @@
           "label": "自定义单色"
         }
       ],
-      "parent": "showSpectrum",
+      "parent": "spectrumStyle",
       "visibleWhen": {
-        "showSpectrum": true
+        "showSpectrum": true,
+        "spectrumStyle": [
+          "native-aurora",
+          "bars",
+          "ribbon"
+        ]
       }
     },
     {
@@ -171,7 +199,12 @@
       "parent": "spectrumColorMode",
       "visibleWhen": {
         "showSpectrum": true,
-        "spectrumColorMode": "custom"
+        "spectrumColorMode": "custom",
+        "spectrumStyle": [
+          "native-aurora",
+          "bars",
+          "ribbon"
+        ]
       }
     },
     {
@@ -185,6 +218,7 @@
         "showSpectrum": true,
         "spectrumStyle": [
           "bars",
+          "cloud-ice",
           "ribbon"
         ]
       }

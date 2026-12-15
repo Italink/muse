@@ -266,7 +266,7 @@
     let framesDrawn = 0;
     let activeCount = 0;
 
-    function resize(maxDpr) {
+    function resize(maxDpr, anchorX = 0.5, anchorY = 0.5) {
       dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const vw = Math.max(1, window.innerWidth);
       const vh = Math.max(1, window.innerHeight);
@@ -280,8 +280,8 @@
       const drawW = SRC_W * scale;
       const drawH = SRC_H * scale;
       cover = {
-        offsetX: (width - drawW) * 0.5,
-        offsetY: (height - drawH) * 0.5,
+        offsetX: (width - drawW) * anchorX,
+        offsetY: (height - drawH) * anchorY,
         drawW,
         drawH
       };
@@ -421,7 +421,8 @@
       ctx.clearRect(0, 0, width, height);
 
       const count = clamp(Math.round(BASE_STARS * settings.starDensity), 18, catalog.length);
-      const rhythmStrength = clamp(settings.starRhythm, 0, 1.5);
+      const native = settings.showSpectrum && (settings.spectrumStyle === 'native-aurora' || settings.spectrumStyle === 'cloud-ice');
+      const rhythmStrength = clamp(settings.starRhythm, 0, 1.5) * (native ? 0.26 : 1);
       const t = nowMs / 1000;
       const brightness = clamp(settings.videoBrightness, 0.4, 1.4);
       const ambientScale = 0.65 + 0.35 * brightness;
@@ -440,8 +441,9 @@
         const shimmer = (rhythmPulse * groupMatch * 0.92 + smoothEnergy * 0.32) * star.rhythmWeight * rhythmStrength;
         const spikeLift = (accentGlow * groupMatch * 1.05 + smoothEnergy * 0.28) * star.rhythmWeight * rhythmStrength;
 
+        const veil = native ? 0.74 - 0.49 * clamp((star.nx - 0.35) * 9, 0, 1) * clamp((0.92 - star.nx) * 8, 0, 1) : 1;
         const alpha = clamp(
-          (star.baseAlpha * naturalTwinkle + shimmer * (star.tier === 2 ? 0.58 : 0.48)) * star.mask * ambientScale,
+          (star.baseAlpha * naturalTwinkle + shimmer * (star.tier === 2 ? 0.58 : 0.48)) * star.mask * ambientScale * veil,
           0,
           0.99
         );

@@ -48,7 +48,7 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 50%;
+  object-position: var(--cover-origin, 50% 50%);
   filter: brightness(var(--video-brightness));
   pointer-events: none;
 }
@@ -61,6 +61,16 @@ body {
 #bg-video.is-ready,
 #bg-canvas.is-ready {
   opacity: 1;
+}
+
+#native-aurora {
+  position: absolute;
+  pointer-events: none;
+  filter: brightness(var(--video-brightness));
+}
+
+#sky-stage.native #spectrum-zone {
+  height: calc(62px * var(--stage-scale));
 }
 
 #vignette-layer {
@@ -83,6 +93,13 @@ body {
   height: 100%;
   pointer-events: none;
   z-index: 1;
+}
+
+#cloud-ice {
+  position: fixed;
+  z-index: 1;
+  display: none;
+  pointer-events: none;
 }
 
 #lyric-fx {
@@ -211,12 +228,6 @@ body {
   width: 100%;
   height: 100%;
   display: block;
-}
-
-#scene-stage.is-portrait #poster,
-#scene-stage.is-portrait #bg-video,
-#scene-stage.is-portrait #bg-canvas {
-  object-position: 24% 48%;
 }
 
 #scene-stage.is-portrait #vignette-layer {
