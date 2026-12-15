@@ -216,6 +216,9 @@
       this.dockSeeking = false;
       this.dockPinnedOpen = false;
       this.lightTheme = false;
+      this.wallpaperSelectSeq = 0;
+      this.wallpaperSwitchUntil = 0;
+      this.pendingWidgets = new Set();
 
       this.stageIframe = document.querySelector('#wallpaper-stage');
       this.widgetsLayerEl = document.querySelector('#widgets-layer');
@@ -521,6 +524,26 @@
       }
     }
 
+    releaseIframeMedia(iframe) {
+      try {
+        const doc = iframe?.contentDocument;
+        if (!doc) return;
+        for (const v of doc.querySelectorAll('video')) {
+          try {
+            v.pause();
+            v.removeAttribute('src');
+            v.load();
+          } catch {}
+        }
+        for (const c of doc.querySelectorAll('canvas')) {
+          try {
+            const gl = c.getContext('webgl2') || c.getContext('webgl');
+            gl?.getExtension('WEBGL_lose_context')?.loseContext();
+          } catch {}
+        }
+      } catch {}
+    }
+
     kickWallpaperVideos() {
       if (document.hidden || this.activeSettings?.videoMotion === false) return;
       try {
@@ -616,6 +639,12 @@
     async selectWallpaper(id) {
       const pkg = this.catalog.find(w => w.id === id);
       if (!pkg) return;
+      const seq = ++this.wallpaperSelectSeq;
+      const keepAudioPlaying = this.audio.mode === 'file' && !this.audio.userPaused;
+      this.wallpaperSwitchUntil = performance.now() + 3500;
+      if (keepAudioPlaying) {
+        this.audio.ensurePlayingIfExpected();
+      }
       this.activePackage = pkg;
       this.previewReady = false;
       if (this.previewBridge) {
@@ -624,10 +653,17 @@
       }
 
       const bridgeHandle = this.createIframeBridge(msg => {
+        if (seq !== this.wallpaperSelectSeq) return;
         if (msg?.type === 'ready') {
           this.previewReady = true;
           bridgeHandle.send({type: 'settings', version: 1, values: this.activeSettings});
           this.pushMediaToPreview();
+          if (keepAudioPlaying) {
+            this.audio.ensurePlayingIfExpected();
+          }
+          setTimeout(() => {
+            if (seq === this.wallpaperSelectSeq) this.kickWallpaperVideos();
+          }, 160);
         }
       });
       this.previewBridge = bridgeHandle;
@@ -636,10 +672,23 @@
         fetch(`${this.wallpapersBase}${pkg.slug}/wallpaper.json`),
         this.buildInjectedHtml(pkg.slug, bridgeHandle.id, false)
       ]);
+      if (seq !== this.wallpaperSelectSeq) {
+        bridgeHandle.dispose();
+        return;
+      }
       this.activeManifest = await manifestRes.json();
+      if (seq !== this.wallpaperSelectSeq) {
+        bridgeHandle.dispose();
+        return;
+      }
       this.activeSettings = this.loadSavedSettings(this.activeManifest);
       this.audio.configureFromWallpaperSettings(this.activeSettings);
+
+      // Explicitly release old iframe hardware video decoders and WebGL contexts before mounting new wallpaper
+      this.releaseIframeMedia(this.stageIframe);
+
       this.stageIframe.onload = () => {
+        if (seq !== this.wallpaperSelectSeq) return;
         try {
           const iwin = this.stageIframe.contentWindow;
           if (iwin) {
@@ -653,6 +702,14 @@
             }
           }
         } catch {}
+        if (keepAudioPlaying) {
+          this.audio.ensurePlayingIfExpected();
+        }
+        setTimeout(() => {
+          if (seq !== this.wallpaperSelectSeq) return;
+          if (keepAudioPlaying) this.audio.ensurePlayingIfExpected();
+          this.kickWallpaperVideos();
+        }, 220);
       };
       this.stageIframe.srcdoc = html;
 
@@ -837,8 +894,12 @@
             ${active ? '<span class="active-tag">使用中</span>' : ''}
           </div>`;
         tile.addEventListener('click', () => {
-          if (active) this.switchView('settings');
-          else this.selectWallpaper(pkg.id);
+          if (active) {
+            this.switchView('settings');
+          } else {
+            this.selectWallpaper(pkg.id);
+            if (window.innerWidth <= 640) this.setDrawerOpen(false);
+          }
         });
         list.appendChild(tile);
       }
@@ -1063,8 +1124,10 @@
       if (!pkg) return;
 
       if (!enabled) {
+        this.pendingWidgets.delete(id);
         const existing = this.activeWidgets.get(id);
         if (existing) {
+          this.releaseIframeMedia(existing.iframe);
           existing.bridgeHandle.dispose();
           existing.boxEl.remove();
           this.activeWidgets.delete(id);
@@ -1074,8 +1137,16 @@
         return;
       }
 
+      if (this.activeWidgets.has(id) || this.pendingWidgets.has(id)) return;
+      this.pendingWidgets.add(id);
+      let manifest;
+      try {
+        manifest = await this.ensureWidgetManifest(pkg);
+      } finally {
+        if (!this.pendingWidgets.has(id)) return;
+      }
+      this.pendingWidgets.delete(id);
       if (this.activeWidgets.has(id)) return;
-      const manifest = await this.ensureWidgetManifest(pkg);
       const values = this.loadSavedWidgetSettings(manifest);
 
       const boxEl = document.createElement('div');
@@ -2017,7 +2088,6 @@
       });
 
       document.querySelector('#dock-play').addEventListener('click', async () => {
-        this.kickWallpaperVideos();
         if (this.waitingForAudioGesture) {
           const ok = await this.audio.unlockDefaultTrack();
           if (ok) {
@@ -2027,13 +2097,17 @@
             this.updateAudioUi();
             this.scheduleDockCollapse(3200);
           }
+          setTimeout(() => this.kickWallpaperVideos(), 140);
           return;
         }
         if (this.audio.mode === 'file') {
           this.audio.togglePlay();
           this.updateAudioUi();
+          // Kick background video after audio focus settles so video never fights audio
+          setTimeout(() => this.kickWallpaperVideos(), 140);
         } else if (this.audio.fileBuffer || this.audio.fileUrl) {
           this.activateMode('file');
+          setTimeout(() => this.kickWallpaperVideos(), 140);
         } else {
           document.querySelector('#audio-file-input').click();
         }
@@ -2046,13 +2120,16 @@
       });
 
       const dockSeek = document.querySelector('#dock-seek');
-      dockSeek.addEventListener('pointerdown', () => { this.dockSeeking = true; });
-      window.addEventListener('pointerup', () => {
+      const endDockSeek = () => {
         if (this.dockSeeking) {
           this.dockSeeking = false;
           this.scheduleDockCollapse(2600);
         }
-      });
+      };
+      dockSeek.addEventListener('pointerdown', () => { this.dockSeeking = true; });
+      window.addEventListener('pointerup', endDockSeek);
+      window.addEventListener('pointercancel', endDockSeek);
+      dockSeek.addEventListener('change', endDockSeek);
       dockSeek.addEventListener('input', ev => {
         const t = Number(ev.target.value);
         const dur = this.audio.audioEl.duration || 0;
@@ -2113,6 +2190,7 @@
       document.querySelector('#player-toggle').addEventListener('click', () => {
         this.audio.togglePlay();
         this.updateAudioUi();
+        setTimeout(() => this.kickWallpaperVideos(), 140);
       });
       document.querySelector('#seek-bar').addEventListener('input', ev => {
         this.audio.seek(Number(ev.target.value));
@@ -2124,8 +2202,14 @@
       this.audio.audioEl.addEventListener('play', () => {
         this.updateAudioUi();
         this.pushMediaPositionToPreview(performance.now() / 1000, true);
+        setTimeout(() => this.kickWallpaperVideos(), 160);
       });
       this.audio.audioEl.addEventListener('pause', () => {
+        // Recover automatically if mobile OS paused audio due to media-focus theft during wallpaper switch
+        if (!this.audio.userPaused && this.audio.mode === 'file' && !document.hidden && performance.now() < this.wallpaperSwitchUntil) {
+          setTimeout(() => this.audio.ensurePlayingIfExpected(), 140);
+          return;
+        }
         this.updateAudioUi();
         this.pushMediaPositionToPreview(performance.now() / 1000, true);
       });

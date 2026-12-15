@@ -194,6 +194,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   position: absolute;
   inset: 0;
   cursor: grab;
+  touch-action: none;
   z-index: 2;
 }
 
@@ -282,6 +283,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   height: 16px;
   z-index: 4;
   cursor: nwse-resize;
+  touch-action: none;
   opacity: 0;
   transition: opacity 0.16s ease;
 }
@@ -602,6 +604,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   height: 14px;
   margin: -4px 0 -4px;
   background: transparent;
+  touch-action: none;
   cursor: pointer;
   --seek-pct: 0%;
 }

@@ -87,6 +87,8 @@
   let videoPlayAttempt = false;
   let videoPlayAttemptAt = -1e5;
   let lastPlayTry = -1e5;
+  let videoRetryGap = 0.8;
+  let videoPauseTimer = 0;
   let inOfflineMode = false;
   let allowRealtimeVideo = false;
   let videoError = '';
@@ -191,9 +193,9 @@
   }
 
   function applyVideoState(nowSec = clockTime) {
-    video.muted = true;
-    video.defaultMuted = true;
-    video.loop = true;
+    if (!video.muted) video.muted = true;
+    if (!video.defaultMuted) video.defaultMuted = true;
+    if (!video.loop) video.loop = true;
     const rate = clamp(settings.videoSpeed, 0.25, 4);
     if (Math.abs(video.playbackRate - rate) > 0.001) {
       video.playbackRate = rate;
@@ -208,23 +210,21 @@
       }
       return;
     }
-    if (!allowRealtimeVideo) {
+    if (!allowRealtimeVideo || !settings.videoMotion || document.hidden) {
       if (!video.paused) video.pause();
-      video.classList.toggle('is-ready', Boolean(settings.videoMotion && video.readyState >= 2));
+      const shouldShow = Boolean(settings.videoMotion && video.readyState >= 2);
+      if (video.classList.contains('is-ready') !== shouldShow) {
+        video.classList.toggle('is-ready', shouldShow);
+      }
       return;
     }
-    if (!settings.videoMotion || document.hidden) {
-      if (!video.paused) video.pause();
-      video.classList.toggle('is-ready', Boolean(settings.videoMotion && video.readyState >= 2));
-      return;
-    }
-    if (video.readyState >= 2) {
+    if (video.readyState >= 2 && !video.classList.contains('is-ready')) {
       video.classList.add('is-ready');
     }
-    if (videoPlayAttempt && nowSec - videoPlayAttemptAt > 1.5) {
+    if (videoPlayAttempt && nowSec - videoPlayAttemptAt > 1.8) {
       videoPlayAttempt = false;
     }
-    if (video.paused && !videoPlayAttempt && !video.error && nowSec - lastPlayTry > 0.5) {
+    if (video.paused && !videoPlayAttempt && !video.error && video.readyState >= 2 && nowSec - lastPlayTry > videoRetryGap) {
       lastPlayTry = nowSec;
       videoPlayAttempt = true;
       videoPlayAttemptAt = nowSec;
@@ -236,6 +236,7 @@
         promise
           .then(() => {
             videoPlayAttempt = false;
+            videoRetryGap = 0.8;
             videoError = '';
             if (inOfflineMode) {
               if (!video.paused) video.pause();
@@ -246,6 +247,7 @@
           })
           .catch(err => {
             videoPlayAttempt = false;
+            videoRetryGap = Math.min(2.5, videoRetryGap * 1.4);
             videoError = String(err?.message ?? err);
           });
       } else {
@@ -314,13 +316,17 @@
   video.addEventListener('ended', () => {
     if (inOfflineMode || !settings.videoMotion) return;
     try { video.currentTime = 0; } catch {}
-    lastPlayTry = -1e5;
-    applyVideoState();
+    clearTimeout(videoPauseTimer);
+    videoPauseTimer = setTimeout(() => {
+      if (!inOfflineMode && settings.videoMotion && !document.hidden) applyVideoState();
+    }, 80);
   });
   video.addEventListener('pause', () => {
     if (inOfflineMode || !settings.videoMotion || document.hidden) return;
-    lastPlayTry = -1e5;
-    applyVideoState();
+    clearTimeout(videoPauseTimer);
+    videoPauseTimer = setTimeout(() => {
+      if (!inOfflineMode && settings.videoMotion && !document.hidden && video.paused) applyVideoState();
+    }, 450);
   });
   video.addEventListener('error', () => {
     if (inOfflineMode) return;

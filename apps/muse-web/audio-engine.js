@@ -259,6 +259,7 @@
       this.pcmLastSamplePos = -1;
       this.fileName = '';
       this.pendingDefaultTrack = false;
+      this.userPaused = false;
       this.streamIdCounter = 1;
       this.currentStreamId = 'web-demo:1';
     }
@@ -281,9 +282,15 @@
         this.silentSink.gain.value = 1e-6;
         this.silentSink.connect(this.ctx.destination);
 
+        this.ctx.addEventListener('statechange', () => {
+          if (this.ctx && this.ctx.state !== 'running' && this.mode === 'file' && !this.userPaused && !document.hidden) {
+            this.ctx.resume().catch(() => {});
+          }
+        });
+
         this.initWorkletPipeline();
       }
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state !== 'running') {
         this.ctx.resume().catch(() => {});
       }
     }
@@ -496,8 +503,19 @@
 
     armContextFromGesture() {
       this.ensureContext();
-      if (this.ctx && this.ctx.state === 'suspended') {
+      if (this.ctx && this.ctx.state !== 'running') {
         this.ctx.resume().catch(() => {});
+      }
+    }
+
+    ensurePlayingIfExpected() {
+      if (this.mode !== 'file' || this.userPaused || this.pendingDefaultTrack) return;
+      this.ensureContext();
+      if (this.ctx && this.ctx.state !== 'running') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this.audioEl && this.audioEl.paused && (this.fileUrl || this.objectUrl)) {
+        this.audioEl.play().catch(() => {});
       }
     }
 
@@ -638,6 +656,7 @@
 
     setModeDemo() {
       this.stopLiveStream();
+      this.userPaused = true;
       this.audioEl.pause();
       this.setMediaBusConnected(false);
       this.mode = 'demo';
@@ -650,7 +669,7 @@
       this.stopLiveStream();
       this.ensureContext();
       await this.initWorkletPipeline();
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state !== 'running') {
         await this.ctx.resume().catch(() => {});
       }
       if (!this.mediaNode) {
@@ -686,6 +705,7 @@
       });
 
       this.mode = 'file';
+      this.userPaused = false;
       this.currentStreamId = `web-file:${++this.streamIdCounter}`;
       this.setWorkerActive(true);
       this.resetAnalyzers();
@@ -734,7 +754,7 @@
 
       // Try starting AudioContext + playback immediately; if browser blocks autoplay, wait for first gesture
       this.ensureContext();
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state !== 'running') {
         await Promise.race([
           this.ctx.resume().catch(() => {}),
           new Promise(r => setTimeout(r, 150))
@@ -771,6 +791,7 @@
       }
 
       this.pendingDefaultTrack = false;
+      this.userPaused = false;
       this.mode = 'file';
       this.currentStreamId = `web-file:${++this.streamIdCounter}`;
       this.setWorkerActive(true);
@@ -781,9 +802,10 @@
     async unlockDefaultTrack() {
       if (!this.pendingDefaultTrack || !this.fileUrl) return false;
       this.pendingDefaultTrack = false;
+      this.userPaused = false;
       this.ensureContext();
       // Resume AudioContext and start playback synchronously inside the user gesture turn
-      const resumePromise = this.ctx.state === 'suspended' ? this.ctx.resume().catch(() => {}) : Promise.resolve();
+      const resumePromise = this.ctx.state !== 'running' ? this.ctx.resume().catch(() => {}) : Promise.resolve();
       if (!this.mediaNode) {
         this.audioEl.volume = 1.0;
         this.mediaNode = this.ctx.createMediaElementSource(this.audioEl);
@@ -896,6 +918,7 @@
       this.ensureContext();
       this.setMediaBusConnected(true);
       this.pendingDefaultTrack = false;
+      this.userPaused = false;
       this.mode = 'file';
       this.currentStreamId = `web-file:${++this.streamIdCounter}`;
       this.setWorkerActive(true);
@@ -916,10 +939,15 @@
     togglePlay() {
       if (this.mode !== 'file') return false;
       this.ensureContext();
+      if (this.ctx && this.ctx.state !== 'running') {
+        this.ctx.resume().catch(() => {});
+      }
       if (this.audioEl.paused) {
+        this.userPaused = false;
         this.audioEl.play().catch(() => {});
         return true;
       }
+      this.userPaused = true;
       this.audioEl.pause();
       return false;
     }
