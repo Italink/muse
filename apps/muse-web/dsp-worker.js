@@ -3,7 +3,7 @@
 importScripts('./wasm/muse-dsp.js');
 
 const HOP_SIZE = 256;
-const BAND_COUNT = 64;
+const BAND_COUNT = 256;
 
 let wasmModule = null;
 let wasmHandle = 0;

@@ -337,6 +337,14 @@
     if (!sourceBands.length) return 0;
     const unique = settings.spectrumMirror ? Math.ceil(total / 2) : total;
     const group = settings.spectrumMirror ? Math.floor(Math.abs(index - (total - 1) / 2)) : index;
+    if (sourceBands.length < unique && sourceBands.length > 1) {
+      const pos = (group * (sourceBands.length - 1)) / Math.max(1, unique - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(sourceBands.length - 1, lo + 1);
+      const frac = pos - lo;
+      const val = (Number(sourceBands[lo]) || 0) * (1 - frac) + (Number(sourceBands[hi]) || 0) * frac;
+      return clamp(val * settings.gain, 0, 1);
+    }
     const low = Math.floor((group * sourceBands.length) / unique);
     const high = Math.max(low + 1, Math.floor(((group + 1) * sourceBands.length) / unique));
     let peak = 0;

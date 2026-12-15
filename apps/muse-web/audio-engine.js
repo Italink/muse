@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const BAND_COUNT = 64;
+  const BAND_COUNT = 256;
   const HISTORY_SIZE = 8192;
   const FFT_SIZE = 2048;
   const HOP_SIZE = 256;
