@@ -1,10 +1,11 @@
 (() => {
   'use strict';
 
-  const BAND_COUNT = 256;
+  const BAND_COUNT = 64;
   const HISTORY_SIZE = 8192;
   const FFT_SIZE = 2048;
   const HOP_SIZE = 256;
+  const HOP_QUEUE_LIMIT = 36;
 
   const DEFAULT_ANALYSIS_CONFIG = Object.freeze({
     adapt: true,
@@ -201,6 +202,12 @@
       this.workletInitPromise = null;
       this.workletReady = false;
       this.dspBackend = 'initializing';
+      this.workerSampleRate = 48000;
+      this.hopQueue = [];
+      this.clockOffsetSec = null;
+      this.lastPlayheadAudioSec = -1;
+      this.outBandsBuffers = [new Array(BAND_COUNT).fill(0), new Array(BAND_COUNT).fill(0)];
+      this.outBufIdx = 0;
       this.workerBands = new Array(BAND_COUNT).fill(0);
       this.workerBeatPulse = 0;
       this.workerOnsetPulse = 0;
@@ -289,6 +296,7 @@
               if (msg.type === 'ready') {
                 clearTimeout(timeout);
                 this.dspBackend = msg.backend || 'cpp-wasm';
+                this.workerSampleRate = Number(msg.sampleRate) || this.ctx?.sampleRate || 48000;
                 resolve(true);
                 return;
               }
@@ -309,6 +317,38 @@
                 this.workerTempoBpm = msg.tempoBpm ?? 0;
                 this.workerSeq = msg.seq;
                 this.workerFrameCount++;
+
+                const sr = this.workerSampleRate || this.ctx?.sampleRate || 48000;
+                const audioTimeSec = Number.isFinite(msg.samples) && msg.samples > 0
+                  ? msg.samples / sr
+                  : (this.hopQueue.length ? this.hopQueue[this.hopQueue.length - 1].audioTimeSec + HOP_SIZE / sr : 0);
+                const nowSec = performance.now() / 1000;
+
+                // Buffer slightly behind incoming WASAPI 10ms bursts and align with speaker outputLatency
+                const outLat = Number(this.ctx?.outputLatency);
+                const targetDelay = this.mode === 'file'
+                  ? clamp(Number.isFinite(outLat) && outLat > 0 ? outLat : 0.028, 0.016, 0.052)
+                  : 0.016;
+                const desiredOffset = (audioTimeSec - targetDelay) - nowSec;
+                if (this.clockOffsetSec === null || Math.abs(desiredOffset - this.clockOffsetSec) > 0.075) {
+                  this.clockOffsetSec = desiredOffset;
+                } else {
+                  this.clockOffsetSec += (desiredOffset - this.clockOffsetSec) * 0.035;
+                }
+
+                if (this.hopQueue.length && audioTimeSec <= this.hopQueue[this.hopQueue.length - 1].audioTimeSec) {
+                  this.hopQueue.length = 0;
+                  this.lastPlayheadAudioSec = -1;
+                }
+                this.hopQueue.push({
+                  audioTimeSec,
+                  bands: src,
+                  beatPulse: this.workerBeatPulse,
+                  onsetPulse: this.workerOnsetPulse
+                });
+                if (this.hopQueue.length > HOP_QUEUE_LIMIT) {
+                  this.hopQueue.splice(0, this.hopQueue.length - HOP_QUEUE_LIMIT);
+                }
               }
             };
           });
@@ -394,6 +434,11 @@
 
     resetAnalyzers() {
       this.workerBands.fill(0);
+      this.outBandsBuffers[0].fill(0);
+      this.outBandsBuffers[1].fill(0);
+      this.hopQueue.length = 0;
+      this.clockOffsetSec = null;
+      this.lastPlayheadAudioSec = -1;
       this.workerBeatPulse = 0;
       this.workerOnsetPulse = 0;
       this.lastSentWorkerSeq = -1;
@@ -407,6 +452,13 @@
       }
       if (this.fallbackWasmMod && this.fallbackWasmHandle) {
         this.fallbackWasmMod._muse_wasm_reset(this.fallbackWasmHandle);
+      }
+    }
+
+    armContextFromGesture() {
+      this.ensureContext();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
       }
     }
 
@@ -758,19 +810,81 @@
       const t = this.mode === 'file' ? (this.audioEl.currentTime || 0) : timestampSeconds;
 
       // Primary path: AudioWorklet -> DSP Worker running compiled C++ muse-dsp.wasm (187.5 Hz)
+      // Interpolate smoothly across timestamped hops so every display VSync (60-240 Hz) gets
+      // continuous, jitter-free frames without 10ms WASAPI burst stair-stepping.
       if (this.workletReady) {
+        const q = this.hopQueue;
+        const outBuf = this.outBandsBuffers[this.outBufIdx ^= 1];
+        if (q.length > 0 && this.clockOffsetSec !== null) {
+          const playSec = timestampSeconds + this.clockOffsetSec;
+          const prevPlaySec = this.lastPlayheadAudioSec;
+          this.lastPlayheadAudioSec = playSec;
+
+          // Advance queue to the bracketing pair [lo, hi] around playSec while preserving peak beat/onset pulses
+          let beat = 0;
+          let onset = 0;
+          while (q.length > 2 && q[1].audioTimeSec <= playSec) {
+            const dropped = q.shift();
+            if (prevPlaySec < 0 || dropped.audioTimeSec >= prevPlaySec) {
+              if (dropped.beatPulse > beat) beat = dropped.beatPulse;
+              if (dropped.onsetPulse > onset) onset = dropped.onsetPulse;
+            }
+          }
+
+          let a = q[0];
+          let b = q.length > 1 ? q[1] : q[0];
+          let frac = 0;
+          if (b !== a) {
+            const span = b.audioTimeSec - a.audioTimeSec;
+            frac = span > 1e-6 ? clamp((playSec - a.audioTimeSec) / span, 0, 1) : 1;
+          }
+
+          const len = a.bands.length;
+          if (outBuf.length !== len) outBuf.length = len;
+          if (frac <= 0.001 || b === a) {
+            for (let i = 0; i < len; i++) outBuf[i] = a.bands[i];
+          } else if (frac >= 0.999) {
+            for (let i = 0; i < len; i++) outBuf[i] = b.bands[i];
+          } else {
+            for (let i = 0; i < len; i++) {
+              outBuf[i] = a.bands[i] + (b.bands[i] - a.bands[i]) * frac;
+            }
+          }
+
+          const interpBeat = a.beatPulse + (b.beatPulse - a.beatPulse) * frac;
+          const interpOnset = a.onsetPulse + (b.onsetPulse - a.onsetPulse) * frac;
+          beat = Math.max(beat, interpBeat);
+          onset = Math.max(onset, interpOnset);
+          this.lastSentWorkerSeq = this.workerSeq;
+          this.lastWorkerSentAt = timestampSeconds;
+
+          return {
+            type: 'audio',
+            version: 1,
+            source: 'mix',
+            streamId: this.currentStreamId,
+            timeSeconds: t,
+            bands: outBuf,
+            beatPulse: beat,
+            onsetPulse: onset,
+            fresh: true
+          };
+        }
+
         const isFresh = this.workerSeq !== this.lastSentWorkerSeq || (timestampSeconds - this.lastWorkerSentAt) >= 0.08;
         if (isFresh) {
           this.lastSentWorkerSeq = this.workerSeq;
           this.lastWorkerSentAt = timestampSeconds;
         }
+        if (outBuf.length !== this.workerBands.length) outBuf.length = this.workerBands.length;
+        for (let i = 0; i < this.workerBands.length; i++) outBuf[i] = this.workerBands[i];
         return {
           type: 'audio',
           version: 1,
           source: 'mix',
           streamId: this.currentStreamId,
           timeSeconds: t,
-          bands: this.workerBands,
+          bands: outBuf,
           beatPulse: this.workerBeatPulse,
           onsetPulse: this.workerOnsetPulse,
           fresh: isFresh

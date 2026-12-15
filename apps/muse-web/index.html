@@ -42,6 +42,12 @@
     </div>
   </div>
 
+  <!-- Floating sound-unlock pill shown only when browser autoplay policy blocks initial audio -->
+  <button id="autoplay-pill" type="button" hidden aria-label="点击开启默认音乐 Sea Breeze">
+    <span class="autoplay-pill-dot"><svg class="icon"><use href="#icon-play"/></svg></span>
+    <span id="autoplay-pill-text">点击任意处开启声音 · Sea Breeze — Roa</span>
+  </button>
+
   <!-- Auto-collapsing bottom-left mini player dock -->
   <div id="mini-dock" role="toolbar" aria-label="播放与模式快捷控制">
     <button id="dock-orb" class="dock-orb" type="button" title="展开 / 折叠控制栏">
@@ -56,8 +62,8 @@
 
       <div class="dock-progress-box">
         <div class="dock-meta-row">
-          <span id="dock-track" class="dock-title">演示 · 极光夜咏</span>
-          <span id="dock-time" class="dock-time">合成演示</span>
+          <span id="dock-track" class="dock-title">Sea Breeze · Roa</span>
+          <span id="dock-time" class="dock-time">加载中</span>
         </div>
         <input id="dock-seek" class="dock-seek" type="range" min="0" max="100" step="0.1" value="0" disabled aria-label="播放进度">
       </div>
@@ -141,14 +147,14 @@
             </div>
             <img id="current-thumb" class="current-thumb" alt="当前壁纸预览">
             <div class="current-row">
-              <span id="current-name" class="current-name">极光夜咏</span>
-              <span id="current-subtitle" class="muted">Aurora Nocturne</span>
+              <span id="current-name" class="current-name">盛夏晴风</span>
+              <span id="current-subtitle" class="muted">Summer Breeze</span>
             </div>
           </div>
 
           <div class="hub-card">
             <div class="card-heading">
-              <h2><svg class="icon"><use href="#icon-folder"/></svg>我的壁纸 <span id="wallpaper-count" class="count-pill">3 个壁纸</span></h2>
+              <h2><svg class="icon"><use href="#icon-folder"/></svg>我的壁纸 <span id="wallpaper-count" class="count-pill">5 个壁纸</span></h2>
             </div>
             <div class="search-bar">
               <svg class="icon"><use href="#icon-search"/></svg>
@@ -171,7 +177,7 @@
           <div class="page-identity">
             <span class="page-symbol"><svg class="icon"><use href="#icon-sliders"/></svg></span>
             <div>
-              <h1 id="settings-wallpaper-name">极光夜咏 · 参数</h1>
+              <h1 id="settings-wallpaper-name">盛夏晴风 · 参数</h1>
               <p>拖动时实时生效并自动保存在本机浏览器</p>
             </div>
           </div>

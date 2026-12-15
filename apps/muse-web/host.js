@@ -178,10 +178,36 @@
       this.stageIframe = document.querySelector('#wallpaper-stage');
       this.drawerEl = document.querySelector('#hub-drawer');
       this.dockEl = document.querySelector('#mini-dock');
+      this.autoplayPillEl = document.querySelector('#autoplay-pill');
       this.installGlobalBridgeFactory();
       this.initTheme();
       this.initDrawerWidth();
       this.bindUi();
+      this.bindEarlyGesturePrearm();
+    }
+
+    bindEarlyGesturePrearm() {
+      const prearm = () => {
+        this.audio.armContextFromGesture();
+        window.removeEventListener('pointerdown', prearm, true);
+        window.removeEventListener('keydown', prearm, true);
+      };
+      window.addEventListener('pointerdown', prearm, true);
+      window.addEventListener('keydown', prearm, true);
+      this._prearmFn = prearm;
+    }
+
+    setAutoplayPillVisible(visible) {
+      if (!this.autoplayPillEl) return;
+      if (visible && this.mediaMeta?.title) {
+        const txt = document.querySelector('#autoplay-pill-text');
+        if (txt) {
+          txt.textContent = this.mediaMeta.artist
+            ? `点击任意处开启声音 · ${this.mediaMeta.title} — ${this.mediaMeta.artist}`
+            : `点击任意处开启声音 · ${this.mediaMeta.title}`;
+        }
+      }
+      this.autoplayPillEl.hidden = !visible;
     }
 
     initTheme() {
@@ -328,7 +354,9 @@
       if (this.defaultTrackInfo?.url) {
         await this.loadDefaultTrack(this.defaultTrackInfo);
       }
-      this.scheduleDockCollapse(this.waitingForAudioGesture ? 8000 : 3600);
+      if (!this.waitingForAudioGesture) {
+        this.scheduleDockCollapse(3600);
+      }
     }
 
     async loadDefaultTrack(trackInfo) {
@@ -353,16 +381,20 @@
         if (autoplayBlocked) {
           this.waitingForAudioGesture = true;
           this.bindAutoplayUnlock();
+          this.setAutoplayPillVisible(true);
           status.textContent = `默认曲目已就绪：${meta.title} — ${meta.artist}（CC BY 3.0），点击页面任意位置或播放键即可开始播放。`;
-          this.expandDockTemporarily(8000);
+          clearTimeout(this.dockCollapseTimer);
+          this.dockEl.classList.remove('is-collapsed');
         } else {
           this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
           status.textContent = `正在播放默认曲目：${meta.title} — ${meta.artist}（CC BY 3.0 · ${formatTime(duration)}）`;
         }
         this.pushMediaToPreview();
         this.updateAudioUi();
       } catch {
         this.waitingForAudioGesture = false;
+        this.setAutoplayPillVisible(false);
         status.textContent = '当前使用内置合成律动演示；拖入本地音频可播放并分析频谱。';
       }
     }
@@ -378,6 +410,7 @@
         const ok = await this.audio.unlockDefaultTrack();
         if (ok) {
           this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
           cleanup();
           document.querySelector('#audio-status').textContent =
             `正在播放默认曲目：${this.mediaMeta.title} — ${this.mediaMeta.artist}（CC BY 3.0 · ${formatTime(this.loadedDuration)}）`;
@@ -388,6 +421,7 @@
       };
       const cleanup = () => {
         this._unlockBound = false;
+        this._gestureUnlockFn = null;
         window.removeEventListener('pointerdown', onGesture, true);
         window.removeEventListener('keydown', onGesture, true);
         try {
@@ -458,8 +492,15 @@
       this.stageIframe.onload = () => {
         try {
           const iwin = this.stageIframe.contentWindow;
-          if (iwin && this._gestureUnlockFn) {
-            iwin.addEventListener('pointerdown', this._gestureUnlockFn, {once: true, capture: true});
+          if (iwin) {
+            if (this._prearmFn) {
+              iwin.addEventListener('pointerdown', this._prearmFn, {once: true, capture: true});
+              iwin.addEventListener('keydown', this._prearmFn, {once: true, capture: true});
+            }
+            if (this._gestureUnlockFn && this.waitingForAudioGesture) {
+              iwin.addEventListener('pointerdown', this._gestureUnlockFn, true);
+              iwin.addEventListener('keydown', this._gestureUnlockFn, true);
+            }
           }
         } catch {}
       };
@@ -1169,12 +1210,12 @@
 
     scheduleDockCollapse(delayMs = 3200) {
       clearTimeout(this.dockCollapseTimer);
-      if (this.dockHovered || this.dockSeeking || this.dockPinnedOpen) {
+      if (this.dockHovered || this.dockSeeking || this.dockPinnedOpen || this.waitingForAudioGesture) {
         this.dockEl.classList.remove('is-collapsed');
         return;
       }
       this.dockCollapseTimer = setTimeout(() => {
-        if (!this.dockHovered && !this.dockSeeking && !this.dockPinnedOpen) {
+        if (!this.dockHovered && !this.dockSeeking && !this.dockPinnedOpen && !this.waitingForAudioGesture) {
           this.dockEl.classList.add('is-collapsed');
         }
       }, delayMs);
@@ -1221,8 +1262,10 @@
           const ok = await this.audio.unlockDefaultTrack();
           if (ok) {
             this.waitingForAudioGesture = false;
+            this.setAutoplayPillVisible(false);
             this.pushMediaToPreview();
             this.updateAudioUi();
+            this.scheduleDockCollapse(3200);
             return;
           }
         }
@@ -1239,6 +1282,8 @@
       }
       if (mode === 'capture') {
         try {
+          this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
           await this.audio.startSystemCapture();
           this.updateAudioUi();
           status.textContent = '正在实时采集共享的系统或浏览器标签页音频。';
@@ -1249,6 +1294,8 @@
       }
       if (mode === 'mic') {
         try {
+          this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
           await this.audio.startMicrophone();
           this.updateAudioUi();
           status.textContent = '正在实时采集麦克风输入（已开启防静音拉流与前级增益）。';
@@ -1311,13 +1358,27 @@
         }
       });
 
+      this.autoplayPillEl?.addEventListener('click', async () => {
+        if (!this.waitingForAudioGesture) return;
+        const ok = await this.audio.unlockDefaultTrack();
+        if (ok) {
+          this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
+          this.pushMediaToPreview();
+          this.updateAudioUi();
+          this.scheduleDockCollapse(3200);
+        }
+      });
+
       document.querySelector('#dock-play').addEventListener('click', async () => {
         if (this.waitingForAudioGesture) {
           const ok = await this.audio.unlockDefaultTrack();
           if (ok) {
             this.waitingForAudioGesture = false;
+            this.setAutoplayPillVisible(false);
             this.pushMediaToPreview();
             this.updateAudioUi();
+            this.scheduleDockCollapse(3200);
           }
           return;
         }
@@ -1385,6 +1446,8 @@
       document.querySelector('#audio-file-input').addEventListener('change', ev => {
         const file = ev.target.files?.[0];
         if (file) {
+          this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
           this.hasLocalLrc = false;
           this.handleAudioFile(file, false);
         }
@@ -1499,6 +1562,8 @@
         const audioFiles = files.filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(f.name));
         if (lrcFiles.length) await this.handleLrcFile(lrcFiles[0]);
         if (audioFiles.length) {
+          this.waitingForAudioGesture = false;
+          this.setAutoplayPillVisible(false);
           if (!lrcFiles.length) this.hasLocalLrc = false;
           await this.handleAudioFile(audioFiles[0], lrcFiles.length > 0);
         }
