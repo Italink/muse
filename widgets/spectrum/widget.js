@@ -121,7 +121,9 @@ function updateLevels(elapsed, active) {
         for (let j = low; j < high; j++) peak = Math.max(peak, Number(bands[j]) || 0);
       }
     }
-    const target = Math.pow(clamp(peak * settings.spectrumGain, 0, 1), settings.amplitudeCurve);
+    const scaled = peak * settings.spectrumGain;
+    const limited = scaled <= 0 ? 0 : scaled <= 0.68 ? scaled : 0.68 + 0.32 * ((scaled - 0.68) / (0.32 + (scaled - 0.68)));
+    const target = Math.pow(limited, settings.amplitudeCurve);
     let value = Math.max(target, levels[i] * decay);
     if (Math.abs(value - target) < 0.0001) value = target;
     falling ||= value > target;

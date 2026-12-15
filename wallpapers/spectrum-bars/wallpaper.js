@@ -157,7 +157,8 @@ function step(timestamp, delta, mode = 'realtime', warmup = false) {
     const low = Math.floor(group * bands.length / unique), high = Math.max(low + 1, Math.floor((group + 1) * bands.length / unique));
     let peak = 0;
     if (active) for (let j = low; j < high; j++) peak = Math.max(peak, Number(bands[j]) || 0);
-    const target = clamp(peak * settings.gain, 0, 1);
+    const scaled = peak * settings.gain;
+    const target = scaled <= 0 ? 0 : scaled <= 0.68 ? scaled : 0.68 + 0.32 * ((scaled - 0.68) / (0.32 + (scaled - 0.68)));
     let value = Math.max(target, heights[i] * decay);
     if (Math.abs(value - target) < .0001) value = target;
     falling ||= value > target;

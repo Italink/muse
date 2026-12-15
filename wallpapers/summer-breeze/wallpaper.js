@@ -29,6 +29,13 @@
   const media = window.museSummerMedia.createController(settings);
 
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  const softCeiling = (value, knee = 0.68) => {
+    if (value <= 0) return 0;
+    if (value <= knee) return value;
+    const head = 1 - knee;
+    const over = (value - knee) / head;
+    return knee + head * (over / (1 + over));
+  };
 
   const heights = new Float64Array(SPEC_BINS);
   const previewBands = new Float32Array(SPEC_BINS);
@@ -303,8 +310,9 @@
   }
 
   function resizeCanvas() {
+    const shaderDprCap = Math.min(window.innerWidth || 0, window.innerHeight || 0) <= 820 ? 1.0 : 1.15;
     dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-    if (skyShader) skyShader.resize(MAX_DPR);
+    if (skyShader) skyShader.resize(shaderDprCap);
     offlineCanvasDirty = true;
     if (inOfflineMode) ensureOfflineCanvasSize();
     if (preview) schedulePreview();
@@ -350,7 +358,7 @@
       const hi = Math.min(sourceBands.length - 1, lo + 1);
       const frac = pos - lo;
       const val = (Number(sourceBands[lo]) || 0) * (1 - frac) + (Number(sourceBands[hi]) || 0) * frac;
-      return clamp(val * settings.gain, 0, 1);
+      return softCeiling(val * settings.gain);
     }
     const low = Math.floor((group * sourceBands.length) / unique);
     const high = Math.max(low + 1, Math.floor(((group + 1) * sourceBands.length) / unique));
@@ -358,7 +366,7 @@
     for (let j = low; j < high; j++) {
       peak = Math.max(peak, Number(sourceBands[j]) || 0);
     }
-    return clamp(peak * settings.gain, 0, 1);
+    return softCeiling(peak * settings.gain);
   }
 
   function step(timestamp, delta, mode = 'realtime', warmup = false) {

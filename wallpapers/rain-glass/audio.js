@@ -1,6 +1,14 @@
 (() => {
   'use strict';
   const clamp = value => Math.max(0, Math.min(1, Number(value) || 0));
+  const softCeiling = (value, knee = 0.68) => {
+    const v = Number(value) || 0;
+    if (v <= 0) return 0;
+    if (v <= knee) return v;
+    const head = 1 - knee;
+    const over = (v - knee) / head;
+    return knee + head * (over / (1 + over));
+  };
   const follow = (value, target, dt, attack, release) => target + (value - target) * Math.exp(-dt / (target > value ? attack : release));
   class RainGlassAudio {
     static synthetic(t) {
@@ -81,7 +89,7 @@
             const high = Math.min(n, Math.max(low + 1, Math.floor((group + 1) * n / unique)));
             for (let j = low; j < high; j++) peak = Math.max(peak, this.bands[j]);
           }
-          const target = settings.showSpectrum && i < count ? clamp(peak * settings.gain) : 0;
+          const target = settings.showSpectrum && i < count ? softCeiling(peak * settings.gain) : 0;
           let value = Math.max(target, this.heights[i] * decay);
           if (Math.abs(value - target) < .0001) value = target;
           this.spectrumFalling ||= value > target;

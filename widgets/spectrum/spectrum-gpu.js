@@ -600,16 +600,14 @@
       vec2 warpA = 0.17 * vec2(sin(planeUv.y * 1.35 + tA * 0.72 + planeUv.x * 0.35),
                                cos(planeUv.x * 1.25 - tA * 0.58 + planeUv.y * 0.28));
       float dA = voronoiEdge(planeUv + warpA, tA);
-      mat2 rotB = mat2(0.848, -0.530, 0.530, 0.848);
-      vec2 uvB = rotB * (planeUv * 1.42) + vec2(3.7, -2.1);
-      float tB = -uTime * 0.28 + 1.4;
-      vec2 warpB = 0.15 * vec2(cos(uvB.y * 1.20 + tB * 0.65), sin(uvB.x * 1.15 - tB * 0.52));
-      float dB = voronoiEdge(uvB + warpB, tB);
+      // Fast analytic secondary interference ridge avoids a second 18-tap Voronoi search
+      float waveB = abs(sin(planeUv.x * 2.9 - planeUv.y * 2.2 - uTime * 0.52 + sin(planeUv.y * 1.8 + uTime * 0.35) * 0.8));
+      float dB = waveB * 0.28;
       float horizonSoft = smoothstep(1.2, 3.8, pz);
       float filA = exp(-dA * mix(14.0, 8.8, horizonSoft)) + 0.18 * exp(-dA * 4.2);
-      float filB = exp(-dB * mix(12.5, 8.2, horizonSoft)) + 0.16 * exp(-dB * 4.0);
-      float web = filA * 0.62 + filB * 0.38;
-      float crossRaw = clamp(exp(-dA * 9.8) * exp(-dB * 9.8) * 2.1, 0.0, 1.0);
+      float filB = exp(-dB * mix(11.5, 7.5, horizonSoft)) * 0.75;
+      float web = filA * 0.68 + filB * 0.32;
+      float crossRaw = clamp(exp(-dA * 9.5) * exp(-dB * 8.5) * 1.9, 0.0, 1.0);
       float crossNode = crossRaw * pow(max(crossRaw, 0.0001), 0.35);
       return vec2(clamp(web, 0.0, 1.0), clamp(crossNode, 0.0, 1.0));
     }

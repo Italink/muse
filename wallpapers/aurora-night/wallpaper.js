@@ -58,6 +58,13 @@
   });
 
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  const softCeiling = (value, knee = 0.68) => {
+    if (value <= 0) return 0;
+    if (value <= knee) return value;
+    const head = 1 - knee;
+    const over = (value - knee) / head;
+    return knee + head * (over / (1 + over));
+  };
 
   let barCount = settings.barCount;
   let heights = new Float64Array(barCount);
@@ -417,7 +424,7 @@
       const hi = Math.min(sourceBands.length - 1, lo + 1);
       const frac = pos - lo;
       const val = (Number(sourceBands[lo]) || 0) * (1 - frac) + (Number(sourceBands[hi]) || 0) * frac;
-      return clamp(val * settings.gain, 0, 1);
+      return softCeiling(val * settings.gain);
     }
     const low = Math.floor((group * sourceBands.length) / unique);
     const high = Math.max(low + 1, Math.floor(((group + 1) * sourceBands.length) / unique));
@@ -425,7 +432,7 @@
     for (let j = low; j < high; j++) {
       peak = Math.max(peak, Number(sourceBands[j]) || 0);
     }
-    return clamp(peak * settings.gain, 0, 1);
+    return softCeiling(peak * settings.gain);
   }
 
   function sampleLinearEnergy(index, total, sourceBands) {

@@ -184,7 +184,7 @@
       this.audioEl.preload = 'auto';
       this.audioEl.loop = true;
       this.audioEl.volume = 1.0;
-      this.outputVolume = 0.9;
+      this.outputVolume = 0.78;
 
       this.ctx = null;
       this.mediaNode = null;

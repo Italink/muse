@@ -421,7 +421,10 @@
     }
 
     async init() {
-      const roots = await resolveAssetRoots();
+      const [roots, catRes] = await Promise.all([
+        resolveAssetRoots(),
+        fetch('./catalog.json')
+      ]);
       this.wallpapersBase = roots.wallpapersBase;
       this.widgetsBase = roots.widgetsBase;
       document.querySelector('#dock-logo').src = roots.iconUrl;
@@ -429,7 +432,6 @@
       const fav = document.querySelector('#favicon');
       if (fav) fav.href = roots.iconUrl;
 
-      const catRes = await fetch('./catalog.json');
       const catData = await catRes.json();
       this.catalog = catData.wallpapers || [];
       this.widgetCatalog = catData.widgets || [];
@@ -441,20 +443,24 @@
       this.syncMetadataInputs();
       this.renderWallpaperList();
       this.renderWidgetList();
-      await this.restoreSavedWidgets();
 
       const queryWall = new URLSearchParams(window.location.search).get('wallpaper');
       const initial = this.catalog.find(w => w.id === queryWall || w.slug === queryWall)
         || this.catalog.find(w => w.id === catData.defaultWallpaper)
         || this.catalog[0];
-      if (initial) await this.selectWallpaper(initial.id);
 
       this.defaultTrackInfo = catData.defaultTrack || null;
-      this.updateAudioUi();
       this.startLoop();
+
+      // Mount active wallpaper immediately; restore widgets and default audio concurrently without blocking first paint
+      if (initial) await this.selectWallpaper(initial.id);
+      this.updateAudioUi();
+
+      const bgTasks = [this.restoreSavedWidgets()];
       if (this.defaultTrackInfo?.url) {
-        await this.loadDefaultTrack(this.defaultTrackInfo);
+        bgTasks.push(this.loadDefaultTrack(this.defaultTrackInfo));
       }
+      await Promise.allSettled(bgTasks);
       if (!this.waitingForAudioGesture) {
         this.scheduleDockCollapse(3600);
       }
@@ -591,11 +597,6 @@
         this.previewBridge = null;
       }
 
-      const manifestRes = await fetch(`${this.wallpapersBase}${pkg.slug}/wallpaper.json`);
-      this.activeManifest = await manifestRes.json();
-      this.activeSettings = this.loadSavedSettings(this.activeManifest);
-      this.audio.configureFromWallpaperSettings(this.activeSettings);
-
       const bridgeHandle = this.createIframeBridge(msg => {
         if (msg?.type === 'ready') {
           this.previewReady = true;
@@ -605,7 +606,13 @@
       });
       this.previewBridge = bridgeHandle;
 
-      const html = await this.buildInjectedHtml(pkg.slug, bridgeHandle.id, false);
+      const [manifestRes, html] = await Promise.all([
+        fetch(`${this.wallpapersBase}${pkg.slug}/wallpaper.json`),
+        this.buildInjectedHtml(pkg.slug, bridgeHandle.id, false)
+      ]);
+      this.activeManifest = await manifestRes.json();
+      this.activeSettings = this.loadSavedSettings(this.activeManifest);
+      this.audio.configureFromWallpaperSettings(this.activeSettings);
       this.stageIframe.onload = () => {
         try {
           const iwin = this.stageIframe.contentWindow;
@@ -699,12 +706,20 @@
       const timeTotal = document.querySelector('#time-total');
       const dockTime = document.querySelector('#dock-time');
       let lastUiSync = 0;
+      let lastWidgetTime = 0;
+      const isMobile = Boolean(
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+      );
 
       const tick = nowMs => {
         this.rafId = requestAnimationFrame(tick);
         const nowSec = nowMs / 1000;
-        const limitFps = Number(this.activeSettings?.frameRate);
-        if (Number.isFinite(limitFps) && limitFps > 0 && this.lastFrameTime) {
+        const configuredFps = Number(this.activeSettings?.frameRate);
+        const limitFps = Number.isFinite(configuredFps) && configuredFps > 0
+          ? configuredFps
+          : (isMobile ? 60 : 0);
+        if (limitFps > 0 && this.lastFrameTime) {
           const minStep = (1 / limitFps) - 0.002;
           if ((nowSec - this.lastFrameTime) < minStep) return;
         }
@@ -725,10 +740,21 @@
             if (audioMsg && audioMsg.fresh !== false) this.previewBridge.send(audioMsg);
             this.previewBridge.send(frameMsg);
           }
-          for (const w of this.activeWidgets.values()) {
-            if (!w.ready) continue;
-            if (audioMsg && audioMsg.fresh !== false) w.bridgeHandle.send(audioMsg);
-            w.bridgeHandle.send(frameMsg);
+          if (this.activeWidgets.size > 0 && (!lastWidgetTime || (nowSec - lastWidgetTime) >= (1 / 60 - 0.002))) {
+            const widgetDelta = lastWidgetTime ? Math.min(0.1, Math.max(0.001, nowSec - lastWidgetTime)) : 1 / 60;
+            lastWidgetTime = nowSec;
+            const widgetFrameMsg = {
+              type: 'frame',
+              version: 1,
+              mode: 'realtime',
+              timestamp: nowSec,
+              delta: widgetDelta
+            };
+            for (const w of this.activeWidgets.values()) {
+              if (!w.ready) continue;
+              if (audioMsg && audioMsg.fresh !== false) w.bridgeHandle.send(audioMsg);
+              w.bridgeHandle.send(widgetFrameMsg);
+            }
           }
           this.pushMediaPositionToPreview(nowSec, false);
         }

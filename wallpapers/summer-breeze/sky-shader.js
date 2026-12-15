@@ -301,14 +301,14 @@ vec4 evalVolumetricSilkPM(vec2 uv) {
   float silkDensity = 0.0;
   float causticFoldSum = 0.0;
 
-  const int LAYERS = 44;
+  const int LAYERS = 22;
   float invL = 1.0 / float(LAYERS - 1);
   for (int i = 0; i < LAYERS; i++) {
     float f = float(i) * invL;
     float s = f * 2.0 - 1.0;
 
     float su = clamp(suBase + s * 0.034, 0.0, 1.0);
-    float sp = sampleSpecSmooth(su) * uPresence;
+    float sp = texture(uSpecTex, vec2(su, 0.5)).r * uPresence;
 
     float phi = twistBase + s * 0.48;
     float foldZ = cos(phi);
@@ -320,14 +320,14 @@ vec4 evalVolumetricSilkPM(vec2 uv) {
 
     // Adaptive seamless organza thickness: overlaps smoothly when open, tightens to razor caustic crease when edge-on!
     float localGap = abs(foldZ) * (halfBand * 2.0 * invL);
-    float thick = max(0.0022, localGap * 0.92 + sp * 0.0010);
+    float thick = max(0.0028, localGap * 1.08 + sp * 0.0012);
     float core = exp(-pow(d / thick, 2.0));
-    float veil = exp(-d / (0.015 + sp * 0.012)) * 0.075;
+    float veil = exp(-d / (0.016 + sp * 0.012)) * 0.085;
 
     float grazing = 1.0 + 1.55 * pow(1.0 - abs(foldZ), 1.4);
     float rimEdge = 0.65 + 1.05 * pow(abs(s), 2.6);
 
-    float w = (core * 0.088 * grazing * rimEdge + veil * 0.052) * (0.42 + 0.88 * sp + uResting * 0.24);
+    float w = (core * 0.165 * grazing * rimEdge + veil * 0.095) * (0.42 + 0.88 * sp + uResting * 0.24);
 
     // Rich Makoto Shinkai thin-film iridescent shift across silk depth & sun-facing twist
     float filmPhase = f * 0.88 + u * 0.48 - t * 0.08 + 0.26 * sin(phi) + (nFine - 0.5) * 0.20;
