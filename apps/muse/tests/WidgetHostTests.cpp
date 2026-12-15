@@ -18,7 +18,7 @@ int main(int argc, char** argv)
     QTemporaryDir data;
     QFile file(data.filePath("settings.json"));
     if (!file.open(QIODevice::WriteOnly)) return 1;
-    file.write(R"({"widgets":[{"id":"io.muse.now-playing"}],"widgetTopmost":{"io.muse.now-playing":false},"windows":{"io.muse.now-playing":{"x":200,"y":200}},"widgetValues":{"io.muse.now-playing":{"windowWidth":368,"windowHeight":122,"padding":11,"spectrumGain":1.25,"showLyrics":true,"showCover":true}}})");
+    file.write(R"({"widgets":[{"id":"io.muse.spectrum"}],"widgetTopmost":{"io.muse.spectrum":false},"windows":{"io.muse.spectrum":{"x":200,"y":200}},"widgetValues":{"io.muse.spectrum":{"windowWidth":368,"windowHeight":122,"padding":11,"spectrumGain":1.25,"showLyrics":true,"showCover":true}}})");
     file.close();
     const auto output = app.arguments().at(2);
     QDir().mkpath(output);
@@ -35,7 +35,7 @@ int main(int argc, char** argv)
         std::cout << (value ? "PASS " : "FAIL ") << label << '\n'; if (!value) ++failures;
     };
     const auto setting = [&](const char* key, const nlohmann::json& value) {
-        const nlohmann::json message{{"type","widgetSetting"},{"id","io.muse.now-playing"},{"key",key},{"value",value}};
+        const nlohmann::json message{{"type","widgetSetting"},{"id","io.muse.spectrum"},{"key",key},{"value",value}};
         hub->evaluate("muse.postMessage(" + QString::fromStdString(message.dump()) + ")");
     };
     const auto capture = [&](const char* name) {
@@ -56,7 +56,7 @@ int main(int argc, char** argv)
         }
         if (phase == 6 && (!widget || !widget->isVisible())) {
             check(true,"widget closes after resized dimensions saved");
-            hub->evaluate("muse.postMessage({type:'widget',id:'io.muse.now-playing',enabled:true})");
+            hub->evaluate("muse.postMessage({type:'widget',id:'io.muse.spectrum',enabled:true})");
             widget = nullptr; phase = 7; return;
         }
         if (!hub || !widget || !toolbar || elapsed.elapsed() < 1500) return;
@@ -97,7 +97,7 @@ int main(int argc, char** argv)
             check(saved.open(QIODevice::ReadOnly),"persisted state readable");
             const auto state = nlohmann::json::parse(saved.readAll().toStdString());
             saved.close();
-            const auto& current = state["widgetValues"]["io.muse.now-playing"];
+            const auto& current = state["widgetValues"]["io.muse.spectrum"];
             check(current["windowWidth"] == 520 && current["ringWindowWidth"] == 400 && current["padding"] == 11,
                 "both size profiles and compatible old values persisted");
             check(!current.contains("showLyrics") && !current.contains("showCover"),"obsolete media values excluded from active settings");
@@ -124,7 +124,7 @@ int main(int argc, char** argv)
             check(resized.open(QIODevice::ReadOnly),"resized state readable");
             const auto updated = nlohmann::json::parse(resized.readAll().toStdString());
             resized.close();
-            const auto& dimensions = updated["widgetValues"]["io.muse.now-playing"];
+            const auto& dimensions = updated["widgetValues"]["io.muse.spectrum"];
             check(dimensions["ringWindowWidth"] == 440 && dimensions["ringWindowHeight"] == 350,
                 "edge resize persists current radial profile dimensions");
             check(dimensions["windowWidth"] == 520 && dimensions["windowHeight"] == 144,
@@ -134,7 +134,7 @@ int main(int argc, char** argv)
             const auto transparent = capture("radial-editing-exited");
             check(transparent.pixelColor(transparent.width()/2,transparent.height()/2).alpha() == 0,
                 "leaving editing restores actual transparent center");
-            hub->evaluate("muse.postMessage({type:'widget',id:'io.muse.now-playing',enabled:false})");
+            hub->evaluate("muse.postMessage({type:'widget',id:'io.muse.spectrum',enabled:false})");
             phase = 6;
         } else if (phase == 7 && widget->isVisible() && widget->widgetContentRect().size() == QSize(440,350)) {
             check(true,"reopening restores persisted resized dimensions");

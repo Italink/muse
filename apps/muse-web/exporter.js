@@ -24,6 +24,30 @@
     ctx.drawImage(source, sx, sy, cropW, cropH, dx, dy, dw, dh);
   }
 
+  function compositeWidgetOverlay(iframe, ctx, dx, dy, dw, dh) {
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument;
+    if (!win || !doc || !doc.body) return;
+    const vw = Math.max(1, win.innerWidth || dw);
+    const vh = Math.max(1, win.innerHeight || dh);
+    const sx = dw / vw;
+    const sy = dh / vh;
+    ctx.save();
+    const canvases = doc.querySelectorAll('canvas');
+    for (const c of canvases) {
+      if (c.width <= 0 || c.height <= 0) continue;
+      const op = effectiveOpacity(c, doc);
+      if (op <= 0.005) continue;
+      const rect = c.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      ctx.globalAlpha = op;
+      try {
+        ctx.drawImage(c, dx + rect.left * sx, dy + rect.top * sy, rect.width * sx, rect.height * sy);
+      } catch {}
+    }
+    ctx.restore();
+  }
+
   function compositeIframe(iframe, ctx, width, height) {
     const win = iframe.contentWindow;
     const doc = iframe.contentDocument;
@@ -219,6 +243,8 @@
   async function exportOfflineMp4(options) {
     const {
       mountExportIframe,
+      mountExportWidget,
+      exportWidgets = [],
       audioEngine,
       settings,
       mediaMeta,
@@ -265,8 +291,24 @@
     await encodeAudioTrack(audioBuffer, safeStart, safeEnd, audioEncoder, signal);
     if (encoderError) throw encoderError;
 
-    onProgress?.({phase: 'preparing', percent: 18, detail: 'Preparing offline wallpaper surface...'});
+    onProgress?.({phase: 'preparing', percent: 18, detail: 'Preparing offline wallpaper & widget surfaces...'});
     const session = await mountExportIframe(width, height);
+    const widgetSessions = [];
+    if (typeof mountExportWidget === 'function' && exportWidgets.length > 0) {
+      for (const w of exportWidgets) {
+        const wPx = Math.max(64, Math.round(w.relW * width));
+        const hPx = Math.max(48, Math.round(w.relH * height));
+        const ws = await mountExportWidget(w.slug, wPx, hPx);
+        widgetSessions.push({
+          ...ws,
+          meta: w,
+          dx: Math.round(w.relX * width),
+          dy: Math.round(w.relY * height),
+          dw: wPx,
+          dh: hPx
+        });
+      }
+    }
     const outCanvas = document.createElement('canvas');
     outCanvas.width = width;
     outCanvas.height = height;
@@ -274,7 +316,7 @@
 
     try {
       session.send({type: 'settings', version: 1, values: settings});
-      session.send({
+      const mediaMsg = {
         type: 'media',
         version: 1,
         title: mediaMeta.title || '',
@@ -282,22 +324,28 @@
         album: mediaMeta.album || '',
         cover: mediaMeta.cover || '',
         lyrics: lyrics || ''
-      });
+      };
+      session.send(mediaMsg);
+      for (const ws of widgetSessions) {
+        ws.send({type: 'viewport', version: 1, renderPadding: 0});
+        ws.send({type: 'settings', version: 1, values: ws.meta.settings});
+        ws.send(mediaMsg);
+      }
 
       const dt = 1 / fps;
       // Warmup 10 offline frames before recording so video decoder and lyric layout settle
       for (let w = 0; w < 10; w++) {
         if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
         const ts = Math.max(0, safeStart - (10 - w) * dt);
-        session.send({
+        const posMsg = {
           type: 'mediaPosition',
           version: 1,
           position: safeStart,
           duration: audioBuffer.duration,
           playing: true,
           rate: 1
-        });
-        session.send({
+        };
+        const audMsg = {
           type: 'audio',
           version: 1,
           source: 'mix',
@@ -306,8 +354,15 @@
           bands: analyzed[0].bands,
           beatPulse: analyzed[0].beatPulse,
           onsetPulse: analyzed[0].onsetPulse
-        });
+        };
+        session.send(posMsg);
+        session.send(audMsg);
         await session.stepOfflineFrame(-10 + w, ts, dt, true);
+        for (const ws of widgetSessions) {
+          ws.send(posMsg);
+          ws.send(audMsg);
+          await ws.stepOfflineFrame(-10 + w, ts, dt, true);
+        }
       }
 
       for (let f = 0; f < totalFrames; f++) {
@@ -315,15 +370,15 @@
         if (encoderError) throw encoderError;
         const sample = analyzed[f];
         const ts = safeStart + f * dt;
-        session.send({
+        const posMsg = {
           type: 'mediaPosition',
           version: 1,
           position: ts,
           duration: audioBuffer.duration,
           playing: true,
           rate: 1
-        });
-        session.send({
+        };
+        const audMsg = {
           type: 'audio',
           version: 1,
           source: 'mix',
@@ -332,10 +387,18 @@
           bands: sample.bands,
           beatPulse: sample.beatPulse,
           onsetPulse: sample.onsetPulse
-        });
+        };
+        session.send(posMsg);
+        session.send(audMsg);
 
         await session.stepOfflineFrame(f, ts, dt, false);
         compositeIframe(session.iframe, outCtx, width, height);
+        for (const ws of widgetSessions) {
+          ws.send(posMsg);
+          ws.send(audMsg);
+          await ws.stepOfflineFrame(f, ts, dt, false);
+          compositeWidgetOverlay(ws.iframe, outCtx, ws.dx, ws.dy, ws.dw, ws.dh);
+        }
 
         const frame = new VideoFrame(outCanvas, {
           timestamp: Math.round((f / fps) * 1e6),
@@ -369,6 +432,7 @@
       return {blob, extension: 'mp4', engine: 'webcodecs'};
     } finally {
       session.dispose();
+      for (const ws of widgetSessions) ws.dispose();
       try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch {}
       try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
     }
@@ -377,6 +441,8 @@
   async function exportRealtimeMediaRecorder(options) {
     const {
       mountExportIframe,
+      mountExportWidget,
+      exportWidgets = [],
       audioEngine,
       settings,
       mediaMeta,

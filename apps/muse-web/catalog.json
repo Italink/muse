@@ -48,5 +48,31 @@
       "thumbnail": "thumbnail.png",
       "description": "Clean Wallpaper Package v1 reference with ambient artwork palette and customizable spectrum."
     }
+  ],
+  "widgets": [
+    {
+      "id": "io.muse.spectrum",
+      "slug": "spectrum",
+      "name": "流光频谱",
+      "subtitle": "Spectrum · 8 Styles",
+      "thumbnail": "thumbnail.png",
+      "description": "纯透明桌面频谱挂件，集成经典 GPU 多尺度辉光频谱与极光细柱、极光丝带、北斗星座、日华薄纱、棱镜光瀑、磨砂水墨、银盐光柱 8 种样式。"
+    },
+    {
+      "id": "io.muse.clock",
+      "slug": "clock",
+      "name": "桌面时钟",
+      "subtitle": "Clock & Date",
+      "thumbnail": "thumbnail.png",
+      "description": "透明悬浮时间与日期挂件，提供晴空极简、电影海报金属与磨砂玻璃徽章三种风格，支持随音乐节奏轻呼吸。"
+    },
+    {
+      "id": "io.muse.media",
+      "slug": "media",
+      "name": "正在播放",
+      "subtitle": "SMTC & Synced Lyrics",
+      "thumbnail": "thumbnail.png",
+      "description": "透明悬浮曲目信息与逐行同步歌词挂件，支持通透悬浮、磨砂唱片卡片与纯歌词飘带，以及星尘/逆光/残烬切句特效。"
+    }
   ]
 }

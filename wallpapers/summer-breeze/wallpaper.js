@@ -109,7 +109,8 @@
 
   function disposeOfflineVideo() {
     if (offlineVideo) {
-      offlineVideo.dispose();
+      if (typeof offlineVideo.dispose === 'function') offlineVideo.dispose();
+      else if (typeof offlineVideo.close === 'function') offlineVideo.close();
       offlineVideo = null;
     }
     offlineFrameIndex = -1;

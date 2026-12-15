@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "bridgeVersion": 1,
+  "id": "io.muse.media",
+  "name": "正在播放",
+  "version": "1.0.0",
+  "author": "italink",
+  "description": "透明悬浮 SMTC 曲目与逐行同步歌词挂件，支持通透悬浮、磨砂唱片卡片与纯歌词飘带三种形态，以及星尘、逆光、残烬切句特效。",
+  "entry": "index.html",
+  "thumbnail": "thumbnail.png",
+  "media": true,
+  "size": {
+    "width": 460,
+    "height": 148
+  },
+  "settings": [
+    {
+      "key": "windowWidth",
+      "label": "窗口宽度",
+      "group": "布局",
+      "type": "number",
+      "default": 460,
+      "min": 180,
+      "max": 640,
+      "step": 2
+    },
+    {
+      "key": "windowHeight",
+      "label": "窗口高度",
+      "group": "布局",
+      "type": "number",
+      "default": 148,
+      "min": 64,
+      "max": 600,
+      "step": 2
+    },
+    {
+      "key": "cardStyle",
+      "label": "显示形态",
+      "group": "外观",
+      "type": "select",
+      "default": "floating",
+      "options": [
+        {
+          "value": "floating",
+          "label": "通透悬浮（默认）"
+        },
+        {
+          "value": "glass-card",
+          "label": "磨砂唱片卡片"
+        },
+        {
+          "value": "lyrics-ribbon",
+          "label": "纯歌词飘带"
+        }
+      ]
+    },
+    {
+      "key": "showCover",
+      "label": "显示专辑封面",
+      "group": "外观",
+      "type": "boolean",
+      "default": true,
+      "parent": "cardStyle",
+      "visibleWhen": {
+        "cardStyle": [
+          "floating",
+          "glass-card"
+        ]
+      }
+    },
+    {
+      "key": "showProgress",
+      "label": "显示播放进度条",
+      "group": "外观",
+      "type": "boolean",
+      "default": true,
+      "parent": "cardStyle",
+      "visibleWhen": {
+        "cardStyle": [
+          "floating",
+          "glass-card"
+        ]
+      }
+    },
+    {
+      "key": "fontStyle",
+      "label": "字体气质",
+      "group": "外观",
+      "type": "select",
+      "default": "thin-sans",
+      "options": [
+        {
+          "value": "thin-sans",
+          "label": "纤细现代"
+        },
+        {
+          "value": "thin-serif",
+          "label": "清雅宋体"
+        }
+      ]
+    },
+    {
+      "key": "accentColor",
+      "label": "点缀色",
+      "group": "外观",
+      "type": "color",
+      "default": "#7CE8F5"
+    },
+    {
+      "key": "opacity",
+      "label": "不透明度（%）",
+      "group": "外观",
+      "type": "number",
+      "default": 96,
+      "min": 20,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "key": "showLyrics",
+      "label": "同步歌词",
+      "group": "歌词",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "lyricEffect",
+      "label": "切句动效",
+      "group": "歌词",
+      "type": "select",
+      "default": "stardust",
+      "options": [
+        {
+          "value": "stardust",
+          "label": "星尘消散"
+        },
+        {
+          "value": "sunwind",
+          "label": "逆光溶散"
+        },
+        {
+          "value": "ember",
+          "label": "鸦羽残烬"
+        },
+        {
+          "value": "fade",
+          "label": "柔化淡入"
+        }
+      ],
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "key": "lyricScale",
+      "label": "歌词字号",
+      "group": "歌词",
+      "type": "number",
+      "default": 1,
+      "min": 0.75,
+      "max": 1.4,
+      "step": 0.05,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "key": "lyricsOffsetMs",
+      "label": "歌词时间偏移（ms）",
+      "group": "歌词",
+      "type": "number",
+      "default": 0,
+      "min": -2000,
+      "max": 2000,
+      "step": 50,
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "key": "hideWhenIdle",
+      "label": "无播放内容时自动淡隐",
+      "group": "行为",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

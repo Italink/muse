@@ -84,7 +84,9 @@ endif()
 set(muse_app_asset_commands
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/hub" "${app_output}/hub"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars" "${app_output}/wallpapers/spectrum-bars"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/widgets/now-playing" "${app_output}/widgets/now-playing"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/widgets/spectrum" "${app_output}/widgets/spectrum"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/widgets/clock" "${app_output}/widgets/clock"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/widgets/media" "${app_output}/widgets/media"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/wallpapers/README.md" "${app_output}/wallpapers/README.md"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/widgets/README.md" "${app_output}/widgets/README.md"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/.agents/skills/muse-control" "${app_output}/.agents/skills/muse-control"
@@ -126,7 +128,7 @@ if(MUSE_BUNDLED_FFMPEG_LICENSE_DIR AND IS_DIRECTORY "${MUSE_BUNDLED_FFMPEG_LICEN
 endif()
 install(DIRECTORY hub DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/wallpapers/spectrum-bars" DESTINATION "${CMAKE_INSTALL_BINDIR}/wallpapers")
-install(DIRECTORY "${PROJECT_SOURCE_DIR}/widgets/now-playing" DESTINATION "${CMAKE_INSTALL_BINDIR}/widgets")
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/widgets/spectrum" "${PROJECT_SOURCE_DIR}/widgets/clock" "${PROJECT_SOURCE_DIR}/widgets/media" DESTINATION "${CMAKE_INSTALL_BINDIR}/widgets")
 install(FILES "${PROJECT_SOURCE_DIR}/wallpapers/README.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/wallpapers")
 install(FILES "${PROJECT_SOURCE_DIR}/widgets/README.md" DESTINATION "${CMAKE_INSTALL_BINDIR}/widgets")
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/.agents/skills/muse-control" "${PROJECT_SOURCE_DIR}/.agents/skills/muse-design"
@@ -182,13 +184,13 @@ if(BUILD_TESTING)
         target_compile_options(museWidgetSceneTests PRIVATE /utf-8 /W4)
     endif()
     set_target_properties(museWidgetSceneTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${app_output}")
-    add_test(NAME muse.widget.scene COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/now-playing")
-    add_test(NAME muse.widget.growth COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/now-playing"
+    add_test(NAME muse.widget.scene COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/spectrum")
+    add_test(NAME muse.widget.growth COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/spectrum"
         --growth-probe "${CMAKE_CURRENT_SOURCE_DIR}/tests/WidgetGrowthProbe.js")
-    add_test(NAME muse.widget.gpu COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/now-playing"
+    add_test(NAME muse.widget.gpu COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/spectrum"
         --gpu-probe "${CMAKE_CURRENT_SOURCE_DIR}/tests/WidgetGpuProbe.js")
-    add_test(NAME muse.widget.preview COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/now-playing" --standalone)
-    add_test(NAME muse.widget.preview.silent COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/now-playing" --standalone --silent)
+    add_test(NAME muse.widget.preview COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/spectrum" --standalone)
+    add_test(NAME muse.widget.preview.silent COMMAND ${MUSE_GUI_TEST_WRAPPER} $<TARGET_FILE:museWidgetSceneTests> "${PROJECT_SOURCE_DIR}/widgets/spectrum" --standalone --silent)
     set_tests_properties(muse.widget.scene muse.widget.growth muse.widget.gpu muse.widget.preview muse.widget.preview.silent PROPERTIES
         TIMEOUT 16 RUN_SERIAL TRUE LABELS "gui;gui-scene" ENVIRONMENT "MUSE_TEST_QUIET=1"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")

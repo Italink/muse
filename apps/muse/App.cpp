@@ -2243,9 +2243,9 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
                 "const input=document.querySelector('[data-setting='+key+']');input.value=value;input.dispatchEvent(new Event('input'));}"
                 + QString(options.smokeStems ? "const source=document.querySelector('[data-setting=audioSource]');source.value='vocals';source.dispatchEvent(new Event('input'));" : "")
                 + "window.muse.postMessage({type:'theme',light:true});"
-                "window.muse.postMessage({type:'widget',id:'io.muse.now-playing',enabled:true});");
+                "window.muse.postMessage({type:'widget',id:'io.muse.spectrum',enabled:true});");
         } else if (smokeStep == 2 && values().value("gain", 0.0) == 1.5 && audio.diagnostics().at("peakWidth") == 1.75) {
-            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            auto* widget = findWidget(findWidgetPackage("io.muse.spectrum"));
             if (!widget || !widget->package || !widget->view.ready) return;
             smokePending = true;
             wall.window->evaluate("settings.gain === 1.5 && bands.length === 256 && barCount === 256 && document.querySelector('canvas').width>0"
@@ -2256,7 +2256,7 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
                 smokeStep = 3;
             });
         } else if (smokeStep == 3) {
-            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            auto* widget = findWidget(findWidgetPackage("io.muse.spectrum"));
             if (!widget || !widget->view.ready) return;
             smokePending = true;
             widget->view.window->evaluate("bands.length === 256 && document.documentElement.dataset.theme === 'light'", [this](const QVariant& result) {
@@ -2266,7 +2266,7 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
                 smokeStep = 4;
             });
         } else if (smokeStep == 4) {
-            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            auto* widget = findWidget(findWidgetPackage("io.muse.spectrum"));
             toggleWidgetToolbar(*widget);
             checks["widgetToolbar"] = widgetToolbar.target() == widget->view.window;
             const bool wasPinned = pinned(*widget);
@@ -2276,7 +2276,7 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             const auto content = widgetContentBounds(widget->view.window->geometry(),widget->renderPadding);
             placeWidgetContent(*widget,QRect(QPoint(120,140),content.size()));
             persist();
-            checks["widgetPositionSaved"] = stateStore.window("io.muse.now-playing")->position
+            checks["widgetPositionSaved"] = stateStore.window("io.muse.spectrum")->position
                 == widgetContentBounds(widget->view.window->geometry(),widget->renderPadding).topLeft();
             hub.window->close();
             checks["hubCloseHides"] = !hub.window->isVisible() && widget->view.window->isVisible();
@@ -2284,7 +2284,7 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             smokeStep = 5;
             smokeWait = clock.elapsed() + 500;
         } else if (smokeStep == 5 && clock.elapsed() >= smokeWait) {
-            auto* widget = findWidget(findWidgetPackage("io.muse.now-playing"));
+            auto* widget = findWidget(findWidgetPackage("io.muse.spectrum"));
             if (!options.report.isEmpty()) {
                 const auto folder = QFileInfo(options.report).absolutePath();
                 hub.window->grab().save(folder + "/hub.png");

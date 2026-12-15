@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "bridgeVersion": 1,
+  "id": "io.muse.clock",
+  "name": "桌面时钟",
+  "version": "1.0.0",
+  "author": "italink",
+  "description": "透明悬浮时钟与日期挂件，提供晴空极简、电影海报金属与磨砂玻璃徽章三种视觉风格，支持随音乐节奏轻呼吸。",
+  "entry": "index.html",
+  "thumbnail": "thumbnail.png",
+  "media": false,
+  "size": {
+    "width": 340,
+    "height": 156
+  },
+  "settings": [
+    {
+      "key": "windowWidth",
+      "label": "窗口宽度",
+      "group": "布局",
+      "type": "number",
+      "default": 340,
+      "min": 180,
+      "max": 640,
+      "step": 2
+    },
+    {
+      "key": "windowHeight",
+      "label": "窗口高度",
+      "group": "布局",
+      "type": "number",
+      "default": 156,
+      "min": 64,
+      "max": 600,
+      "step": 2
+    },
+    {
+      "key": "clockStyle",
+      "label": "视觉风格",
+      "group": "外观",
+      "type": "select",
+      "default": "sunlit",
+      "options": [
+        {
+          "value": "sunlit",
+          "label": "晴空极简"
+        },
+        {
+          "value": "poster-metal",
+          "label": "电影海报金属"
+        },
+        {
+          "value": "glass-pill",
+          "label": "磨砂玻璃徽章"
+        }
+      ]
+    },
+    {
+      "key": "fontStyle",
+      "label": "字体气质",
+      "group": "外观",
+      "type": "select",
+      "default": "thin-sans",
+      "options": [
+        {
+          "value": "thin-sans",
+          "label": "纤细现代"
+        },
+        {
+          "value": "thin-serif",
+          "label": "清雅宋体"
+        }
+      ],
+      "parent": "clockStyle",
+      "visibleWhen": {
+        "clockStyle": [
+          "sunlit",
+          "glass-pill"
+        ]
+      }
+    },
+    {
+      "key": "align",
+      "label": "水平对齐",
+      "group": "外观",
+      "type": "select",
+      "default": "center",
+      "options": [
+        {
+          "value": "left",
+          "label": "左对齐"
+        },
+        {
+          "value": "center",
+          "label": "居中"
+        },
+        {
+          "value": "right",
+          "label": "右对齐"
+        }
+      ]
+    },
+    {
+      "key": "scale",
+      "label": "整体缩放",
+      "group": "外观",
+      "type": "number",
+      "default": 1,
+      "min": 0.7,
+      "max": 1.4,
+      "step": 0.05
+    },
+    {
+      "key": "textColor",
+      "label": "文字颜色",
+      "group": "外观",
+      "type": "color",
+      "default": "#F5F9FF"
+    },
+    {
+      "key": "accentColor",
+      "label": "光晕点缀色",
+      "group": "外观",
+      "type": "color",
+      "default": "#7EE7D0"
+    },
+    {
+      "key": "opacity",
+      "label": "不透明度（%）",
+      "group": "外观",
+      "type": "number",
+      "default": 96,
+      "min": 20,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "key": "use24Hour",
+      "label": "24 小时制",
+      "group": "时间与日期",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "showSeconds",
+      "label": "显示秒数",
+      "group": "时间与日期",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "showDate",
+      "label": "显示日期与星期",
+      "group": "时间与日期",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "dateFormat",
+      "label": "日期格式",
+      "group": "时间与日期",
+      "type": "select",
+      "default": "zh-full",
+      "options": [
+        {
+          "value": "zh-full",
+          "label": "中文日期 · 星期"
+        },
+        {
+          "value": "iso-week",
+          "label": "数字日期 · 英文星期"
+        },
+        {
+          "value": "short",
+          "label": "极简月日"
+        }
+      ],
+      "parent": "showDate",
+      "visibleWhen": {
+        "showDate": true
+      }
+    },
+    {
+      "key": "audioBreath",
+      "label": "随音乐光晕呼吸",
+      "group": "联动",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

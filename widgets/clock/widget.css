@@ -1,0 +1,40 @@
+@font-face {
+  font-family: "MuseBebas";
+  src: url("assets/bebas-neue-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  background: transparent;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+body {
+  user-select: none;
+}
+#clock-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  app-region: drag;
+  -webkit-app-region: drag;
+  cursor: move;
+}
+[data-preview] body {
+  display: grid;
+  place-items: center;
+}
+[data-preview] #clock-canvas {
+  width: min(var(--preview-width, 340px), 100vw);
+  height: min(var(--preview-height, 156px), 100vh);
+  cursor: default;
+}

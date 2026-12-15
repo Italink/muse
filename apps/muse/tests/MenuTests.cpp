@@ -34,7 +34,7 @@ int main(int argc, char** argv)
     QTemporaryDir data;
     QFile settings(data.filePath("settings.json"));
     if (!settings.open(QIODevice::WriteOnly)) return 1;
-    settings.write(R"({"lightTheme":true,"widgets":[{"id":"io.muse.now-playing"}]})");
+    settings.write(R"({"lightTheme":true,"widgets":[{"id":"io.muse.spectrum"}]})");
     settings.close();
     const auto output = app.arguments().at(2);
     QDir().mkpath(output);
@@ -133,7 +133,7 @@ int main(int argc, char** argv)
             phase = 2;
         } else if (phase == 2) {
             check(!widget->windowFlags().testFlag(Qt::WindowStaysOnTopHint), "pin action changes actual widget window flags");
-            check(!state().value("widgetTopmost").toObject().value("io.muse.now-playing").toBool(true), "pin action persists native state");
+            check(!state().value("widgetTopmost").toObject().value("io.muse.spectrum").toBool(true), "pin action persists native state");
             check(!toolbar->findChildren<QToolButton*>().first()->isChecked(), "pin icon follows unpinned state");
             capture(toolbar, "widget-light-unpinned");
             toolbar->findChildren<QToolButton*>().first()->click();

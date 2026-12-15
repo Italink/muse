@@ -11,6 +11,9 @@
 
   const DESKTOP_ONLY_KEYS = new Set(['audioSource', 'stemPerformance']);
   const STORAGE_PREFIX = 'muse-web:v5:settings:';
+  const WIDGET_SETTINGS_PREFIX = 'muse-web:v5:widget-settings:';
+  const WIDGET_LAYOUT_PREFIX = 'muse-web:v5:widget-layout:';
+  const ACTIVE_WIDGETS_KEY = 'muse-web:v5:active-widgets';
   const THEME_STORAGE_KEY = 'muse-web:theme';
   const DRAWER_WIDTH_KEY = 'muse-web:drawer-width';
   const PROXY_STORAGE_KEY = 'muse-web:lyrics-proxy';
@@ -130,21 +133,60 @@
       try {
         const res = await fetch(`${base}aurora-night/wallpaper.json`, {method: 'HEAD'});
         if (res.ok) {
-          const iconBase = base === './wallpapers/' ? './assets/muse-icon.png' : '../muse/assets/muse-icon-source.png';
-          return {wallpapersBase: base, iconUrl: iconBase};
+          const isDeployed = base === './wallpapers/';
+          return {
+            wallpapersBase: base,
+            widgetsBase: isDeployed ? './widgets/' : '../../widgets/',
+            iconUrl: isDeployed ? './assets/muse-icon.png' : '../muse/assets/muse-icon-source.png'
+          };
         }
       } catch {
         // Try next candidate
       }
     }
-    return {wallpapersBase: './wallpapers/', iconUrl: './assets/muse-icon.png'};
+    return {wallpapersBase: './wallpapers/', widgetsBase: './widgets/', iconUrl: './assets/muse-icon.png'};
   }
+
+  function resolveWidgetSizeKeys(manifest, values) {
+    const sp = manifest?.sizeProfiles;
+    if (sp && sp.selector && sp.profiles) {
+      const sel = String(values?.[sp.selector] ?? '');
+      const prof = sp.profiles[sel];
+      if (prof && prof.width && prof.height) return {wKey: prof.width, hKey: prof.height};
+    }
+    return {wKey: 'windowWidth', hKey: 'windowHeight'};
+  }
+
+  function resolveWidgetSize(manifest, values) {
+    const {wKey, hKey} = resolveWidgetSizeKeys(manifest, values);
+    const w = Number(values?.[wKey] ?? manifest?.size?.width ?? 360);
+    const h = Number(values?.[hKey] ?? manifest?.size?.height ?? 140);
+    return {
+      width: Math.max(180, Math.min(640, Math.round(Number.isFinite(w) ? w : 360))),
+      height: Math.max(64, Math.min(600, Math.round(Number.isFinite(h) ? h : 140))),
+      wKey,
+      hKey
+    };
+  }
+
+  const DEFAULT_WIDGET_REL_POS = {
+    'io.muse.clock': {relX: 0.74, relY: 0.06},
+    'io.muse.media': {relX: 0.04, relY: 0.68},
+    'io.muse.spectrum': {relX: 0.32, relY: 0.78}
+  };
 
   class MuseWebHost {
     constructor() {
       this.audio = new window.museWebAudio.MuseWebAudioEngine();
       this.wallpapersBase = './wallpapers/';
+      this.widgetsBase = './widgets/';
       this.catalog = [];
+      this.widgetCatalog = [];
+      this.widgetManifests = new Map();
+      this.widgetSettings = new Map();
+      this.widgetLayouts = new Map();
+      this.activeWidgets = new Map();
+      this.selectedWidgetId = null;
       this.searchFilter = '';
       this.activePackage = null;
       this.activeManifest = null;
@@ -176,6 +218,7 @@
       this.lightTheme = false;
 
       this.stageIframe = document.querySelector('#wallpaper-stage');
+      this.widgetsLayerEl = document.querySelector('#widgets-layer');
       this.drawerEl = document.querySelector('#hub-drawer');
       this.dockEl = document.querySelector('#mini-dock');
       this.autoplayPillEl = document.querySelector('#autoplay-pill');
@@ -236,6 +279,9 @@
       const icon = document.querySelector('#hub-theme-icon');
       if (icon) icon.setAttribute('href', this.lightTheme ? '#icon-moon' : '#icon-sun');
       try { localStorage.setItem(THEME_STORAGE_KEY, this.lightTheme ? 'light' : 'dark'); } catch {}
+      for (const w of this.activeWidgets.values()) {
+        if (w.ready) w.bridgeHandle.send({type: 'theme', light: this.lightTheme});
+      }
     }
 
     toggleTheme() {
@@ -301,11 +347,12 @@
       };
     }
 
-    async buildInjectedHtml(slug, bridgeId, forcePreserveDrawingBuffer = false) {
-      const dirUrl = new URL(`${this.wallpapersBase}${slug}/`, window.location.href).href;
+    async buildInjectedHtml(slug, bridgeId, forcePreserveDrawingBuffer = false, baseRoot = null) {
+      const root = baseRoot || this.wallpapersBase;
+      const dirUrl = new URL(`${root}${slug}/`, window.location.href).href;
       const entryUrl = `${dirUrl}index.html`;
       const res = await fetch(entryUrl);
-      if (!res.ok) throw new Error(`Failed to fetch wallpaper entry: ${entryUrl}`);
+      if (!res.ok) throw new Error(`Failed to fetch package entry: ${entryUrl}`);
       const rawHtml = await res.text();
 
       const preserveHook = forcePreserveDrawingBuffer
@@ -338,6 +385,7 @@
     async init() {
       const roots = await resolveAssetRoots();
       this.wallpapersBase = roots.wallpapersBase;
+      this.widgetsBase = roots.widgetsBase;
       document.querySelector('#dock-logo').src = roots.iconUrl;
       document.querySelector('#hub-logo').src = roots.iconUrl;
       const fav = document.querySelector('#favicon');
@@ -346,6 +394,7 @@
       const catRes = await fetch('./catalog.json');
       const catData = await catRes.json();
       this.catalog = catData.wallpapers || [];
+      this.widgetCatalog = catData.widgets || [];
       await this.initLyricsProxy(catData.lyricsProxy || '');
 
       document.querySelector('#export-engine-badge').textContent =
@@ -353,6 +402,8 @@
 
       this.syncMetadataInputs();
       this.renderWallpaperList();
+      this.renderWidgetList();
+      await this.restoreSavedWidgets();
 
       const queryWall = new URLSearchParams(window.location.search).get('wallpaper');
       const initial = this.catalog.find(w => w.id === queryWall || w.slug === queryWall)
@@ -536,8 +587,7 @@
     }
 
     pushMediaToPreview() {
-      if (!this.previewBridge || !this.previewReady) return;
-      this.previewBridge.send({
+      const msg = {
         type: 'media',
         version: 1,
         title: this.mediaMeta.title || '',
@@ -545,33 +595,46 @@
         album: this.mediaMeta.album || '',
         cover: this.mediaMeta.cover || '',
         lyrics: this.lyricsText || ''
-      });
+      };
+      if (this.previewBridge && this.previewReady) {
+        this.previewBridge.send(msg);
+      }
+      for (const w of this.activeWidgets.values()) {
+        if (w.ready && w.manifest?.media !== false) w.bridgeHandle.send(msg);
+      }
       this.pushMediaPositionToPreview(performance.now() / 1000, true);
     }
 
     pushMediaPositionToPreview(nowSec, force = false) {
-      if (!this.previewBridge || !this.previewReady) return;
       if (!force && nowSec - this.lastMediaPosPush < 0.12) return;
       this.lastMediaPosPush = nowSec;
+      let msg = null;
       if (this.audio.mode === 'file') {
-        this.previewBridge.send({
+        msg = {
           type: 'mediaPosition',
           version: 1,
           position: this.audio.audioEl.currentTime || 0,
           duration: Number.isFinite(this.audio.audioEl.duration) ? this.audio.audioEl.duration : 0,
           playing: !this.audio.audioEl.paused,
           rate: this.audio.audioEl.playbackRate || 1
-        });
+        };
       } else if (this.audio.mode === 'demo') {
         const cycle = 27.5;
-        this.previewBridge.send({
+        msg = {
           type: 'mediaPosition',
           version: 1,
           position: nowSec % cycle,
           duration: cycle,
           playing: true,
           rate: 1
-        });
+        };
+      }
+      if (!msg) return;
+      if (this.previewBridge && this.previewReady) {
+        this.previewBridge.send(msg);
+      }
+      for (const w of this.activeWidgets.values()) {
+        if (w.ready && w.manifest?.media !== false) w.bridgeHandle.send(msg);
       }
     }
 
@@ -594,17 +657,26 @@
         const delta = this.lastFrameTime ? Math.min(0.1, Math.max(0.001, nowSec - this.lastFrameTime)) : 1 / 60;
         this.lastFrameTime = nowSec;
 
-        if (this.previewBridge && this.previewReady) {
+        const hasAnySurface = (this.previewBridge && this.previewReady) || this.activeWidgets.size > 0;
+        if (hasAnySurface) {
           const audioMsg = this.audio.sampleFrame(nowSec);
-          if (audioMsg && audioMsg.fresh !== false) this.previewBridge.send(audioMsg);
-          this.pushMediaPositionToPreview(nowSec, false);
-          this.previewBridge.send({
+          const frameMsg = {
             type: 'frame',
             version: 1,
             mode: 'realtime',
             timestamp: nowSec,
             delta
-          });
+          };
+          if (this.previewBridge && this.previewReady) {
+            if (audioMsg && audioMsg.fresh !== false) this.previewBridge.send(audioMsg);
+            this.previewBridge.send(frameMsg);
+          }
+          for (const w of this.activeWidgets.values()) {
+            if (!w.ready) continue;
+            if (audioMsg && audioMsg.fresh !== false) w.bridgeHandle.send(audioMsg);
+            w.bridgeHandle.send(frameMsg);
+          }
+          this.pushMediaPositionToPreview(nowSec, false);
         }
 
         if (nowSec - lastUiSync >= 0.25 && this.audio.mode === 'file' && Number.isFinite(this.audio.audioEl.duration)) {
@@ -661,9 +733,19 @@
 
     renderSettingsPanel() {
       const root = document.querySelector('#settings-root');
+      if (!this.activeManifest) {
+        root.innerHTML = '';
+        return;
+      }
+      this.renderSettingsTreeInto(this.activeManifest, this.activeSettings, root, (k, v, rerender) => {
+        this.updateSetting(k, v, rerender);
+      }, DESKTOP_ONLY_KEYS);
+    }
+
+    renderSettingsTreeInto(manifest, values, root, onUpdate, skipKeys = null) {
       root.innerHTML = '';
-      if (!this.activeManifest) return;
-      const schema = (this.activeManifest.settings || []).filter(s => !DESKTOP_ONLY_KEYS.has(s.key));
+      if (!manifest) return;
+      const schema = (manifest.settings || []).filter(s => !skipKeys || !skipKeys.has(s.key));
       const {roots} = planSettingsTree(schema);
 
       const groups = new Map();
@@ -675,7 +757,7 @@
 
       const renderNode = (node, container, isChild) => {
         const s = node.setting;
-        if (!isVisibleWhen(s, this.activeSettings)) return;
+        if (!isVisibleWhen(s, values)) return;
 
         const wrap = document.createElement('div');
         wrap.className = 'setting-item' + (isChild ? ' is-child' : '');
@@ -687,8 +769,8 @@
           label.textContent = s.label || s.key;
           const input = document.createElement('input');
           input.type = 'checkbox';
-          input.checked = Boolean(this.activeSettings[s.key]);
-          input.addEventListener('change', () => this.updateSetting(s.key, input.checked, true));
+          input.checked = Boolean(values[s.key]);
+          input.addEventListener('change', () => onUpdate(s.key, input.checked, true));
           row.append(label, input);
           wrap.appendChild(row);
         } else if (s.type === 'select') {
@@ -701,12 +783,12 @@
             const option = document.createElement('option');
             option.value = String(opt.value);
             option.textContent = opt.label || String(opt.value);
-            option.selected = String(this.activeSettings[s.key]) === String(opt.value);
+            option.selected = String(values[s.key]) === String(opt.value);
             select.appendChild(option);
           }
           select.addEventListener('change', () => {
             const matched = (s.options || []).find(o => String(o.value) === select.value);
-            this.updateSetting(s.key, matched ? matched.value : select.value, true);
+            onUpdate(s.key, matched ? matched.value : select.value, true);
           });
           wrap.append(head, select);
         } else if (s.type === 'color') {
@@ -717,13 +799,13 @@
           row.className = 'color-row';
           const picker = document.createElement('input');
           picker.type = 'color';
-          picker.value = String(this.activeSettings[s.key] || s.default || '#32c3d8');
+          picker.value = String(values[s.key] || s.default || '#32c3d8');
           const code = document.createElement('span');
           code.className = 'setting-val';
           code.textContent = picker.value.toUpperCase();
           picker.addEventListener('input', () => {
             code.textContent = picker.value.toUpperCase();
-            this.updateSetting(s.key, picker.value, false);
+            onUpdate(s.key, picker.value, false);
           });
           row.append(picker, code);
           wrap.append(head, row);
@@ -734,7 +816,7 @@
           lbl.textContent = s.label || s.key;
           const valEl = document.createElement('span');
           valEl.className = 'setting-val';
-          const curVal = Number(this.activeSettings[s.key] ?? s.default ?? 0);
+          const curVal = Number(values[s.key] ?? s.default ?? 0);
           valEl.textContent = Number.isInteger(curVal) ? String(curVal) : curVal.toFixed(2);
           head.append(lbl, valEl);
 
@@ -748,7 +830,7 @@
           range.addEventListener('input', () => {
             const next = Number(range.value);
             valEl.textContent = Number.isInteger(next) ? String(next) : next.toFixed(2);
-            this.updateSetting(s.key, next, false);
+            onUpdate(s.key, next, false);
           });
           wrap.append(head, range);
         }
@@ -771,6 +853,354 @@
           root.appendChild(card);
         }
       }
+    }
+
+    async ensureWidgetManifest(pkg) {
+      if (this.widgetManifests.has(pkg.id)) return this.widgetManifests.get(pkg.id);
+      const res = await fetch(`${this.widgetsBase}${pkg.slug}/widget.json`);
+      const manifest = await res.json();
+      this.widgetManifests.set(pkg.id, manifest);
+      return manifest;
+    }
+
+    loadSavedWidgetSettings(manifest) {
+      if (this.widgetSettings.has(manifest.id)) return this.widgetSettings.get(manifest.id);
+      const defaults = {};
+      for (const item of manifest.settings || []) defaults[item.key] = item.default;
+      try {
+        const raw = localStorage.getItem(WIDGET_SETTINGS_PREFIX + manifest.id);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          for (const item of manifest.settings || []) {
+            if (Object.prototype.hasOwnProperty.call(parsed, item.key)) defaults[item.key] = parsed[item.key];
+          }
+        }
+      } catch {}
+      this.widgetSettings.set(manifest.id, defaults);
+      return defaults;
+    }
+
+    saveWidgetSettings(id) {
+      const vals = this.widgetSettings.get(id);
+      if (!vals) return;
+      try { localStorage.setItem(WIDGET_SETTINGS_PREFIX + id, JSON.stringify(vals)); } catch {}
+    }
+
+    loadSavedWidgetLayout(id) {
+      if (this.widgetLayouts.has(id)) return this.widgetLayouts.get(id);
+      const fallback = DEFAULT_WIDGET_REL_POS[id] || {relX: 0.35, relY: 0.35};
+      let layout = {...fallback};
+      try {
+        const raw = localStorage.getItem(WIDGET_LAYOUT_PREFIX + id);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Number.isFinite(parsed.relX) && Number.isFinite(parsed.relY)) {
+            layout = {relX: Math.max(0, Math.min(0.95, parsed.relX)), relY: Math.max(0, Math.min(0.95, parsed.relY))};
+          }
+        }
+      } catch {}
+      this.widgetLayouts.set(id, layout);
+      return layout;
+    }
+
+    saveWidgetLayout(id) {
+      const layout = this.widgetLayouts.get(id);
+      if (!layout) return;
+      try { localStorage.setItem(WIDGET_LAYOUT_PREFIX + id, JSON.stringify(layout)); } catch {}
+    }
+
+    saveActiveWidgetIds() {
+      try { localStorage.setItem(ACTIVE_WIDGETS_KEY, JSON.stringify([...this.activeWidgets.keys()])); } catch {}
+    }
+
+    async restoreSavedWidgets() {
+      let saved = [];
+      try {
+        const raw = localStorage.getItem(ACTIVE_WIDGETS_KEY);
+        if (raw) saved = JSON.parse(raw);
+      } catch {}
+      if (!Array.isArray(saved)) return;
+      for (const id of saved) {
+        if (this.widgetCatalog.some(w => w.id === id)) {
+          await this.setWidgetEnabled(id, true, false);
+        }
+      }
+      this.renderWidgetList();
+    }
+
+    applyWidgetBoxGeometry(id) {
+      const entry = this.activeWidgets.get(id);
+      if (!entry) return;
+      const values = this.widgetSettings.get(id) || {};
+      const {width, height} = resolveWidgetSize(entry.manifest, values);
+      const layout = this.loadSavedWidgetLayout(id);
+      const vw = Math.max(320, window.innerWidth);
+      const vh = Math.max(240, window.innerHeight);
+      const x = Math.round(Math.max(0, Math.min(vw - Math.min(width, vw), layout.relX * vw)));
+      const y = Math.round(Math.max(0, Math.min(vh - Math.min(height, vh), layout.relY * vh)));
+      entry.boxEl.style.left = `${x}px`;
+      entry.boxEl.style.top = `${y}px`;
+      entry.boxEl.style.width = `${width}px`;
+      entry.boxEl.style.height = `${height}px`;
+    }
+
+    async setWidgetEnabled(id, enabled, persist = true) {
+      const pkg = this.widgetCatalog.find(w => w.id === id);
+      if (!pkg) return;
+
+      if (!enabled) {
+        const existing = this.activeWidgets.get(id);
+        if (existing) {
+          existing.bridgeHandle.dispose();
+          existing.boxEl.remove();
+          this.activeWidgets.delete(id);
+        }
+        if (persist) this.saveActiveWidgetIds();
+        this.renderWidgetList();
+        return;
+      }
+
+      if (this.activeWidgets.has(id)) return;
+      const manifest = await this.ensureWidgetManifest(pkg);
+      const values = this.loadSavedWidgetSettings(manifest);
+
+      const boxEl = document.createElement('div');
+      boxEl.className = 'widget-host-box';
+      boxEl.dataset.widgetId = id;
+      boxEl.innerHTML = `
+        <div class="widget-host-chrome">
+          <span class="widget-host-chrome-name">${pkg.name}</span>
+          <button class="widget-chrome-btn" data-w-act="settings" type="button" title="挂件参数"><svg class="icon"><use href="#icon-sliders"/></svg></button>
+          <button class="widget-chrome-btn" data-w-act="close" type="button" title="关闭挂件"><svg class="icon"><use href="#icon-close"/></svg></button>
+        </div>
+        <div class="widget-host-drag-layer" title="拖拽移动位置"></div>
+        <div class="widget-host-resize" title="拖拽调整尺寸"></div>
+      `;
+
+      const iframe = document.createElement('iframe');
+      iframe.className = 'widget-host-iframe';
+      iframe.setAttribute('allowtransparency', 'true');
+      iframe.setAttribute('title', pkg.name);
+      boxEl.prepend(iframe);
+
+      const entry = {pkg, manifest, boxEl, iframe, bridgeHandle: null, ready: false};
+      const bridgeHandle = this.createIframeBridge(msg => {
+        if (msg?.type === 'ready') {
+          entry.ready = true;
+          bridgeHandle.send({type: 'viewport', version: 1, renderPadding: 0});
+          bridgeHandle.send({type: 'theme', light: this.lightTheme});
+          bridgeHandle.send({type: 'settings', version: 1, values: this.widgetSettings.get(id) || values});
+          if (manifest.media !== false) {
+            bridgeHandle.send({
+              type: 'media',
+              version: 1,
+              title: this.mediaMeta.title || '',
+              artist: this.mediaMeta.artist || '',
+              album: this.mediaMeta.album || '',
+              cover: this.mediaMeta.cover || '',
+              lyrics: this.lyricsText || ''
+            });
+            this.pushMediaPositionToPreview(performance.now() / 1000, true);
+          }
+        }
+      });
+      entry.bridgeHandle = bridgeHandle;
+      this.activeWidgets.set(id, entry);
+      this.widgetsLayerEl.appendChild(boxEl);
+      this.applyWidgetBoxGeometry(id);
+
+      const html = await this.buildInjectedHtml(pkg.slug, bridgeHandle.id, false, this.widgetsBase);
+      iframe.srcdoc = html;
+
+      this.bindWidgetInteractions(id, entry);
+      if (persist) this.saveActiveWidgetIds();
+      this.renderWidgetList();
+    }
+
+    bindWidgetInteractions(id, entry) {
+      const {boxEl} = entry;
+      const dragLayer = boxEl.querySelector('.widget-host-drag-layer');
+      const resizeHandle = boxEl.querySelector('.widget-host-resize');
+
+      boxEl.querySelector('[data-w-act="settings"]').addEventListener('click', ev => {
+        ev.stopPropagation();
+        this.openWidgetSettings(id);
+        this.setDrawerOpen(true, 'widgets');
+      });
+      boxEl.querySelector('[data-w-act="close"]').addEventListener('click', ev => {
+        ev.stopPropagation();
+        this.setWidgetEnabled(id, false, true);
+      });
+
+      let dragging = false;
+      let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+      dragLayer.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        dragging = true;
+        boxEl.classList.add('is-dragging');
+        startX = ev.clientX;
+        startY = ev.clientY;
+        origLeft = parseFloat(boxEl.style.left) || 0;
+        origTop = parseFloat(boxEl.style.top) || 0;
+        dragLayer.setPointerCapture?.(ev.pointerId);
+      });
+      dragLayer.addEventListener('pointermove', ev => {
+        if (!dragging) return;
+        const vw = Math.max(320, window.innerWidth);
+        const vh = Math.max(240, window.innerHeight);
+        const w = boxEl.offsetWidth;
+        const h = boxEl.offsetHeight;
+        const nx = Math.max(-w * 0.4, Math.min(vw - w * 0.6, origLeft + (ev.clientX - startX)));
+        const ny = Math.max(0, Math.min(vh - h * 0.5, origTop + (ev.clientY - startY)));
+        boxEl.style.left = `${Math.round(nx)}px`;
+        boxEl.style.top = `${Math.round(ny)}px`;
+      });
+      const finishDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        boxEl.classList.remove('is-dragging');
+        const vw = Math.max(320, window.innerWidth);
+        const vh = Math.max(240, window.innerHeight);
+        const layout = this.loadSavedWidgetLayout(id);
+        layout.relX = Math.max(0, Math.min(0.95, (parseFloat(boxEl.style.left) || 0) / vw));
+        layout.relY = Math.max(0, Math.min(0.95, (parseFloat(boxEl.style.top) || 0) / vh));
+        this.saveWidgetLayout(id);
+      };
+      dragLayer.addEventListener('pointerup', finishDrag);
+      dragLayer.addEventListener('pointercancel', finishDrag);
+
+      let resizing = false;
+      let rStartX = 0, rStartY = 0, origW = 0, origH = 0;
+      resizeHandle.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        resizing = true;
+        boxEl.classList.add('is-resizing');
+        rStartX = ev.clientX;
+        rStartY = ev.clientY;
+        origW = boxEl.offsetWidth;
+        origH = boxEl.offsetHeight;
+        resizeHandle.setPointerCapture?.(ev.pointerId);
+      });
+      resizeHandle.addEventListener('pointermove', ev => {
+        if (!resizing) return;
+        const nextW = Math.max(180, Math.min(640, Math.round((origW + (ev.clientX - rStartX)) / 2) * 2));
+        const nextH = Math.max(64, Math.min(600, Math.round((origH + (ev.clientY - rStartY)) / 2) * 2));
+        boxEl.style.width = `${nextW}px`;
+        boxEl.style.height = `${nextH}px`;
+      });
+      const finishResize = () => {
+        if (!resizing) return;
+        resizing = false;
+        boxEl.classList.remove('is-resizing');
+        const values = this.widgetSettings.get(id);
+        if (!values) return;
+        const {wKey, hKey} = resolveWidgetSizeKeys(entry.manifest, values);
+        const nextW = Math.max(180, Math.min(640, Math.round(boxEl.offsetWidth / 2) * 2));
+        const nextH = Math.max(64, Math.min(600, Math.round(boxEl.offsetHeight / 2) * 2));
+        values[wKey] = nextW;
+        values[hKey] = nextH;
+        this.saveWidgetSettings(id);
+        if (entry.ready) entry.bridgeHandle.send({type: 'settings', version: 1, values: {[wKey]: nextW, [hKey]: nextH}});
+        if (this.selectedWidgetId === id) this.renderWidgetSettingsPanel();
+      };
+      resizeHandle.addEventListener('pointerup', finishResize);
+      resizeHandle.addEventListener('pointercancel', finishResize);
+    }
+
+    async openWidgetSettings(id) {
+      const pkg = this.widgetCatalog.find(w => w.id === id);
+      if (!pkg) return;
+      const manifest = await this.ensureWidgetManifest(pkg);
+      this.loadSavedWidgetSettings(manifest);
+      this.selectedWidgetId = id;
+      this.renderWidgetList();
+      this.renderWidgetSettingsPanel();
+    }
+
+    renderWidgetList() {
+      const list = document.querySelector('#widget-list');
+      const countEl = document.querySelector('#widget-active-count');
+      if (!list) return;
+      list.innerHTML = '';
+      if (countEl) countEl.textContent = `${this.activeWidgets.size} 已启用`;
+
+      for (const pkg of this.widgetCatalog) {
+        const enabled = this.activeWidgets.has(pkg.id);
+        const selected = this.selectedWidgetId === pkg.id;
+        const tile = document.createElement('div');
+        tile.className = 'wallpaper-tile' + (enabled || selected ? ' is-selected' : '');
+        const thumbUrl = `${this.widgetsBase}${pkg.slug}/${pkg.thumbnail || 'thumbnail.png'}`;
+        tile.innerHTML = `
+          <img src="${thumbUrl}" alt="${pkg.name}" loading="lazy">
+          <div class="wallpaper-tile-foot">
+            <strong>${pkg.name}</strong>
+            <div class="widget-tile-actions">
+              <button type="button" class="widget-toggle-pill ${enabled ? 'is-on' : ''}">${enabled ? '已启用' : '启用'}</button>
+            </div>
+          </div>`;
+        tile.addEventListener('click', ev => {
+          if (ev.target.closest('.widget-toggle-pill')) {
+            this.setWidgetEnabled(pkg.id, !enabled, true);
+            if (!enabled) this.openWidgetSettings(pkg.id);
+          } else {
+            this.openWidgetSettings(pkg.id);
+          }
+        });
+        list.appendChild(tile);
+      }
+    }
+
+    renderWidgetSettingsPanel() {
+      const section = document.querySelector('#widget-settings-section');
+      const titleEl = document.querySelector('#widget-settings-title');
+      const rootEl = document.querySelector('#widget-settings-root');
+      if (!section || !rootEl) return;
+      const id = this.selectedWidgetId;
+      const pkg = this.widgetCatalog.find(w => w.id === id);
+      const manifest = id ? this.widgetManifests.get(id) : null;
+      const values = id ? this.widgetSettings.get(id) : null;
+      if (!pkg || !manifest || !values) {
+        section.hidden = true;
+        return;
+      }
+      section.hidden = false;
+      titleEl.textContent = `${pkg.name} · 参数`;
+      this.renderSettingsTreeInto(manifest, values, rootEl, (k, v, rerender) => {
+        this.updateWidgetSetting(id, k, v, rerender);
+      });
+    }
+
+    updateWidgetSetting(id, key, value, rerenderTree) {
+      const values = this.widgetSettings.get(id);
+      const manifest = this.widgetManifests.get(id);
+      if (!values || !manifest) return;
+      values[key] = value;
+      this.saveWidgetSettings(id);
+      const entry = this.activeWidgets.get(id);
+      if (entry) {
+        this.applyWidgetBoxGeometry(id);
+        if (entry.ready) entry.bridgeHandle.send({type: 'settings', version: 1, values: {[key]: value}});
+      }
+      if (rerenderTree) this.renderWidgetSettingsPanel();
+    }
+
+    resetSelectedWidgetSettings() {
+      const id = this.selectedWidgetId;
+      const manifest = id ? this.widgetManifests.get(id) : null;
+      if (!id || !manifest) return;
+      const defaults = {};
+      for (const item of manifest.settings || []) defaults[item.key] = item.default;
+      this.widgetSettings.set(id, defaults);
+      this.saveWidgetSettings(id);
+      const entry = this.activeWidgets.get(id);
+      if (entry) {
+        this.applyWidgetBoxGeometry(id);
+        if (entry.ready) entry.bridgeHandle.send({type: 'settings', version: 1, values: defaults});
+      }
+      this.renderWidgetSettingsPanel();
     }
 
     updateSetting(key, value, rerenderTree) {
@@ -1110,6 +1540,45 @@
       }
     }
 
+    async mountExportWidget(slug, width, height) {
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.setAttribute('allowtransparency', 'true');
+      iframe.style.cssText = `position:fixed;left:-99999px;top:0;width:${width}px;height:${height}px;border:0;opacity:0.01;pointer-events:none;background:transparent;`;
+      document.body.appendChild(iframe);
+
+      let resolveReady;
+      const readyPromise = new Promise(r => { resolveReady = r; });
+      const pendingFrames = new Map();
+
+      const bridgeHandle = this.createIframeBridge(msg => {
+        if (msg?.type === 'ready') resolveReady();
+        else if (msg?.type === 'frameDone' && Number.isInteger(msg.frameIndex)) {
+          const cb = pendingFrames.get(msg.frameIndex);
+          if (cb) { pendingFrames.delete(msg.frameIndex); cb(); }
+        }
+      });
+
+      const html = await this.buildInjectedHtml(slug, bridgeHandle.id, true, this.widgetsBase);
+      iframe.srcdoc = html;
+      await Promise.race([readyPromise, new Promise((_, rej) => setTimeout(() => rej(new Error('导出挂件初始化超时')), 15000))]);
+
+      return {
+        iframe,
+        send: data => bridgeHandle.send(data),
+        stepOfflineFrame: (frameIndex, timestamp, delta, warmup) => new Promise(resolve => {
+          const timer = setTimeout(() => { pendingFrames.delete(frameIndex); resolve(); }, 1500);
+          pendingFrames.set(frameIndex, () => { clearTimeout(timer); resolve(); });
+          bridgeHandle.send({type: 'frame', version: 1, mode: 'offline', timestamp, delta, frameIndex, warmup});
+        }),
+        dispose: () => {
+          pendingFrames.clear();
+          bridgeHandle.dispose();
+          iframe.remove();
+        }
+      };
+    }
+
     async mountExportIframe(width, height) {
       const iframe = document.createElement('iframe');
       iframe.setAttribute('aria-hidden', 'true');
@@ -1175,8 +1644,25 @@
       if (wasPlaying) this.audio.audioEl.pause();
 
       try {
+        const vw = Math.max(320, window.innerWidth);
+        const vh = Math.max(240, window.innerHeight);
+        const exportWidgets = [];
+        for (const [id, entry] of this.activeWidgets.entries()) {
+          const rect = entry.boxEl.getBoundingClientRect();
+          exportWidgets.push({
+            id,
+            slug: entry.pkg.slug,
+            settings: {...(this.widgetSettings.get(id) || {})},
+            relX: rect.left / vw,
+            relY: rect.top / vh,
+            relW: rect.width / vw,
+            relH: rect.height / vh
+          });
+        }
         const result = await window.museWebExporter.exportOfflineMp4({
           mountExportIframe: (w, h) => this.mountExportIframe(w, h),
+          mountExportWidget: (slug, w, h) => this.mountExportWidget(slug, w, h),
+          exportWidgets,
           audioEngine: this.audio,
           settings: {...this.activeSettings},
           mediaMeta: {...this.mediaMeta},
@@ -1539,6 +2025,10 @@
       });
 
       document.querySelector('#settings-reset').addEventListener('click', () => this.resetActiveSettings());
+      document.querySelector('#widget-settings-reset')?.addEventListener('click', () => this.resetSelectedWidgetSettings());
+      window.addEventListener('resize', () => {
+        for (const id of this.activeWidgets.keys()) this.applyWidgetBoxGeometry(id);
+      });
 
       for (const btn of document.querySelectorAll('[data-clip]')) {
         btn.addEventListener('click', () => {

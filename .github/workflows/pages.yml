@@ -13,6 +13,9 @@ on:
       - 'wallpapers/itachi-night/**'
       - 'wallpapers/rain-glass/**'
       - 'wallpapers/spectrum-bars/**'
+      - 'widgets/spectrum/**'
+      - 'widgets/clock/**'
+      - 'widgets/media/**'
       - 'apps/muse/hub/settings-tree.js'
       - 'apps/muse/assets/muse-icon-source.png'
       - '.github/workflows/pages.yml'
@@ -42,7 +45,7 @@ jobs:
 
       - name: Assemble static site
         run: |
-          mkdir -p _site/wallpapers _site/assets
+          mkdir -p _site/wallpapers _site/widgets _site/assets
           cp -r apps/muse-web/* _site/
           rm -rf _site/README.md _site/lyrics-worker
           cp -r wallpapers/aurora-night _site/wallpapers/aurora-night
@@ -50,6 +53,9 @@ jobs:
           cp -r wallpapers/itachi-night _site/wallpapers/itachi-night
           cp -r wallpapers/rain-glass _site/wallpapers/rain-glass
           cp -r wallpapers/spectrum-bars _site/wallpapers/spectrum-bars
+          cp -r widgets/spectrum _site/widgets/spectrum
+          cp -r widgets/clock _site/widgets/clock
+          cp -r widgets/media _site/widgets/media
           cp apps/muse/assets/muse-icon-source.png _site/assets/muse-icon.png
           cp apps/muse/hub/settings-tree.js _site/settings-tree.js
           touch _site/.nojekyll

@@ -216,18 +216,17 @@ int main(int argc, char** argv)
                 && Json::parse(line.mid(begin,end-begin).toStdString())==definition.at("settings"),
                 "wallpaper offline defaults match all 61 Manifest settings");
         } else check(false,"wallpaper Manifest and offline schema readable");
-        example("widgets", true, "io.muse.now-playing", "挂件示例",
-            "windowWidth windowHeight ringWindowWidth ringWindowHeight padding spectrumLayout spectrumMirror frequencyReverse "
-            "showSpectrum spectrumMode barCount barWidth lineWidth spectrumGain spectrumReleaseMs spectrumHeight "
-            "spectrumOpacity spectrumPalette spectrumColor spectrumEndColor theme ringRadius ringRotation ringX ringY "
-            "showBaseline baselineOpacity baselineWidth bloomStrength bloomRadius bloomResolution frameRate pixelRatio amplitudeCurve plotWidth baseline linearDirection bidirectionalBaseline ringDirection");
+        example("widgets", true, "io.muse.spectrum", "流光频谱",
+            "spectrumLayout windowWidth windowHeight ringWindowWidth ringWindowHeight padding plotWidth linearDirection baseline bidirectionalBaseline ringRadius ringDirection ringRotation ringX ringY "
+            "showSpectrum visualStyle spectrumMode barWidth lineWidth constellationSegments solarHalo artParticles stylePalette styleAccentColor spectrumPalette spectrumColor spectrumEndColor theme "
+            "showBaseline baselineOpacity baselineWidth spectrumMirror frequencyReverse barCount spectrumGain spectrumReleaseMs amplitudeCurve spectrumHeight spectrumOpacity bloomStrength bloomRadius bloomResolution frameRate pixelRatio");
         std::vector<Package> widgets;
         scanPackages(nativePath(QDir(root).filePath("widgets")),widgets,true);
-        const auto widget = std::find_if(widgets.begin(),widgets.end(),[](const Package& item) { return item.card.at("id") == "io.muse.now-playing"; });
+        const auto widget = std::find_if(widgets.begin(),widgets.end(),[](const Package& item) { return item.card.at("id") == "io.muse.spectrum"; });
         if (widget != widgets.end()) {
             const auto& card = widget->card;
             const auto& schema = card.at("settings");
-            check(schema.size() == 39 && !card.value("media",true), "pure spectrum has 39 real settings and opts out of media");
+            check(schema.size() == 45 && !card.value("media",true), "pure spectrum has 45 real settings and opts out of media");
             check(validWidgetSizeProfiles(card.at("sizeProfiles"),schema), "validated layout-specific size profiles");
             Json values = Json::object();
             for (const auto& item : schema) values[item.at("key").get<std::string>()] = item.at("default");
@@ -263,13 +262,15 @@ int main(int argc, char** argv)
             auto oversizedSchema = schema;
             for (auto& item : oversizedSchema) if (item.at("key")=="ringWindowHeight") item["max"]=601;
             check(!validWidgetSizeProfiles(card.at("sizeProfiles"),oversizedSchema),"size profiles reject content height limits above 600");
-            QFile generated(QDir(root).filePath("widgets/now-playing/widget-settings.js"));
+            QFile generated(QDir(root).filePath("widgets/spectrum/widget-settings.js"));
             check(generated.open(QIODevice::ReadOnly), "offline schema is readable");
             const auto line = generated.readLine();
             const auto begin = line.indexOf('=') + 1, end = line.lastIndexOf(';');
             const auto offline = Json::parse(line.mid(begin,end-begin).toStdString(),nullptr,false);
             check(offline == schema, "offline defaults exactly match Manifest schema");
         }
+        check(std::any_of(widgets.begin(), widgets.end(), [](const Package& item) { return item.card.at("id") == "io.muse.clock"; }), "clock widget package discovered");
+        check(std::any_of(widgets.begin(), widgets.end(), [](const Package& item) { return item.card.at("id") == "io.muse.media"; }), "media widget package discovered");
     }
     return failures ? 1 : 0;
 }

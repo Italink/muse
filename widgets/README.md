@@ -6,7 +6,7 @@
 
 ## 制作与预览
 
-复制 [挂件示例](now-playing/) 目录，设置独立 `id`。双击 `index.html` 可看合成频谱预览。将完整目录复制到 `%LOCALAPPDATA%/muse/widgets/`，重启 muse 后在 Hub 的「挂件」Tab 选择。
+复制 [流光频谱](spectrum/) 目录，设置独立 `id`。双击 `index.html` 可看合成频谱预览。将完整目录复制到 `%LOCALAPPDATA%/muse/widgets/`，重启 muse 后在 Hub 的「挂件」Tab 选择。
 
 用 Agent 创作时，在 muse 项目中指定 [muse-widget skill](../.agents/skills/muse-widget/SKILL.md)，说明想要的挂件效果和可调参数。
 
@@ -22,7 +22,10 @@ Host 识别数值设置 `windowWidth` 和 `windowHeight`。声明后可以修改
 
 需要按布局分别记住尺寸的包可声明可选 `sizeProfiles`：`selector` 引用一个 select 设置，`profiles` 按该设置的每个选项指定宽高参数 key。例如 `{"selector":"spectrumLayout","profiles":{"linear":{"width":"windowWidth","height":"windowHeight"},"radial":{"width":"ringWindowWidth","height":"ringWindowHeight"}}}`。每个尺寸字段必须引用已声明的 number 设置，其范围符合窗口宽高约束，所有 selector 选项都必须有完整映射。Host 在布局或尺寸参数变化时调整真实 Qt 窗口，允许部分位于屏幕外，并按下文的离屏阈值恢复位置；其他参数不会触发内容尺寸变化。不声明该字段时保持原有宽高规则。
 
-内置 [挂件示例](now-playing/README.md) 现在仅显示透明频谱，默认横向 480×120、环形 300×300 logical px，两种布局各自记住尺寸。它有 39 项真实可调参数，使用 WebGL2 GPU 绘制与全频谱辉光，移除旧微光；支持柱、线、面积、点及默认开启的频带镜像。横向支持向上、向下、双向，环形支持向外、向内、双向；环形柱为沿半径生长的扇形柱段。保留 `io.muse.now-playing`、目录、启用状态、位置、置顶和有效旧参数；媒体与卡片专属参数不再使用。
+内置 3 个标准挂件包：
+- **[流光频谱](spectrum/README.md)**（`io.muse.spectrum`）：纯透明桌面频谱挂件（`media: false`），支持经典 GPU 频谱（横向/环形、柱/线/面积/点、单双向生长）以及极光细柱与星芒、极光丝带、北斗星座、日华薄纱、棱镜光瀑、磨砂水墨、银盐光柱共 8 种视觉样式。
+- **桌面时钟**（`widgets/clock`，`io.muse.clock`）：透明悬浮时间与日期挂件，支持晴空极简、电影海报金属与磨砂玻璃徽章三种风格及随音乐光晕呼吸。
+- **正在播放**（`widgets/media`，`io.muse.media`）：SMTC 曲目信息与逐行同步歌词挂件（`media: true`），支持通透悬浮、磨砂唱片卡片与纯歌词飘带，内置星尘/逆光/残烬切句动效。
 
 ## Web Bridge
 

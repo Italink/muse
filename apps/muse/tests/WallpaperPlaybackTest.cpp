@@ -97,7 +97,7 @@ int runWallpaperPlaybackTest(QApplication& app)
 {
     if (app.arguments().contains("--foreground-probe")) return foregroundProbe(app, app.arguments().last());
     QTemporaryDir data;
-    write(data.filePath("settings.json"), R"({"widgets":[{"id":"io.muse.now-playing"}]})");
+    write(data.filePath("settings.json"), R"({"widgets":[{"id":"io.muse.spectrum"}]})");
     AppOptions options;
     options.preview = true;
     options.dataDirectory = data.path();

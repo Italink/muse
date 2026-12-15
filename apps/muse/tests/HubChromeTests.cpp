@@ -26,7 +26,7 @@ int main(int argc, char** argv)
     QTemporaryDir data;
     QFile settings(data.filePath("settings.json"));
     if (!settings.open(QIODevice::WriteOnly)) return 1;
-    settings.write(R"({"lightTheme":true,"selected":"io.muse.spectrum-bars","values":{"io.muse.spectrum-bars":{"gain":1.25}},"widgetValues":{"io.muse.now-playing":{"padding":11}}})");
+    settings.write(R"({"lightTheme":true,"selected":"io.muse.spectrum-bars","values":{"io.muse.spectrum-bars":{"gain":1.25}},"widgetValues":{"io.muse.spectrum":{"padding":11}}})");
     settings.close();
     const auto writeText = [](const QString& path, const QByteArray& content) {
         QFile file(path);

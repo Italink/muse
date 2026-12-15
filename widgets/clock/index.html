@@ -3,14 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'">
-  <title>挂件示例</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'">
+  <title>桌面时钟</title>
   <link rel="stylesheet" href="widget.css">
   <script src="widget-settings.js" defer></script>
-  <script src="spectrum-gpu.js" defer></script>
   <script src="widget.js" defer></script>
 </head>
 <body>
-  <canvas id="spectrum" aria-label="实时频谱挂件"></canvas>
+  <canvas id="clock-canvas" aria-label="桌面时钟挂件"></canvas>
 </body>
 </html>
