@@ -10,7 +10,7 @@
   };
 
   const DESKTOP_ONLY_KEYS = new Set(['audioSource', 'stemPerformance']);
-  const STORAGE_PREFIX = 'muse-web:v4:settings:';
+  const STORAGE_PREFIX = 'muse-web:v5:settings:';
   const THEME_STORAGE_KEY = 'muse-web:theme';
   const DRAWER_WIDTH_KEY = 'muse-web:drawer-width';
   const PROXY_STORAGE_KEY = 'muse-web:lyrics-proxy';
@@ -180,6 +180,7 @@
       this.dockEl = document.querySelector('#mini-dock');
       this.autoplayPillEl = document.querySelector('#autoplay-pill');
       this.installGlobalBridgeFactory();
+      this.purgeLegacySettings();
       this.initTheme();
       this.initDrawerWidth();
       this.bindUi();
@@ -208,6 +209,17 @@
         }
       }
       this.autoplayPillEl.hidden = !visible;
+    }
+
+    purgeLegacySettings() {
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && /^muse-web:v[1-4]:settings:/.test(k)) {
+            localStorage.removeItem(k);
+          }
+        }
+      } catch {}
     }
 
     initTheme() {
