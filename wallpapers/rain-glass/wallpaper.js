@@ -7,14 +7,14 @@
   const settings = {...window.museWallpaperDefaults};
   const audio = new RainGlassAudio(settings);
   const exhibit = window.rainShopMedia.create();
-  const bytes = new Uint8Array(audio.heights.length);
+  const bytes = new Uint8Array(audio.heights.length*4);
   const opticalWeights = new Float32Array(9);
   const stats = {mode: preview ? 'synthetic-preview' : 'host-audio', renderer: 'WebGL2', frames: 0, fps: 0, cpuMs: 0, contextLosses: 0, errors: []};
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const frozenTime = query.has('time') && Number.isFinite(Number(query.get('time'))) ? Number(query.get('time')) : null;
   let gl, programs, cityTexture, photoTexture, bandTexture, environmentTexture, targets = [], vao, cityCanvas, bokeh;
   let filmTexture = null, exhibitGL = null;
-  let last = null, rainTime = 17.4, sceneTime = 7.2, running = true, resizeDirty = true, cityDirty = true;
+  let last = null, rainTime = 17.4, sceneTime = 7.2, mistTime = 0, running = true, resizeDirty = true, cityDirty = true;
   let frameHandle = 0, sampledAt = null, sampledFrames = 0, previewLastTime = null;
   let offlineQueue = Promise.resolve();
   let fallbackContext = null, environmentDirty = true;
@@ -25,6 +25,7 @@
   function updateSettings(values) {
     const previousSignature = JSON.stringify(settings);
     const previousMirror = settings.spectrumMirror;
+    const previousStyle = settings.spectrumStyle;
     const previousLights = settings.cityLights;
     for (const item of window.museWallpaperSchema) {
       const value = values[item.key];
@@ -32,9 +33,7 @@
       else if (item.type === 'boolean' && typeof value === 'boolean') settings[item.key] = value;
       else if (item.type === 'select' && item.options.some(option => option.value === value)) settings[item.key] = value;
     }
-    if (previousMirror !== settings.spectrumMirror) {
-      audio.heights.fill(0); audio.lightHeights.fill(0);
-    }
+    if (previousMirror !== settings.spectrumMirror || previousStyle !== settings.spectrumStyle || !settings.showSpectrum) audio.resetSpectrum();
     if (previousLights !== settings.cityLights) cityDirty = true;
     if (JSON.stringify(settings) !== previousSignature) audio.invalidate();
     resizeDirty = true;
@@ -84,9 +83,7 @@
     for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,i*16);gl.vertexAttribDivisor(i,1);}
     gl.bindVertexArray(vao);
     cityTexture = texture(); photoTexture = texture(); bandTexture = texture();
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, bytes.length, 1, 0, gl.RED, gl.UNSIGNED_BYTE, bytes);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, audio.heights.length, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
     filmTexture=window.rainH3Street.attach(gl);
     exhibitGL=exhibit.gpu(gl,makeProgram,uniform,bindTexture,texture);
     environmentTexture = texture();
@@ -168,17 +165,27 @@
     uniform(scene,'uFullFilm',liveFilm?1:0);
     uniform(scene,'uFilmExposure',settings.cityLights/1.2);
     bindTexture(scene, 'uCity', photoSource, 0); bindTexture(scene, 'uBands', bandTexture, 1);
-    const displayed=audio.lightHeights;
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.round(displayed[i] * 255);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, bytes.length, 1, gl.RED, gl.UNSIGNED_BYTE, bytes);
+    const wet=settings.spectrumStyle==='wet-print';
+    const groove=settings.spectrumStyle==='groove';
+    const aspect=canvas.width/canvas.height;
+    if(groove)audio.packGroove(bytes);
+    else if(wet)window.rainWetPrint.pack(bytes,audio,true);
+    else window.rainShowroom.packCurtain(bytes,audio,aspect,exhibit.posterBottom());
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, audio.heights.length, 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    uniform(scene,'uWetPrint',wet?1:0);
+    uniform(scene,'uGroove',groove?1:0);
+    uniform(scene,'uWetTime',frozenTime===null?rainTime:frozenTime*settings.rainSpeed);
+    uniform(scene,'uWetPulse',audio.pulse);
+    uniform(scene,'uMistTime',audio.mistTime);
     uniform(scene,'uRearPane',settings.spectrumPosition==='back'?1:0);
     uniform(scene, 'uBrightness', settings.sceneBrightness);
-    uniform(scene,'uCurtainBrightness',settings.spectrumBrightness);
+    uniform(scene,'uCurtainBrightness',settings.showSpectrum?settings.spectrumBrightness:0);
     uniform(scene,'uReflectionGain',settings.cityReflection);
     uniform(scene,'uPhotoFrame',...photoFrame);
     uniform(scene,'uCurtainCount',Math.round(settings.curtainCount));
     uniform(scene,'uCurtainSoftness',settings.curtainSoftness);
-    uniform(scene,'uCurtainRect',...window.rainShowroom.curtainBounds(canvas.width / Math.max(1, canvas.height)));
+    const bounds=groove?window.rainGroove.bounds:wet?window.rainWetPrint.bounds:window.rainShowroom.curtainBounds;
+    uniform(scene,'uCurtainRect',...bounds(aspect));
     uniform(scene,'uSceneTime',frozenTime!==null&&settings.sceneMotion?frozenTime:sceneTime);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.useProgram(bokeh.program);gl.bindVertexArray(bokeh.vao);
@@ -242,7 +249,7 @@
     if(!window.rainH3Street.flat(ctx,w,h,photoFrame))ctx.drawImage(cityCanvas,0,0,w,h);
     else stats.background='static-plate-with-street-patch';
     ctx.globalAlpha=1;
-    window.rainShowroom.drawFallback(ctx,w,h,settings,audio);
+    window.rainShowroom.drawFallback(ctx,w,h,settings,audio,exhibit.posterBottom());
     exhibit.flat(ctx,w,h,photoFrame,now,settings.sceneBrightness,settings.frost);
     ctx.strokeStyle = 'rgba(175,200,210,.16)'; ctx.lineWidth = Math.max(1, h / 900);
     const count = Math.round(settings.rainAmount * 55);
@@ -291,6 +298,9 @@
     last = timestamp;
     if (preview) audio.receive(query.get('silent') === '1' ? {streamId: 'silent-preview', bands: []} : RainGlassAudio.synthetic(frozenTime ?? timestamp), timestamp);
     audio.step(timestamp, elapsed, mode);
+    // Advect the vapor independently of rainfall. Audio changes speed, never phase.
+    mistTime += dt * (1 + .38 * audio.lightPulse + .24 * audio.energy);
+    audio.mistTime = frozenTime ?? mistTime;
     const reaction = settings.musicReactive ? settings.reactivity : 0;
     rainTime += dt * settings.rainSpeed * (1 + reaction * (audio.energy * .18 + audio.pulse * .35));
     sceneTime += dt*(settings.sceneMotion?settings.motionAmount:0);
@@ -348,7 +358,7 @@
     snapshot: () => ({...stats, errors: [...stats.errors], width: canvas.width, height: canvas.height, rainTime,sceneTime,streetFilm:window.rainH3Street.state(),
       spectrumPosition:settings.spectrumPosition,energy: audio.energy, pulse: audio.pulse, peak: Math.max(...audio.heights),
       lightPeak:Math.max(...audio.lightHeights),lightPulse:audio.lightPulse,
-      exhibit:'record-shop-light-curtain',media:exhibit.state(),curtainCount:settings.curtainCount,
+      exhibit:'record-shop-'+settings.spectrumStyle,media:exhibit.state(),curtainCount:settings.curtainCount,
       photoFrame:window.rainShowroom.frame(canvas.width/canvas.height),active: audio.active, settings: {...settings}})
   });
   if (bridge) {

@@ -50,7 +50,15 @@
     paper.fillRect(0,0,s,s);
     paper.fillStyle=grad(paper,0,0,s*.046,0,[[0,'rgba(221,207,177,.16)'],[.12,'rgba(123,112,93,.11)'],[.30,'rgba(14,14,13,.16)'],[.55,'rgba(15,15,14,.05)'],[1,'rgba(12,12,11,0)']]);
     paper.fillRect(0,0,s*.046,s);
-    return paper.getImageData(0,0,s,s).data;
+    const pixels=paper.getImageData(0,0,s,s).data;
+    // Fixed paper tooth follows the print through projection and refraction.
+    let seed=74123;
+    for(let i=0;i<pixels.length;i+=4){
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+      const fiber=(seed/4294967296-.5)*12;
+      pixels[i]+=fiber;pixels[i+1]+=fiber;pixels[i+2]+=fiber*.94;
+    }
+    return pixels;
   }
   function projectPrint(ctx,img){
     const src=preparePaper(img),n=paperSize;
@@ -87,16 +95,19 @@
   }
   function discPath(ctx,r){
     const pts=[];for(let i=0;i<144;i++){
-      const t=i*(2*Math.PI/144);pts.push(project(.505+r*Math.cos(t),.601+r*Math.sin(t),.009));
+      const t=i*(2*Math.PI/144);pts.push(project(.505+r*Math.cos(t),.641+r*Math.sin(t),.009));
     }
     path(ctx,pts);
   }
   function paint(ctx,img){
     ctx.save();ctx.scale(scale,scale);shadeContact(ctx);
     ctx.save();discPath(ctx,.481);ctx.clip();
-    ctx.fillStyle=grad(ctx,76,140,390,243,[[0,'#242624'],[.24,'#343632'],[.43,'#1a1c1c'],[.65,'#2b2d2a'],[1,'#191c1d']]);ctx.fillRect(0,0,width,height);
-    for(let i=0;i<13;i++){
-      discPath(ctx,.48-i*.0068);ctx.strokeStyle=i%3?'rgba(193,188,163,.12)':'rgba(205,198,173,.22)';ctx.lineWidth=i%3?.42:.66;ctx.stroke();
+    ctx.fillStyle=grad(ctx,120,116,344,182,[[0,'#232424'],[.23,'#202126'],[.34,'#57524a'],[.38,'#918166'],[.45,'#393837'],[.62,'#121518'],[.87,'#2b302f'],[1,'#171a1e']]);
+    ctx.fillRect(0,0,width,height);
+    for(let i=0;i<25;i++){
+      discPath(ctx,.48-i*.0051);
+      ctx.strokeStyle=i%6?'rgba(166,162,146,.19)':'rgba(224,208,176,.38)';
+      ctx.lineWidth=i%6?.54:.84;ctx.stroke();
     }
     ctx.restore();
     path(ctx,back);ctx.fillStyle='#322e27';ctx.fill();

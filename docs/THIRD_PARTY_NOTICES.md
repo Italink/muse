@@ -56,6 +56,8 @@
   - `widgets/now-playing/spectrum-gpu.js` 的多尺度辉光降采样 / 上采样 GLSL 滤波核修改自 `pmndrs/postprocessing`（©2015 Raoul van Rüschen，zlib）。固定 revision、改动说明与完整原文保存在 [`widgets/now-playing/THIRD_PARTY_NOTICES.md`](../widgets/now-playing/THIRD_PARTY_NOTICES.md) 并随挂件包与应用资源分发。
 - **ZCOOL XiaoWei 站酷小薇体**（`SIL OFL-1.1`）
   - `wallpapers/rain-glass/press-type.css` 内嵌了子集化（4001 字形）的 WOFF2 离线字体，完整版权与 SIL Open Font License 1.1 原文保留于 [`wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt`](../wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt)。分发 `wallpapers/rain-glass` 时须保留该许可文件。
+- **[Fraunces](https://github.com/undercasetype/Fraunces) / Fraunces Press**（`SIL OFL-1.1`）
+  - Copyright 2020 The Fraunces Project Authors。`wallpapers/rain-glass/fonts/` 中的 Fraunces Press 正体和斜体由 FontTools 从 `@fontsource-variable/fraunces` 5.3.2 的 Latin 可变字体生成。分发时须保留[版权与许可原文](../wallpapers/rain-glass/fonts/OFL-Fraunces.txt)。
 - **Bebas Neue**（`SIL OFL-1.1`）
   - `wallpapers/itachi-night/assets/fonts/bebas-neue-regular.woff2`（13.8 KB）为开源字体 Bebas Neue（©2010-2019 Dharma Type，SIL OFL-1.1）的时钟数字子集。
 - **壁纸媒体素材说明**

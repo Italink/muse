@@ -16,9 +16,26 @@
     const h=Math.max(0.20,Math.min(0.32,0.38*(aspect/0.82)));
     return [f[0]+margin,bounds[1]+bounds[3]-h,w,h];
   }
+  // Keep the original response below the knee. Compress only high peaks
+  // into the available air above the sill, without clipping adjacent bands.
+  function headroom(b,posterBottom){
+    return Math.min(1,Math.max(.1,(b[1]+b[3]-posterBottom-.018)/(.94*b[3])-.025));
+  }
+  function safeLevel(value,cap){
+    const knee=cap*.64;
+    if(cap>=1||value<=knee)return value;
+    const over=value-knee;
+    return knee+over/(1+over*(1/(cap-knee)-1/(1-knee)));
+  }
+  function packCurtain(bytes,audio,aspect,posterBottom){
+    const cap=headroom(curtainBounds(aspect),posterBottom);
+    for(let i=0;i<audio.lightHeights.length;i++){
+      bytes[4*i]=Math.round(255*safeLevel(audio.lightHeights[i],cap));
+    }
+  }
   const champagne='#E7AF70';
   let rearCanvas;
-  function paintLights(ctx,x,y,width,height,settings,audio){
+  function paintLights(ctx,x,y,width,height,settings,audio,cap){
     const count=Math.round(settings.curtainCount);
     ctx.strokeStyle=champagne;ctx.lineWidth=Math.max(1.1,width/count*.095);
     ctx.shadowColor=champagne;ctx.shadowBlur=3+settings.curtainSoftness*4;
@@ -26,14 +43,17 @@
     const bands=audio.lightHeights.length;
     for(let i=0;i<count;i++){
       const index=Math.min(bands-1,Math.floor((i+.5)/count*bands));
-      const value=audio.lightHeights[index];
+      const value=safeLevel(audio.lightHeights[index],cap);
       if(value<.005)continue;
       const px=x+(i+.5)/count*width,length=Math.min(1,value)*.94*height;
       ctx.beginPath();ctx.moveTo(px,y+height*.97);ctx.lineTo(px,y+height*.97-length);ctx.stroke();
     }
   }
-  function drawFallback(ctx,w,h,settings,audio){
-    const f=frame(w/h),b=curtainBounds(w/h);
+  function drawFallback(ctx,w,h,settings,audio,posterBottom=0){
+    if(!settings.showSpectrum)return;
+    if(settings.spectrumStyle==='groove')return window.rainGroove.draw(ctx,w,h,settings,audio);
+    if(settings.spectrumStyle==='wet-print')return window.rainWetPrint.draw(ctx,w,h,settings,audio);
+    const f=frame(w/h),b=curtainBounds(w/h),cap=headroom(b,posterBottom);
     const x=(b[0]-f[0])/f[2]*w,y=(b[1]-f[1])/f[3]*h;
     const width=b[2]/f[2]*w,height=b[3]/f[3]*h,count=Math.round(settings.curtainCount);
     ctx.save();ctx.strokeStyle='rgba(122,112,91,.2)';ctx.lineWidth=Math.max(1,w/1600);
@@ -43,13 +63,13 @@
     }
     ctx.globalCompositeOperation='screen';
     if(settings.spectrumPosition==='front'){
-      paintLights(ctx,x,y,width,height,settings,audio);
+      paintLights(ctx,x,y,width,height,settings,audio,cap);
     }else{
       const W=Math.max(1,Math.ceil(width)),H=Math.max(1,Math.ceil(height));
       rearCanvas??=document.createElement('canvas');
       if(rearCanvas.width!==W||rearCanvas.height!==H){rearCanvas.width=W;rearCanvas.height=H;}
       const lights=rearCanvas.getContext('2d');
-      lights.clearRect(0,0,W,H);lights.save();paintLights(lights,0,0,width,height,settings,audio);lights.restore();
+      lights.clearRect(0,0,W,H);lights.save();paintLights(lights,0,0,width,height,settings,audio,cap);lights.restore();
       ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip();
       const radius=Math.max(1.5,height*.022);
       ctx.globalAlpha=.78;ctx.filter='blur('+radius+'px)';ctx.drawImage(rearCanvas,x,y);
@@ -60,6 +80,9 @@
   }
 
   const shader=`
+${window.rainWetPrint.shader}
+uniform float uGroove;
+${window.rainGroove.shader}
 int curtainBand(float col){
   int bands=textureSize(uBands,0).x;
   return min(bands-1,int(floor((col+.5)/uCurtainCount*float(bands))));
@@ -93,6 +116,9 @@ float screenedCurtain(vec2 q){
 }
 
 vec3 showroom(vec3 background,vec2 imageUV){
+  if(uCurtainBrightness<=0.)return background;
+  if(uGroove>.5)return grooveLight(background,imageUV);
+  if(uWetPrint>.5)return wetPrint(background,imageUV);
   vec2 q=(imageUV-uCurtainRect.xy)/uCurtainRect.zw;
   q.y=1.0-q.y;
   float margin=.05;
@@ -140,5 +166,5 @@ vec3 showroom(vec3 background,vec2 imageUV){
   return background+(emission+spill)*visible;
 }
 `;
-  window.rainShowroom=Object.freeze({bounds,curtainBounds,frame,drawFallback,shader});
+  window.rainShowroom=Object.freeze({bounds,curtainBounds,frame,drawFallback,packCurtain,shader});
 })();

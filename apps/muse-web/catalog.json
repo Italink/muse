@@ -63,7 +63,7 @@
       "name": "雨夜唱片店",
       "subtitle": "Rainy Record Shop",
       "thumbnail": "thumbnail.png",
-      "description": "Rain-on-glass refraction, layered city bokeh, and scene-integrated audio spectrum.",
+      "description": "Rain-on-glass refraction, city bokeh, and lyric posters in a record shop window. 橱窗频谱：经典导光条、黑胶掠光、湿光显影。",
       "defaultTrack": {
         "url": "./assets/tracks/track-rain-glass.mp3",
         "title": "Roof Tops",

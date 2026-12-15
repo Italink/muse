@@ -3,9 +3,9 @@
   "bridgeVersion": 1,
   "id": "io.muse.rain-glass-streetlife-roi",
   "name": "雨夜唱片店",
-  "version": "2.4.2",
+  "version": "2.8.0",
   "author": "italink",
-  "description": "雨夜街头唱片店实景与实时水雾玻璃特效，橱窗香槟色导光条随音乐律动，窗台同步陈列当前专辑封套与玻璃水痕歌词。",
+  "description": "暖色街灯映在雨夜的唱片店。歌词如暖白油墨印在橱窗玻璃上，间奏换成曲名海报。窗台上的封套和频谱与音乐同步。",
   "entry": "index.html",
   "thumbnail": "thumbnail.png",
   "settings": [
@@ -176,11 +176,49 @@
       "step": 0.05
     },
     {
-      "group": "橱窗光幕装置",
+      "group": "橱窗频谱",
       "key": "showSpectrum",
       "label": "启用橱窗频谱",
       "type": "boolean",
       "default": true
+    },
+    {
+      "key": "spectrumStyle",
+      "label": "频谱形态",
+      "type": "select",
+      "default": "light-curtain",
+      "options": [
+        {
+          "value": "light-curtain",
+          "label": "经典导光条"
+        },
+        {
+          "value": "groove",
+          "label": "黑胶掠光"
+        },
+        {
+          "value": "wet-print",
+          "label": "湿光显影"
+        }
+      ],
+      "parent": "showSpectrum",
+      "visibleWhen": {
+        "showSpectrum": true
+      }
+    },
+    {
+      "key": "curtainCount",
+      "label": "导光条数量",
+      "type": "number",
+      "default": 256,
+      "min": 16,
+      "max": 256,
+      "step": 1,
+      "parent": "spectrumStyle",
+      "visibleWhen": {
+        "showSpectrum": true,
+        "spectrumStyle": "light-curtain"
+      }
     },
     {
       "key": "spectrumPosition",
@@ -203,9 +241,8 @@
       }
     },
     {
-      "group": "橱窗光幕装置",
       "key": "spectrumBrightness",
-      "label": "光幕亮度",
+      "label": "频谱亮度",
       "type": "number",
       "default": 0.85,
       "min": 0.02,
@@ -230,19 +267,6 @@
       }
     },
     {
-      "key": "curtainCount",
-      "label": "导光条数量",
-      "type": "number",
-      "default": 256,
-      "min": 16,
-      "max": 256,
-      "step": 1,
-      "parent": "showSpectrum",
-      "visibleWhen": {
-        "showSpectrum": true
-      }
-    },
-    {
       "key": "curtainSoftness",
       "label": "光幕柔化",
       "type": "number",
@@ -256,7 +280,6 @@
       }
     },
     {
-      "group": "橱窗光幕装置",
       "key": "gain",
       "label": "频谱灵敏度",
       "type": "number",
@@ -318,7 +341,6 @@
       "default": false
     },
     {
-      "group": "橱窗光幕装置",
       "key": "spectrumMirror",
       "label": "频带镜像",
       "type": "boolean",
@@ -329,7 +351,6 @@
       }
     },
     {
-      "group": "橱窗光幕装置",
       "key": "releaseMs",
       "label": "频谱回落（ms）",
       "type": "number",

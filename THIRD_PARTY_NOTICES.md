@@ -21,6 +21,7 @@
 | pmndrs/postprocessing（挂件辉光滤波核） | zlib | [`widgets/now-playing/THIRD_PARTY_NOTICES.md`](widgets/now-playing/THIRD_PARTY_NOTICES.md) |
 | Feather Icons（Hub 部分 SVG 图标） | MIT | [`apps/muse/hub/THIRD_PARTY_NOTICES.md`](apps/muse/hub/THIRD_PARTY_NOTICES.md) |
 | ZCOOL XiaoWei 站酷小薇体（`wallpapers/rain-glass`） | SIL OFL-1.1 | [`wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt`](wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt) |
+| Fraunces Press（`wallpapers/rain-glass`） | SIL OFL-1.1 | [`wallpapers/rain-glass/fonts/OFL-Fraunces.txt`](wallpapers/rain-glass/fonts/OFL-Fraunces.txt) |
 | Bebas Neue（`wallpapers/itachi-night` 精简时钟数字子集） | SIL OFL-1.1 | 见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
 | Microsoft Visual C++ Runtime / DirectX Shader Compiler | Microsoft / UIUC-NCSA | 见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |
 | FFmpeg 9.1（`GyanD/codexffmpeg essentials_build`，随 Windows 应用发布携带） | GPL-3.0 | 随发行包 `licenses/FFmpeg/` 分发，详见 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md) |

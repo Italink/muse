@@ -1,73 +1,152 @@
 (() => {
   'use strict';
-  const press='ShopPress,"Noto Serif SC","Songti SC",FangSong,serif';
-  const roman='"Palatino Linotype","Book Antiqua",Georgia,serif';
-  const brush='KaiTi,"Kaiti SC","STKaiti",FangSong,"Noto Serif SC",serif';
-  const credit='"Noto Serif SC",FangSong,"Palatino Linotype",serif';
+  const song='ShopPress,"Noto Serif SC","Source Han Serif SC",SimSun,serif';
+  const display='"Fraunces Press",Georgia,'+song;
+  const imprint='"Segoe UI","Microsoft YaHei UI",Arial,sans-serif';
   const eastAsian=/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/u;
   const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
   const chars=s=>segmenter?Array.from(segmenter.segment(s),v=>v.segment):Array.from(s);
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
-  const track=(ctx,v)=>{if('letterSpacing' in ctx)ctx.letterSpacing=v+'px';};
-  const inkGuard=4;
-  const secondaryInset=18;
-  // Canvas measures from the pen origin, not the first painted pixel.
-  const penX=(ctx,s)=>inkGuard+(ctx.measureText(s).actualBoundingBoxLeft||0);
+  const inkGuard=8;
   let faceState=0,facePromise=null;
   function loadFace(){
     if(faceState||!document.fonts)return;
     faceState=1;
-    facePromise=document.fonts.load('40px ShopPress').then(f=>{faceState=f.length?2:3;},()=>{faceState=3;});
+    const fonts=['italic 600 80px "Fraunces Press"','600 80px "Fraunces Press"','40px ShopPress'];
+    facePromise=Promise.allSettled(fonts.map(font=>document.fonts.load(font)))
+      .then(results=>{faceState=results.every(r=>r.status==='fulfilled'&&r.value.length)?2:3;});
   }
-  function fit(ctx,s,w,ellipsis=true){
-    if(ctx.measureText(s).width<=w)return s;
-    const pieces=chars(s),suffix=ellipsis?'…':'';
+  function setType(ctx,font,spacing,word=0){
+    ctx.font=font;
+    if('fontKerning' in ctx)ctx.fontKerning='normal';
+    if('letterSpacing' in ctx)ctx.letterSpacing=spacing+'px';
+    if('wordSpacing' in ctx)ctx.wordSpacing=word+'px';
+  }
+  // Measure the ink rather than the advance. Italic overhangs are often
+  // larger than the outer bearings, especially after a closing apostrophe.
+  function ink(ctx,s){
+    const m=ctx.measureText(s);
+    return {text:s,left:m.actualBoundingBoxLeft,width:m.actualBoundingBoxLeft+m.actualBoundingBoxRight,
+      up:m.actualBoundingBoxAscent,down:m.actualBoundingBoxDescent};
+  }
+  function shorten(ctx,text,room){
+    if(ink(ctx,text).width<=room)return text;
+    const pieces=chars(text);
     let lo=0,hi=pieces.length;
-    while(lo<hi){const m=(lo+hi+1)>>>1;if(ctx.measureText(pieces.slice(0,m).join('')+suffix).width<=w)lo=m;else hi=m-1;}
-    return pieces.slice(0,lo).join('').trimEnd()+suffix;
+    while(lo<hi){
+      const m=(lo+hi+1)>>>1;
+      if(ink(ctx,pieces.slice(0,m).join('')+'…').width<=room)lo=m;else hi=m-1;
+    }
+    return pieces.slice(0,lo).join('').trimEnd()+'…';
   }
   function edition(title){
     const m=title.match(/^(.{1,320}?)\s*[(（]([^()（）]{1,60})[)）]$/u);
-    if(!m||!/(?:\b(?:live|edit|mix|remix|acoustic|version|feat\.?|remaster(?:ed)?|instrumental|dj)\b|dj|混音|版|现场|伴奏|重制)/iu.test(m[2]))return [title,''];
-    return [m[1].trim(),m[2].trim()];
+    return m&&/(?:\b(?:live|edit|mix|remix|acoustic|version|feat\.?|remaster(?:ed)?|instrumental|dj)\b|dj|混音|版|现场|伴奏|重制)/iu.test(m[2])?m[1].trim():title;
   }
-  function plaque(ctx,w,meta){
-    const [name,ed]=edition(meta.title||meta.album||meta.artist),latin=!eastAsian.test(name);
-    const available=w-12;let size=44;
-    const face=()=>{ctx.font=(latin?'italic 500 ':'400 ')+size+'px '+(latin?roman:press);track(ctx,latin?.25:size*.055);};
-    face();while(size>34&&ctx.measureText(name).width>available){size--;face();}
-    const title=fit(ctx,name,available),width=ctx.measureText(title).width,x=penX(ctx,title),y=43;
-    const light=ctx.createLinearGradient(x,9,x+Math.max(60,width),y+4);
-    light.addColorStop(0,'#d2c3a6');light.addColorStop(.28,'#e0d0b1');light.addColorStop(.64,'#caba9c');light.addColorStop(1,'#c0ad8e');
-    ctx.fillStyle='rgba(31,24,18,.56)';ctx.fillText(title,x+.38,y+.7);ctx.fillStyle=light;ctx.fillText(title,x,y);
-    const notes=[meta.artist,meta.album,ed].filter((s,i,a)=>s&&s!==name&&s!==meta.title&&a.indexOf(s)===i);
-    if(notes.length){
-      ctx.font='400 14.5px '+credit;track(ctx,.65);ctx.fillStyle='#b6a993';
-      const line=fit(ctx,notes.join('  ·  '),Math.max(1,available-secondaryInset));
-      ctx.fillText(line,secondaryInset+penX(ctx,line),65);
+  function songTitle(meta){
+    return edition(meta.title)||meta.artist||meta.album;
+  }
+  // The small imprint sits on the downstage edge of the lyric. Never repeat
+  // the title when it is already occupying the display line.
+  function plaque(ctx,w,h,meta,asTitle){
+    const name=songTitle(meta);
+    const artist=meta.artist===name?'':meta.artist;
+    const title=asTitle?'':name;
+    const size=Math.min(h*.54,w*.046);
+    const gap=artist&&title?size*1.5:0;
+    const room=w-inkGuard*2-gap;
+    const label=()=>setType(ctx,(eastAsian.test(title)?'400 ':'600 ')+size+'px '+imprint,size*.155);
+    const byline=()=>setType(ctx,'400 '+(size*1.16)+'px '+display,size*.045);
+    byline();
+    const artistRun=ink(ctx,shorten(ctx,artist,room*(title?.43:1)));
+    label();
+    const songRun=ink(ctx,shorten(ctx,title,room-artistRun.width));
+    const end=w-inkGuard;
+    const base=h*.705;
+    ctx.fillStyle='#daa96b';
+    ctx.fillText(songRun.text,end-artistRun.width-gap-songRun.width+songRun.left,base);
+    byline();
+    ctx.fillStyle='#cebb9e';
+    ctx.fillText(artistRun.text,end-artistRun.width+artistRun.left,base);
+    return {title:name,lines:songRun.text?[songRun.text]:[],titleSize:size,credit:artistRun.text};
+  }
+
+  // Rank real phrasing ahead of equal line lengths. Skip splits inside a
+  // contraction, between a base and a combining mark, or before punctuation.
+  function couplet(ctx,text){
+    const pieces=chars(text),full=ctx.measureText(text).width;
+    let best=null,score=Infinity;
+    for(let i=1;i<pieces.length;i++){
+      const a=pieces.slice(0,i).join('').trimEnd(),b=pieces.slice(i).join('').trimStart();
+      if(!a||!b||/^[,.;:!?，。；、！？：〗】）》’”」…]/u.test(b)||/[（【《「‘“]$/u.test(a))continue;
+      const separated=/\s/u.test(pieces[i-1]+pieces[i]);
+      if(!separated&&/[\p{L}\d'’\-]$/u.test(a)&&/^[\p{L}\d'’\-]/u.test(b)&&
+        !eastAsian.test(pieces[i-1]+pieces[i]))continue;
+      const proportion=ctx.measureText(a).width/Math.max(1,full);
+      const phrase=/[，。；、！？,;:.!?—]$/u.test(a);
+      const orphan=/(?:^| )(?:a|an|the|your|my|and|of|to|in|on|at|for|with|from)$/iu.test(a);
+      const cost=Math.abs(proportion-.49)+(phrase?0:separated?.11:.15)+(orphan?.15:0);
+      if(cost<score){best=[a,b];score=cost;}
     }
-    return {title:name,lines:[title],titleSize:size,credit:notes.join(' · '),typeface:latin?'Palatino italic':faceState===2?'ShopPress':'serif fallback'};
+    return best;
   }
-  function wrap(ctx,text,w){
-    if(ctx.measureText(text).width<=w)return [text];
-    let head=fit(ctx,text,w,false);
-    if(!eastAsian.test(text)){const k=head.lastIndexOf(' ');if(k>head.length*.58)head=head.slice(0,k);}
-    return [head.trim(),fit(ctx,text.slice(head.length).trim(),w)].filter(Boolean);
+  function compose(ctx,w,h,text,asTitle,withImprint){
+    const cjk=eastAsian.test(text);
+    const face=cjk?'ShopPress':asTitle?'Fraunces Press':'Fraunces Press Italic';
+    const family=cjk?'400 ':asTitle?'600 ':'italic 600 ';
+    const set=size=>setType(ctx,family+size+'px '+(cjk?song:display),
+      size*(cjk?.055:asTitle?.014:-.008),size*(cjk?0:.088));
+    const room=(w-2*inkGuard)*.94;
+    const boxH=h*(withImprint?.78:.96);
+    const maxHeight=boxH*.81;
+    const maxSize=Math.min(w*(cjk?.135:.17),boxH*(cjk?.72:.86));
+    const minSize=Math.max(11,Math.min(w*.042,boxH*.22));
+    const one=text.length>160?chars(text).slice(0,145).join('')+'…':text;
+    set(60);
+    const single=ink(ctx,one);
+    const singleSize=Math.min(maxSize,60*room/Math.max(1,single.width));
+    const pair=singleSize<maxSize*.56?couplet(ctx,one):null;
+    const stagger=pair?room*.12:0;
+    let lines=pair||[one];
+    const cap=pair?maxHeight/(cjk?2.04:1.93):maxSize;
+    const span=room-stagger;
+    const widthAt60=Math.max(...lines.map(s=>ink(ctx,s).width));
+    let size=Math.max(minSize,Math.min(cap,60*span/Math.max(1,widthAt60)));
+    let runs,leading,block;
+    for(let pass=0;pass<4;pass++){
+      set(size);
+      runs=lines.map(s=>ink(ctx,s));
+      leading=pair?Math.max(size*(cjk?1.12:1.01),runs[0].down+runs[1].up+size*.09):0;
+      block=runs[0].up+runs.at(-1).down+leading;
+      const factor=Math.min(1,span/Math.max(1,...runs.map(r=>r.width)),maxHeight/Math.max(1,block));
+      if(factor>=.999||size<=minSize)break;
+      size=Math.max(minSize,size*factor*.994);
+    }
+    // A malformed or exceptionally long cue should not paint off the pane.
+    if(runs.some(r=>r.width>span+1)){
+      lines=lines.map(s=>shorten(ctx,s,span));
+      runs=lines.map(s=>ink(ctx,s));
+    }
+    const top=(boxH-block)*.57;
+    const positions=runs.map((r,i)=>({
+      text:r.text,x:inkGuard+(i?stagger:0)+r.left,y:top+runs[0].up+i*leading
+    }));
+    return {positions,lyricSize:size,lines,face};
   }
-  function dewMask(ctx,w,h,words){
-    const latin=!eastAsian.test(words),size=22;
-    ctx.font=(latin?'italic 400 ':'400 ')+size+'px '+(latin?roman:brush);track(ctx,latin?.28:.62);
-    const lines=wrap(ctx,words,Math.max(1,w-31-secondaryInset));
+  function dewMask(ctx,w,h,words,asTitle,withImprint){
+    const run=compose(ctx,w,h,words,asTitle,withImprint);
     ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
-    ctx.lineWidth=latin?.35:.63;ctx.lineJoin='round';ctx.globalCompositeOperation='lighter';
-    for(let i=0;i<lines.length;i++){
-      ctx.save();ctx.translate(secondaryInset+penX(ctx,lines[i]),26+i*29);ctx.transform(1,-.009,.018,1,0,0);
-      const trace=(color,x,y)=>{ctx.strokeStyle=ctx.fillStyle=color;ctx.strokeText(lines[i],x,y);ctx.fillText(lines[i],x,y);};
-      // Coverage and two sub-pixel profiles for the meniscus normal. The dry pane stays black.
-      trace('#f00',0,0);trace('#0f0',.20,.50);trace('#00f',-.17,-.38);
+    ctx.globalCompositeOperation='lighter';
+    // R: sharp impression. G: shallow wet edge. B: diffusion during refocus.
+    for(const {text,x,y} of run.positions){
+      ctx.fillStyle='#f00';ctx.fillText(text,x,y);
+      ctx.fillStyle='#0f0';ctx.fillText(text,x+.26,y+.83);
+      ctx.save();
+      ctx.filter='blur('+Math.max(2,run.lyricSize*.104)+'px)';
+      ctx.fillStyle='#00f';ctx.fillText(text,x,y);
       ctx.restore();
     }
-    return {lyricSize:size,lines};
+    return run;
   }
   function flatFog(slot,frost){
     if(!slot)return null;
@@ -77,12 +156,11 @@
     const out=slot.flat??=document.createElement('canvas');out.width=w;out.height=h;
     const ctx=out.getContext('2d'),im=c.getContext('2d').getImageData(0,0,w,h),p=im.data,f=q/100;
     for(let i=0;i<p.length;i+=4){
-      const cut=p[i]/255,slope=(p[i+1]-p[i+2])/255,lip=Math.max(0,slope);
-      const x=(i/4%w)/w,toLamp=.5+.5*Math.cos((x-.22)*4.6);
-      const weight=(cut*(.23+.13*f)+lip*(.24+.22*f))*(.86+.14*toLamp);
-      p[i]=139+15*toLamp;p[i+1]=140+3*toLamp;p[i+2]=137-8*toLamp;p[i+3]=Math.round(Math.min(1,weight)*255);
+      const ink=p[i]/255,lip=Math.max(0,(p[i]-p[i+1])/255),bloom=p[i+2]/255;
+      p[i]=232+16*lip;p[i+1]=220+10*lip;p[i+2]=200;
+      p[i+3]=Math.round(255*Math.min(1,ink*.97+bloom*(.05+.05*f)));
     }
     ctx.putImageData(im,0,0);slot.flatRev=slot.rev;slot.flatFrost=q;return out;
   }
-  window.rainLettering=Object.freeze({inkGuard,plaque,dewMask,flatFog,loadFace,fontRevision:()=>faceState,whenReady:()=>facePromise||Promise.resolve()});
+  window.rainLettering=Object.freeze({inkGuard,songTitle,plaque,dewMask,flatFog,loadFace,fontRevision:()=>faceState,whenReady:()=>facePromise||Promise.resolve()});
 })();

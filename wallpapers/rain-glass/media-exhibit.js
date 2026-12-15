@@ -8,6 +8,7 @@
 
   const roles=new Set(('词 曲 作词 作曲 词曲 作词作曲 填词 编曲 编写 编配 演唱 原唱 和声 和音 配唱 混音 混录 录音 母带 母带处理 监制 音乐监制 制作 制作人 音乐制作人 录音师 混音师 母带工程师 出品 出品人 发行 统筹 吉他 贝斯 键盘 鼓 弦乐 歌词 改编 策划 宣发 推广 歌手 专辑 作詞 作曲 詞 曲 詞曲 編曲 製作人 監製 錄音 混音師 lyrics lyricsby lyricist wordsby music musicby composer composedby arranger arrangedby producer producedby mixedby mastering songwriter vocals guitar bass drums keyboards').split(' '));
   function isCredit(text){
+    if(/^(?:此歌曲为没有填词的纯音乐|纯音乐)[，,、\s]*请(?:您)?欣赏[。.!！]?$/u.test(text))return true;
     const m=text.match(/^[（(【[]?\s*(.{1,35}?)\s*(?:[:：﹕︰]|\s[-–—]\s)\s*(\S.*)$/u);
     if(!m)return false;
     return m[1].toLowerCase().replace(/[\s\u200b\ufeff]/gu,'').split(/[/／&＆、+]+/u).every(s=>roles.has(s));
@@ -33,22 +34,26 @@
     }
     return out;
   }
-  function lineAt(cues,t){
+  function cueIndex(cues,t){
     let lo=0,hi=cues.length;
     while(lo<hi){const mid=(lo+hi)>>>1;if(cues[mid].t<=t)lo=mid+1;else hi=mid;}
-    return cues[lo-1]?.text||'';
+    return lo-1;
+  }
+  function lineAt(cues,t){
+    return cues[cueIndex(cues,t)]?.text||'';
   }
   function layout(f){
     const portrait=f[2]<0.45;
     const right=f[0]+f[2],margin=portrait?f[2]*0.075:Math.min(.014,f[2]*.035);
     // The inner edge of the photographed jamb is at x=820 on the 1672px plate.
-    const paneLeft=Math.max(820/PHOTO_W,f[0]+(portrait?margin:0)),inset=portrait?Math.min(12,f[2]*PHOTO_W*.03):Math.min(20,f[2]*PHOTO_W*.05);
+    const paneLeft=Math.max(820/PHOTO_W,f[0]+(portrait?margin:0)),inset=portrait?Math.min(12,f[2]*PHOTO_W*.03):Math.min(44,f[2]*PHOTO_W*.05);
     const left=paneLeft+(inset-window.rainLettering.inkGuard)/PHOTO_W,end=Math.min(.923,right-margin);
-    const top=Math.max(portrait?.235:.192,f[1]+(portrait?.045:.022)*f[3]);
-    const hScale=portrait?Math.max(0.56,Math.min(1,f[2]/0.42)):1;
-    const copyH=.077*hScale,mistH=.084*hScale;
-    const copy=[left,top,Math.max(1/PHOTO_W,Math.min(.411,end-left)),copyH];
-    const mist=[left,top+copyH,copy[2],mistH];
+    const top=Math.max(portrait?.216:.204,f[1]+.032*f[3]);
+    const hScale=Math.max(.56,Math.min(1,f[2]/.43,(.39-top)/.165));
+    // Keep the lower boundary fixed: the reflections start at this edge.
+    const width=Math.max(1/PHOTO_W,Math.min(.411,end-left));
+    const mist=[left,top,width,.165*hScale];
+    const copy=[left,top+.130*hScale,width,.035*hScale];
     const w=Math.min(.111,f[2]*.222),r=Math.min(.948,right-margin);
     const h=w*PHOTO_W/PHOTO_H*HEIGHT/WIDTH;
     return {copy,mist,sleeve:[r-w,book.sillY-h*book.footY/HEIGHT,w,h]};
@@ -66,8 +71,8 @@
     const copy=pair(),sleeve=pair(true,true),mist=pair(true),letter=window.rainLettering;
     let meta={title:'',artist:'',album:''},identity='',raw='',cues=[],clock=null,source='',stamp=0,art=null;
     let pendingCover=Promise.resolve(),resolveCover=null,lastNow=0;
-    let key='',artDone=null,lastCopy='',lastLine='',rects=null,mistKey='',blanking=false,seek=false,mistSpan=.72;
-    let metrics={title:'',lines:[],titleSize:0,credit:'',typeface:''},lyricSize=22,verseLines=[];
+    let key='',artDone=null,lastCopy='',lastLine='',rects=null,mistKey='',blanking=false,seek=false,mistSpan=.36;
+    let metrics={},display={},posterRole='',lastStyle='';
     const counts={letterings:0,inscriptions:0,jackets:0,uploads:0};
     function settleCover(){
       if(!resolveCover)return;
@@ -102,42 +107,59 @@
     function tick(now,f,settings){
       lastNow=now;
       if(clock&&clock.pendingStamp){clock.now=now;clock.pendingStamp=false;}
-      const identified=settings.showNowPlaying&&(meta.title||meta.artist||meta.album);
+      const name=letter.songTitle(meta);
+      const identified=settings.showNowPlaying&&name;
       const t=clock?Math.max(0,Math.min(clock.duration,clock.t+Math.max(0,now-(clock.now??now))*clock.rate)):null;
-      const words=settings.showLyrics&&t!==null&&(meta.title||meta.artist||meta.album)?lineAt(cues,t):'';
+      const index=settings.showLyrics&&t!==null&&name?cueIndex(cues,t):-1;
+      const words=index>=0?cues[index].text:'';
+      const next=cues[index+1];
+      // Do not flash a title during a short breath in an otherwise timed verse.
+      const breath=!words&&index>=0&&next&&next.t-cues[index].t<1.4;
+      const asTitle=!!identified&&!words&&!breath;
+      const hero=asTitle?identified:words;
+      const imprint=!!identified&&(!asTitle||!!meta.artist&&meta.artist!==identified);
       lastLine=words;
+      posterRole=words?'verse':asTitle?'title':'';
       if(!identified&&!words&&!(settings.showNowPlaying&&art)){
-        clearPair(copy);clearPair(sleeve);clearPair(mist);key=mistKey='';artDone=null;lastCopy='';blanking=seek=false;return;
+        clearPair(copy);clearPair(sleeve);clearPair(mist);
+        key=mistKey='';artDone=null;lastCopy='';blanking=seek=false;return;
       }
       rects=layout(f);
-      const w=Math.round(rects.copy[2]*PHOTO_W),h=Math.ceil(rects.copy[3]*PHOTO_H);
-      if(identified){
-        letter.loadFace();
-        const signature=w+':'+h+':'+letter.fontRevision()+':'+identity;
+      if(identified||hero)letter.loadFace();
+      const revision=letter.fontRevision();
+      if(imprint){
+        const w=Math.round(rects.copy[2]*PHOTO_W),h=Math.ceil(rects.copy[3]*PHOTO_H);
+        const signature=[w,h,revision,asTitle,identity].join('|');
         if(key!==signature||!copy.has){
           clearPair(copy);
-          paint(copy,w*2,h*2,ctx=>{ctx.scale(2,2);metrics=letter.plaque(ctx,w,meta);},now,false);
+          paint(copy,w*2,h*2,ctx=>{
+            ctx.scale(2,2);metrics=letter.plaque(ctx,w,h,meta,asTitle);
+          },now,false);
           key=signature;counts.letterings++;
         }
       }else{key='';clearPair(copy);}
-      lastCopy=identified?metrics.title:words;
-      if(!settings.showLyrics){clearPair(mist);mistKey='';blanking=false;}
-      else if(words){
+      lastCopy=identified||words;
+      if(hero){
         const mw=Math.round(rects.mist[2]*PHOTO_W),mh=Math.ceil(rects.mist[3]*PHOTO_H);
-        const mk=mw+':'+mh+':'+words;
+        const style=[mw,mh,revision,imprint].join('|');
+        const mk=style+'|'+posterRole+'|'+hero;
         if(mistKey!==mk||!mist.has){
-          if(seek||mist.has&&mist.slots[mist.index].canvas.width!==mw*2)clearPair(mist);
-          const next=cues.find(cue=>cue.t>t);
-          mistSpan=next?Math.max(.15,Math.min(.76,(next.t-t)*.42/Math.max(.5,Math.abs(clock.rate)))):.7;
-          paint(mist,mw*2,mh*2,ctx=>{ctx.scale(2,2);const run=letter.dewMask(ctx,mw,mh,words);lyricSize=run.lyricSize;verseLines=run.lines;},now,!seek);
-          mistKey=mk;blanking=false;counts.inscriptions++;
+          const reflow=mist.has&&style!==lastStyle;
+          if(seek||reflow)clearPair(mist);
+          const gap=next&&index>=0?(next.t-t)/Math.max(.5,Math.abs(clock.rate)):Infinity;
+          mistSpan=Math.max(.09,Math.min(.42,gap*.32));
+          paint(mist,mw*2,mh*2,ctx=>{
+            ctx.scale(2,2);display=letter.dewMask(ctx,mw,mh,hero,asTitle,imprint);
+          },now,!seek&&!reflow);
+          lastStyle=style;mistKey=mk;blanking=false;counts.inscriptions++;
         }
       }else if(mist.has){
-        if(seek||blanking&&now-mist.start>=mistSpan){clearPair(mist);mistKey='';blanking=false;}
-        else if(!blanking){
+        if(!settings.showLyrics||seek||blanking&&now-mist.start>=mistSpan){
+          clearPair(mist);mistKey='';blanking=false;
+        }else if(!blanking){
           const c=mist.slots[mist.index].canvas;
           paint(mist,c.width,c.height,ctx=>{ctx.fillStyle='#000';ctx.fillRect(0,0,c.width,c.height);},now,true);
-          mistKey='';blanking=true;mistSpan=.57;
+          mistKey='';blanking=true;mistSpan=.4;
         }
       }
       seek=false;
@@ -147,7 +169,7 @@
     }
     function layers(now,paint){
       if(sleeve.has)paint(sleeve,rects.sleeve,easing((now-sleeve.start)/.55),.49);
-      if(copy.has)paint(copy,rects.copy,1,.58);
+      if(copy.has)paint(copy,rects.copy,1,.76);
     }
     function flat(ctx,w,h,f,now,brightness,frost){
       layers(now,(p,r,t,light)=>{
@@ -164,8 +186,10 @@
       if(mist.has){
         const r=rects.mist,x=(r[0]-f[0])/f[2]*w,y=(r[1]-f[1])/f[3]*h,rw=r[2]/f[2]*w,rh=r[3]/f[3]*h,t=sat((now-mist.start)/mistSpan);
         ctx.save();
-        if(mist.prev&&t<.53){ctx.globalAlpha=1-easing(t/.53);ctx.drawImage(letter.flatFog(mist.prev,frost),x,y,rw,rh);}
-        ctx.globalAlpha=easing((t-.32)/.68);ctx.drawImage(letter.flatFog(mist.slots[mist.index],frost),x,y,rw,rh);ctx.restore();
+        if(mist.prev&&t<.43){ctx.globalAlpha=1-easing(t/.43);ctx.filter='blur('+t*rh*.05+'px)';ctx.drawImage(letter.flatFog(mist.prev,frost),x,y,rw,rh);}
+        const focus=easing((t-.4)/.55);
+        ctx.filter=focus<1?'blur('+(1-focus)*rh*.025+'px)':'none';
+        ctx.globalAlpha=focus;ctx.drawImage(letter.flatFog(mist.slots[mist.index],frost),x,y,rw,rh);ctx.restore();
       }
     }
     function gpu(gl,makeProgram,uniform,bind,texture){
@@ -175,7 +199,16 @@
         if(!slot)return empty;
         let entry=cache.get(slot);
         if(!entry){entry={tex:texture(),rev:-1};cache.set(slot,entry);}
-        if(entry.rev!==slot.rev){gl.bindTexture(gl.TEXTURE_2D,entry.tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,slot.canvas);entry.rev=slot.rev;counts.uploads++;}
+        if(entry.rev!==slot.rev){
+          gl.bindTexture(gl.TEXTURE_2D,entry.tex);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,slot.canvas);
+          // Mip the opaque three-channel print mask to keep fine serifs stable at small scales.
+          if(mist.slots.includes(slot)){
+            gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+            gl.generateMipmap(gl.TEXTURE_2D);
+          }
+          entry.rev=slot.rev;counts.uploads++;
+        }
         return entry.tex;
       }
       let coverTex=null,coverSlot=null,coverRev=-1;
@@ -225,7 +258,7 @@
         gl.useProgram(program.program);uniform(program,'uFrame',...f);uniform(program,'uInkSpread',soft);
         gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         bind(program,'uBefore',empty,0);bind(program,'uAfter',tex(copy.slots[copy.index]),1);
-        uniform(program,'uRect',...rects.copy);uniform(program,'uFade',1);uniform(program,'uLamp',.58*brightness);
+        uniform(program,'uRect',...rects.copy);uniform(program,'uFade',1);uniform(program,'uLamp',.76*brightness);
         gl.drawArrays(gl.TRIANGLES,0,6);gl.disable(gl.BLEND);
       }
       function bindMist(glass,now,f){
@@ -245,7 +278,18 @@
       if(meta.title||meta.artist||meta.album)letter.loadFace();
       return Promise.all([pendingCover,letter.whenReady()]);
     }
-    return {receive,tick,gpu,flat,whenReady,inkVisible:()=>copy.has,state:()=>({copy:copy.has||mist.has,plaque:copy.has,fog:mist.has,cover:sleeve.has,text:lastCopy,line:lastLine,rects,titleSize:copy.has?metrics.titleSize:0,lyricSize,face:copy.has?metrics.typeface:'',writing:copy.has?'horizontal':'',titleLines:copy.has?metrics.lines:[],byline:copy.has?metrics.credit:'',verseLines:lastLine?verseLines:[],...counts})};
+    function state(){
+      const isTitle=posterRole==='title';
+      return {copy:copy.has||mist.has,plaque:copy.has||isTitle,fog:mist.has,cover:sleeve.has,
+        text:lastCopy,line:lastLine,rects,posterRole,heroLines:posterRole?display.lines:[],
+        titleSize:isTitle?display.lyricSize:copy.has?metrics.titleSize:0,
+        lyricSize:lastLine?display.lyricSize:0,face:posterRole?display.face:'',
+        writing:posterRole?'horizontal':'',fontRevision:letter.fontRevision(),
+        titleLines:isTitle?display.lines:copy.has?metrics.lines:[],byline:copy.has?metrics.credit:'',
+        verseLines:lastLine?display.lines:[],...counts};
+    }
+    const posterBottom=()=>mist.has||copy.has?rects.mist[1]+rects.mist[3]:0;
+    return {receive,tick,gpu,flat,whenReady,inkVisible:()=>copy.has,posterBottom,state};
   }
   const vertex='#version 300 es\n'+[
     'precision highp float;uniform vec4 uFrame,uRect;out vec2 vUV;',

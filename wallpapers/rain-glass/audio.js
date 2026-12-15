@@ -12,17 +12,30 @@
   const follow = (value, target, dt, attack, release) => target + (value - target) * Math.exp(-dt / (target > value ? attack : release));
   class RainGlassAudio {
     static synthetic(t) {
+      const beat=t*1.72, phase=x=>x-Math.floor(x);
+      const kick=Math.exp(-phase(beat)*4.7);
+      const snare=Math.exp(-phase((beat-1)*.5)*15);
+      const hats=Math.exp(-phase(beat*2+.13)*5);
+      const note=[.215,.265,.24,.31,.195,.29,.26,.35][Math.floor(phase(beat/8)*8)];
+      const vowel=note+.009*Math.sin(beat*13);
       const bands=Array.from({length:256},(_,i)=>{
         const p=i/255;
-        return (.06+.66*Math.pow(Math.max(0,Math.sin(p*18-t/.9)),6))*(.22+.7*Math.pow(Math.sin(p*Math.PI),2));
+        const peak=(center,width)=>Math.exp(-(((p-center)/width)**2));
+        const body=(.31+.54*kick)*peak(.044,.044)+(.12+.26*kick)*peak(.122,.019);
+        const melody=(.48+.18*Math.sin(t*3.7))*(peak(vowel,.035)+.69*peak(vowel+.152,.024)+.44*peak(vowel+.38,.024));
+        const brush=(.095+.33*snare)*peak(.54,.16)+(.08+.28*hats)*peak(.807,.095);
+        const texture=.48*Math.sin(i*.86+t*8)+.32*Math.cos(i*.22-t*6)+.2*Math.cos(i*1.9+t*7);
+        return (body+melody+brush+.041)*(.83+.46*texture);
       });
-      return {streamId:'synthetic-preview',bands,beatPulse:0,onsetPulse:0};
+      return {streamId:'synthetic-preview',bands,beatPulse:kick,onsetPulse:Math.max(snare,kick,hats*.42)};
     }
     constructor(settings) {
       this.settings = settings;
       this.bands = [];
       this.heights = new Float64Array(256);
       this.lightHeights = new Float64Array(256);
+      this.afterglow = new Float32Array(256);
+      this.attacks = new Float32Array(256);
       this.lightPulse = 0;
       this.streamId = null;
       this.receivedAt = -Infinity;
@@ -37,13 +50,32 @@
       this.spectrumSettings = '';
     }
     invalidate() { this.spectrumDirty = true; }
+    resetSpectrum() {
+      this.heights.fill(0);
+      this.lightHeights.fill(0);
+      this.afterglow.fill(0);
+      this.attacks.fill(0);
+      this.spectrumAt = null;
+      this.invalidate();
+    }
+    packGroove(bytes) {
+      const values = this.lightHeights;
+      const last = values.length - 1;
+      for (let i = 0; i <= last; i++) {
+        const near = values[Math.max(0, i - 1)] + values[Math.min(last, i + 1)];
+        const far = values[Math.max(0, i - 2)] + values[Math.min(last, i + 2)];
+        bytes[4*i] = Math.round(255 * values[i]);
+        bytes[4*i+1] = Math.round(255 * this.afterglow[i]);
+        bytes[4*i+2] = Math.round(255 * this.attacks[i]);
+        bytes[4*i+3] = Math.round(255 * (6 * values[i] + 4 * near + far) / 16);
+      }
+    }
     receive(data, now = null) {
       if (!Array.isArray(data.bands)) return;
       const bands = data.bands.slice(0, 8192).map(clamp);
       if (this.streamId !== data.streamId || this.bands.length !== bands.length || bands.some((value, i) => value !== this.bands[i])) this.spectrumDirty = true;
       if (this.streamId !== data.streamId) {
-        this.heights.fill(0);
-        this.lightHeights.fill(0);
+        this.resetSpectrum();
         this.lightPulse = 0;
         this.energy = this.pulse = this.level = this.flux = 0;
       }
@@ -94,10 +126,20 @@
           if (Math.abs(value - target) < .0001) value = target;
           this.spectrumFalling ||= value > target;
           this.heights[i] = value;
-          this.lightHeights[i] = value;
         }
       }
       this.spectrumFresh = fresh;
+      // Keep the original release on the groove itself. Only reflected light lingers.
+      const groove = settings.showSpectrum && settings.spectrumStyle === 'groove';
+      const wet = settings.showSpectrum && settings.spectrumStyle === 'wet-print';
+      const echo = groove || wet ? Math.exp(-dt / (groove ? .165 : .19)) : 0;
+      const flash = Math.exp(-dt / .045);
+      for (let i = 0; i < count; i++) {
+        const value = this.heights[i];
+        if (groove) this.attacks[i] = Math.max(this.attacks[i] * flash, clamp((value - this.lightHeights[i]) * 2.8));
+        this.lightHeights[i] = value;
+        this.afterglow[i] = Math.max(value, this.afterglow[i] * echo);
+      }
       const energy = n ? this.level : 0;
       this.energy = follow(this.energy, energy, dt, .8, 1.8);
       const transient = n && energy > .002 ? Math.max(this.onset, this.beat * .7, this.flux) : 0;

@@ -210,28 +210,43 @@ void main() {
   vec3 scattered=(vec3(.0055,.0080,.0105)+soft*.10)*microFilm;
   vec3 dewLight=vec3(0);
   if(uMistOn>.5){
-    vec2 q=(vec2(vUV.x,1.-vUV.y)-uMistViewport.xy)/uMistViewport.zw;
+    // Ink is on the near pane. The short optical path bends the strokes
+    // inside a drop without throwing them as far as the distant street.
+    vec2 bend=drop.xy*drop.z*vec2(1./aspect,1.)*.0052*uRefraction;
+    vec2 printUV=vUV+bend+filmOffset*.20;
+    vec2 q=(vec2(printUV.x,1.-printUV.y)-uMistViewport.xy)/uMistViewport.zw;
     if(all(greaterThanEqual(q,vec2(0)))&&all(lessThanEqual(q,vec2(1)))){
       vec3 mark=texture(uMistAfter,q).rgb;
+      float vapour=0.;
       if(uMistPhase<1.){
         vec3 old=texture(uMistBefore,q).rgb;
-        float grain=surfaceNoise(p*38.+vec2(2.6,4.1))-.5;
-        float t=uMistPhase+grain*.28*uMistPhase*(1.-uMistPhase);
-        mark=old*(1.-smoothstep(0.,.53,t))+mark*smoothstep(.32,1.,t);
+        float wet=surfaceNoise(p*27.+vec2(2.6,4.1))-.5;
+        wet+=.48*(.5-q.x);
+        float t=uMistPhase+wet*.72*uMistPhase*(1.-uMistPhase);
+        // Only the soft optical footprint survives the change of focus.
+        float outFocus=1.-smoothstep(.01,.36,t);
+        float inFocus=smoothstep(.41,.92,t);
+        vapour=old.b*(1.-smoothstep(.14,.44,t))*(1.-outFocus)
+               +mark.b*smoothstep(.41,.69,t)*(1.-inFocus);
+        mark=old*outFocus+mark*inFocus;
       }
-      if(max(mark.g,max(mark.r,mark.b))>.001){
-        float wash=1.-clamp(film.z*.86,0.,.86);
-        float cut=smoothstep(.025,.97,mark.r);
-        float lip=max(mark.g-mark.b,0.);
-        float grain=surfaceNoise(p*177.+vec2(2.4,5.3));
-        float wet=(.66+.34*fogCoverage)*(.54+.46*uFrost)*wash;
-        fogCoverage*=1.-.85*cut*wash;
-        // Only the written grooves pick up the reflection of the existing shop lintel.
+      if(max(max(mark.r,mark.b),vapour)>.001){
+        float wash=1.-clamp(film.z*.18,0.,.18);
+        float ink=pow(mark.r,1.33);
+        float lip=max(mark.r-mark.g,0.);
+        float tooth=surfaceNoise(p*342.+vec2(2.6,4.1));
+        float stipple=hash(floor(p*1050.+.51));
+        float paper=surfaceNoise(p*63.+vec2(.91,2.83));
+        float ivory=(.67+.22*tooth+.12*paper+.22*(stipple-.5))*wash;
+        ivory*=1.-.26*smoothstep(.84,.98,stipple)*smoothstep(.46,.75,paper);
+        fogCoverage*=1.-.82*ink;
         vec3 rail=texture(uSoft,vec2(uv.x,clamp(uRailV,.002,.998))).rgb;
         rail*=step(0.,uRailV)*step(uRailV,1.);
-        vec3 reflected=vec3(.065,.066,.062)+min(rail,vec3(.52))*.24;
-        float grazing=(cut*(.76+.18*grain)+lip*(.65+.16*grain))*wet;
-        dewLight=reflected*grazing*(1.-.7*smoothstep(.07,.30,dot(sharp,vec3(.2126,.7152,.0722))));
+        vec3 edge=vec3(.095,.053,.021)+min(rail,vec3(.52))*.32;
+        vec3 pigment=mix(vec3(1.02,.837,.58),vec3(.71,.44,.215),smoothstep(.06,.79,q.y));
+        pigment+=min(rail,vec3(.38))*.26;
+        dewLight=pigment*ink*ivory+edge*lip*(.45+.55*uFrost);
+        dewLight+=vec3(.68,.48,.31)*(mark.b*.019+vapour*.45)*ivory;
       }
     }
   }
@@ -255,7 +270,7 @@ void main() {
   vec2 environmentUV=vec2(fract(vUV.x*.28+.34-d.x*.23),clamp(.59-d.y*.31,.01,.99));
   vec3 environment=pow(texture(uEnvironment,environmentUV,-.5).rgb,vec3(2.2));
   float fresnel=.0204+.9796*pow(1.0-nz,5.0);
-  vec3 lens=transmitted*.97*(1.0-fresnel)+environment*fresnel*.4;
+  vec3 lens=(transmitted*.97+dewLight*.78)*(1.0-fresnel)+environment*fresnel*.4;
   float darkEdge=smoothstep(.955,1.0,sqrt(r2));
   lens*=1.0-darkEdge*.23;
   float glint=exp(-dot(d-vec2(-.47,.71),d-vec2(-.47,.71))*850.0);
