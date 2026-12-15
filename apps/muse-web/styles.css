@@ -92,6 +92,8 @@
   --info-bg: #e7f6fa;
   --info-border: #b6e3ee;
 
+  --dock-bg: rgba(255, 255, 255, 0.84);
+  --dock-border: rgba(255, 255, 255, 0.92);
   --scroll-thumb: rgba(85, 100, 120, 0.24);
   --scroll-thumb-hover: rgba(85, 100, 120, 0.44);
 }
@@ -671,6 +673,120 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   padding: 0;
   background: transparent;
   border: 0;
+}
+
+/* Light (white frosted glass) theme overrides for floating player dock, unlock pill & widget chrome */
+:root[data-theme="light"] #mini-dock {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 34px rgba(15, 28, 46, 0.16),
+    0 2px 8px rgba(15, 28, 46, 0.08);
+  color: #162231;
+}
+:root[data-theme="light"] .dock-orb-dot {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.96);
+}
+@media (hover: hover) {
+  :root[data-theme="light"] .dock-orb:hover {
+    background: rgba(24, 34, 48, 0.06);
+  }
+}
+:root[data-theme="light"] .dock-sep {
+  background: rgba(24, 34, 48, 0.12);
+}
+:root[data-theme="light"] .dock-icon-btn {
+  color: rgba(24, 34, 48, 0.68);
+}
+@media (hover: hover) {
+  :root[data-theme="light"] .dock-icon-btn:hover {
+    background: rgba(24, 34, 48, 0.07);
+    color: #0e1826;
+  }
+}
+:root[data-theme="light"] .dock-icon-btn.is-active {
+  background: rgba(0, 171, 199, 0.14);
+  border-color: rgba(0, 148, 175, 0.30);
+  color: #00748a;
+}
+:root[data-theme="light"] #dock-play.dock-icon-btn.is-primary {
+  background: #162231;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 28, 46, 0.22);
+}
+:root[data-theme="light"] #dock-play.dock-icon-btn.is-primary:hover {
+  background: #0c1520;
+  color: #ffffff;
+}
+:root[data-theme="light"] #dock-open-hub.dock-icon-btn.is-primary {
+  background: rgba(24, 34, 48, 0.06);
+  border-color: rgba(24, 34, 48, 0.10);
+  color: #162231;
+}
+:root[data-theme="light"] #dock-open-hub.dock-icon-btn.is-primary:hover {
+  background: rgba(0, 171, 199, 0.14);
+  border-color: rgba(0, 148, 175, 0.34);
+  color: #00748a;
+}
+:root[data-theme="light"] .dock-title {
+  color: #162231;
+}
+:root[data-theme="light"] .dock-time {
+  color: rgba(24, 34, 48, 0.56);
+}
+:root[data-theme="light"] .dock-seek::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    90deg,
+    #009cb8 0%,
+    #009cb8 var(--seek-pct),
+    rgba(24, 34, 48, 0.14) var(--seek-pct),
+    rgba(24, 34, 48, 0.14) 100%
+  );
+}
+:root[data-theme="light"] .dock-seek::-webkit-slider-thumb {
+  background: #008ca6;
+  box-shadow: 0 0 0 2px #ffffff, 0 1px 4px rgba(15, 28, 46, 0.28);
+}
+:root[data-theme="light"] .dock-seek::-moz-range-track {
+  background: rgba(24, 34, 48, 0.14);
+}
+:root[data-theme="light"] .dock-seek::-moz-range-progress {
+  background: #009cb8;
+}
+:root[data-theme="light"] .dock-seek::-moz-range-thumb {
+  background: #008ca6;
+  box-shadow: 0 0 0 2px #ffffff, 0 1px 4px rgba(15, 28, 46, 0.28);
+}
+:root[data-theme="light"] #autoplay-pill {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.94);
+  color: #162231;
+  box-shadow: 0 12px 32px rgba(15, 28, 46, 0.18), 0 2px 8px rgba(15, 28, 46, 0.08);
+}
+:root[data-theme="light"] #autoplay-pill:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(0, 148, 175, 0.42);
+}
+:root[data-theme="light"] .autoplay-pill-dot {
+  background: rgba(0, 171, 199, 0.14);
+  border-color: rgba(0, 148, 175, 0.36);
+  color: #00748a;
+}
+:root[data-theme="light"] .widget-host-chrome {
+  background: rgba(255, 255, 255, 0.90);
+  border-color: rgba(24, 34, 48, 0.14);
+  box-shadow: 0 6px 18px rgba(15, 28, 46, 0.14);
+}
+:root[data-theme="light"] .widget-host-chrome-name {
+  color: #182230;
+}
+:root[data-theme="light"] .widget-chrome-btn {
+  color: #4b5d73;
+}
+:root[data-theme="light"] .widget-chrome-btn:hover {
+  background: rgba(24, 34, 48, 0.08);
+  color: #101924;
 }
 
 /* Right Resizable Sidebar styled after muse Desktop Hub */

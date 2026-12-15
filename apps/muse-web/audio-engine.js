@@ -179,12 +179,37 @@
     constructor() {
       this.mode = 'demo';
       this.analysisConfig = {...DEFAULT_ANALYSIS_CONFIG};
+      const isTouchOrMobile = Boolean(
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        || /Mobi|Android|iPhone|iPad|iPod|HarmonyOS|MicroMessenger|Quark|UCBrowser/i.test(navigator.userAgent || '')
+      );
+      const engineParam = new URLSearchParams(window.location.search).get('audioEngine');
+      // Mobile browsers evict background <video> whenever an unmuted <audio> HTMLMediaElement starts.
+      // Use Web Audio API AudioBufferSourceNode on mobile so zero <audio> element ever steals media focus.
+      this.useBufferPlayback = engineParam === 'buffer'
+        ? true
+        : (engineParam === 'element' ? false : isTouchOrMobile);
+
       this.audioEl = document.createElement('audio');
       this.audioEl.crossOrigin = 'anonymous';
       this.audioEl.preload = 'auto';
       this.audioEl.loop = true;
       this.audioEl.volume = 1.0;
       this.outputVolume = 0.78;
+
+      this.bufSource = null;
+      this.bufPlaying = false;
+      this.bufStartCtxTime = 0;
+      this.bufOffsetSec = 0;
+      this.bufDuration = 0;
+      this.trackLoadToken = 0;
+      this.preloadBufferPromise = null;
+      this.unlockInFlight = null;
+      this.playbackListeners = new Set();
+
+      this.audioEl.addEventListener('play', () => this.emitPlayback('play'));
+      this.audioEl.addEventListener('pause', () => this.emitPlayback('pause'));
+      this.audioEl.addEventListener('seeked', () => this.emitPlayback('seeked'));
 
       this.ctx = null;
       this.mediaNode = null;
@@ -254,14 +279,132 @@
       this.fileUrl = null;
       this.fileBuffer = null;
       this.decodedBuffer = null;
-      this.pcmSyncActive = false;
-      this.pcmSyncFailed = false;
-      this.pcmLastSamplePos = -1;
       this.fileName = '';
       this.pendingDefaultTrack = false;
       this.userPaused = false;
       this.streamIdCounter = 1;
       this.currentStreamId = 'web-demo:1';
+    }
+
+    onPlaybackStateChange(fn) {
+      if (typeof fn !== 'function') return () => {};
+      this.playbackListeners.add(fn);
+      return () => this.playbackListeners.delete(fn);
+    }
+
+    emitPlayback(eventName) {
+      for (const fn of this.playbackListeners) {
+        try { fn(eventName); } catch {}
+      }
+    }
+
+    getDuration() {
+      if (this.useBufferPlayback) {
+        return this.decodedBuffer?.duration || this.bufDuration || 0;
+      }
+      return Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : (this.decodedBuffer?.duration || 0);
+    }
+
+    getCurrentTime() {
+      if (this.useBufferPlayback) {
+        if (!this.bufPlaying || !this.ctx) return this.bufOffsetSec;
+        const dur = this.getDuration();
+        const elapsed = Math.max(0, this.ctx.currentTime - this.bufStartCtxTime);
+        return dur > 0 ? ((this.bufOffsetSec + elapsed) % dur) : (this.bufOffsetSec + elapsed);
+      }
+      return this.audioEl.currentTime || 0;
+    }
+
+    getPlaybackRate() {
+      if (this.useBufferPlayback) return 1;
+      return this.audioEl.playbackRate || 1;
+    }
+
+    isPlaying() {
+      if (this.mode !== 'file') return false;
+      if (this.useBufferPlayback) return Boolean(this.bufPlaying);
+      return !this.audioEl.paused;
+    }
+
+    playSilentUnlockTick() {
+      if (!this.ctx) return;
+      try {
+        const silent = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {}
+    }
+
+    async decodeAudioBytes(arrayBuffer) {
+      const copy = arrayBuffer.slice(0);
+      if (this.ctx) {
+        return await this.ctx.decodeAudioData(copy);
+      }
+      const OffCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (OffCtx) {
+        const off = new OffCtx(2, 1, 48000);
+        return await off.decodeAudioData(copy);
+      }
+      this.ensureContext();
+      return await this.ctx.decodeAudioData(copy);
+    }
+
+    stopBufferSource(captureOffset = true) {
+      if (captureOffset && this.bufPlaying) {
+        this.bufOffsetSec = this.getCurrentTime();
+      }
+      if (this.bufSource) {
+        try { this.bufSource.stop(); } catch {}
+        try { this.bufSource.disconnect(); } catch {}
+        this.bufSource = null;
+      }
+      this.bufPlaying = false;
+    }
+
+    startBufferSource(offsetSec = this.bufOffsetSec) {
+      if (!this.ctx || !this.decodedBuffer) return false;
+      this.stopBufferSource(false);
+      const dur = this.decodedBuffer.duration || 0;
+      const startAt = dur > 0 ? (((offsetSec % dur) + dur) % dur) : 0;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.decodedBuffer;
+      src.loop = true;
+      src.connect(this.outputGain);
+      src.connect(this.stereoBus);
+      src.start(0, startAt);
+      this.bufSource = src;
+      this.bufOffsetSec = startAt;
+      this.bufStartCtxTime = this.ctx.currentTime;
+      this.bufPlaying = true;
+      this.emitPlayback('play');
+      return true;
+    }
+
+    pausePlayback() {
+      this.userPaused = true;
+      if (this.useBufferPlayback) {
+        const wasPlaying = this.bufPlaying;
+        this.stopBufferSource(true);
+        if (wasPlaying) this.emitPlayback('pause');
+      } else {
+        this.audioEl.pause();
+      }
+    }
+
+    async prefetchAndDecodeUrl(url, token) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Failed to fetch audio track (${res.status}).`);
+      const arr = await res.arrayBuffer();
+      if (token !== this.trackLoadToken) return null;
+      this.fileBuffer = arr;
+      const buf = await this.decodeAudioBytes(arr);
+      if (token !== this.trackLoadToken) return null;
+      this.decodedBuffer = buf;
+      this.bufDuration = buf.duration || 0;
+      this.emitPlayback('duration');
+      return buf;
     }
 
     ensureContext() {
@@ -514,6 +657,12 @@
       if (this.ctx && this.ctx.state !== 'running') {
         this.ctx.resume().catch(() => {});
       }
+      if (this.useBufferPlayback) {
+        if (!this.bufPlaying && this.decodedBuffer) {
+          this.startBufferSource(this.bufOffsetSec);
+        }
+        return;
+      }
       if (this.audioEl && this.audioEl.paused && (this.fileUrl || this.objectUrl)) {
         this.audioEl.play().catch(() => {});
       }
@@ -657,21 +806,58 @@
     setModeDemo() {
       this.stopLiveStream();
       this.userPaused = true;
+      this.stopBufferSource(true);
       this.audioEl.pause();
       this.setMediaBusConnected(false);
       this.mode = 'demo';
       this.currentStreamId = `web-demo:${++this.streamIdCounter}`;
       this.setWorkerActive(false);
       this.resetAnalyzers();
+      this.emitPlayback('pause');
     }
 
     async loadLocalFile(file) {
+      const token = ++this.trackLoadToken;
       this.stopLiveStream();
+      this.stopBufferSource(false);
       this.ensureContext();
+      if (this.useBufferPlayback) this.playSilentUnlockTick();
       await this.initWorkletPipeline();
       if (this.ctx.state !== 'running') {
         await this.ctx.resume().catch(() => {});
       }
+      if (this.objectUrl) {
+        URL.revokeObjectURL(this.objectUrl);
+        this.objectUrl = null;
+      }
+      this.fileUrl = null;
+      this.pendingDefaultTrack = false;
+      this.fileName = file.name;
+      this.fileBuffer = await file.arrayBuffer();
+      this.decodedBuffer = null;
+      this.bufOffsetSec = 0;
+      this.bufDuration = 0;
+      this.pcmSyncActive = false;
+      this.pcmSyncFailed = false;
+      this.pcmLastSamplePos = -1;
+      const meta = parseAudioTags(this.fileBuffer, file.name);
+
+      if (this.useBufferPlayback) {
+        const buf = await this.decodeAudioBytes(this.fileBuffer);
+        if (token !== this.trackLoadToken) {
+          return {meta, duration: buf?.duration || 0};
+        }
+        this.decodedBuffer = buf;
+        this.bufDuration = buf.duration || 0;
+        this.mode = 'file';
+        this.userPaused = false;
+        this.currentStreamId = `web-file:${++this.streamIdCounter}`;
+        this.setWorkerActive(true);
+        this.resetAnalyzers();
+        this.startBufferSource(0);
+        return {meta, duration: this.bufDuration};
+      }
+
       if (!this.mediaNode) {
         this.audioEl.volume = 1.0;
         this.mediaNode = this.ctx.createMediaElementSource(this.audioEl);
@@ -679,17 +865,7 @@
         this.mediaNode.connect(this.outputGain);
       }
       this.setMediaBusConnected(true);
-      if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
       this.objectUrl = URL.createObjectURL(file);
-      this.fileUrl = null;
-      this.pendingDefaultTrack = false;
-      this.fileName = file.name;
-      this.fileBuffer = await file.arrayBuffer();
-      this.decodedBuffer = null;
-      this.pcmSyncActive = false;
-      this.pcmSyncFailed = false;
-      this.pcmLastSamplePos = -1;
-      const meta = parseAudioTags(this.fileBuffer, file.name);
 
       await new Promise((resolve, reject) => {
         const onLoaded = () => { cleanup(); resolve(); };
@@ -717,7 +893,9 @@
     }
 
     async loadUrlTrack(url, trackMeta = {}) {
+      const token = ++this.trackLoadToken;
       this.stopLiveStream();
+      this.stopBufferSource(false);
       if (this.objectUrl) {
         URL.revokeObjectURL(this.objectUrl);
         this.objectUrl = null;
@@ -725,10 +903,29 @@
       this.fileUrl = url;
       this.fileBuffer = null;
       this.decodedBuffer = null;
+      this.bufOffsetSec = 0;
+      this.bufDuration = 0;
       this.pcmSyncActive = false;
       this.pcmSyncFailed = false;
       this.pcmLastSamplePos = -1;
       this.fileName = trackMeta.title ? `${trackMeta.title}.mp3` : 'default-track.mp3';
+
+      const meta = {
+        title: trackMeta.title || 'Sea Breeze',
+        artist: trackMeta.artist || 'Roa',
+        album: trackMeta.album || '',
+        cover: trackMeta.cover || '',
+        embeddedLyrics: ''
+      };
+
+      if (this.useBufferPlayback) {
+        // Never touch <audio> on mobile: prefetch and decode straight to Web Audio buffer in background
+        this.pendingDefaultTrack = true;
+        this.mode = 'demo';
+        this.setWorkerActive(false);
+        this.preloadBufferPromise = this.prefetchAndDecodeUrl(url, token).catch(() => null);
+        return {meta, duration: 0, autoplayBlocked: true};
+      }
 
       await new Promise((resolve, reject) => {
         const onLoaded = () => { cleanup(); resolve(); };
@@ -744,13 +941,6 @@
       });
 
       const duration = Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : 0;
-      const meta = {
-        title: trackMeta.title || 'Sea Breeze',
-        artist: trackMeta.artist || 'Roa',
-        album: trackMeta.album || '',
-        cover: trackMeta.cover || '',
-        embeddedLyrics: ''
-      };
 
       // Try starting AudioContext + playback immediately; if browser blocks autoplay, wait for first gesture
       this.ensureContext();
@@ -800,7 +990,51 @@
     }
 
     async unlockDefaultTrack() {
+      if (this.unlockInFlight) return await this.unlockInFlight;
       if (!this.pendingDefaultTrack || !this.fileUrl) return false;
+
+      if (this.useBufferPlayback) {
+        // Synchronously create/resume AudioContext and tick 1 silent sample inside the user gesture
+        this.ensureContext();
+        const resumePromise = this.ctx.state !== 'running' ? this.ctx.resume().catch(() => {}) : Promise.resolve();
+        this.playSilentUnlockTick();
+        const token = this.trackLoadToken;
+
+        this.unlockInFlight = (async () => {
+          try {
+            await resumePromise;
+            await this.initWorkletPipeline();
+            let buf = this.decodedBuffer;
+            if (!buf) {
+              buf = await (this.preloadBufferPromise || this.prefetchAndDecodeUrl(this.fileUrl, token));
+            }
+            if (!buf || token !== this.trackLoadToken) {
+              this.pendingDefaultTrack = true;
+              return false;
+            }
+            if (this.ctx.state !== 'running') {
+              await this.ctx.resume().catch(() => {});
+            }
+            this.pendingDefaultTrack = false;
+            this.userPaused = false;
+            this.mode = 'file';
+            this.currentStreamId = `web-file:${++this.streamIdCounter}`;
+            this.setWorkerActive(true);
+            this.resetAnalyzers();
+            this.startBufferSource(this.bufOffsetSec);
+            return true;
+          } catch {
+            this.pendingDefaultTrack = true;
+            this.mode = 'demo';
+            this.setWorkerActive(false);
+            return false;
+          } finally {
+            this.unlockInFlight = null;
+          }
+        })();
+        return await this.unlockInFlight;
+      }
+
       this.pendingDefaultTrack = false;
       this.userPaused = false;
       this.ensureContext();
@@ -831,16 +1065,19 @@
     }
 
     async decodeLoadedFile() {
+      if (this.decodedBuffer) return this.decodedBuffer;
+      if (this.preloadBufferPromise) {
+        const pre = await this.preloadBufferPromise;
+        if (pre) return pre;
+      }
       if (!this.fileBuffer && this.fileUrl) {
         const res = await fetch(this.fileUrl);
         if (!res.ok) throw new Error(`Failed to fetch audio track (${res.status}).`);
         this.fileBuffer = await res.arrayBuffer();
       }
       if (!this.fileBuffer) throw new Error('Load a local audio file first.');
-      if (this.decodedBuffer) return this.decodedBuffer;
-      this.ensureContext();
-      const copy = this.fileBuffer.slice(0);
-      this.decodedBuffer = await this.ctx.decodeAudioData(copy);
+      this.decodedBuffer = await this.decodeAudioBytes(this.fileBuffer);
+      this.bufDuration = this.decodedBuffer.duration || 0;
       return this.decodedBuffer;
     }
 
@@ -849,6 +1086,7 @@
         throw new Error('This browser does not support tab/system audio capture.');
       }
       this.stopLiveStream();
+      this.stopBufferSource(true);
       this.audioEl.pause();
       let stream;
       try {
@@ -881,6 +1119,7 @@
         throw new Error('This browser does not support microphone capture.');
       }
       this.stopLiveStream();
+      this.stopBufferSource(true);
       this.audioEl.pause();
       let stream;
       try {
@@ -913,16 +1152,28 @@
     }
 
     resumeLocalFile() {
-      if (!this.fileBuffer && !this.fileUrl) return false;
+      if (!this.fileBuffer && !this.fileUrl && !this.decodedBuffer) return false;
       this.stopLiveStream();
       this.ensureContext();
-      this.setMediaBusConnected(true);
       this.pendingDefaultTrack = false;
       this.userPaused = false;
       this.mode = 'file';
       this.currentStreamId = `web-file:${++this.streamIdCounter}`;
       this.setWorkerActive(true);
       this.resetAnalyzers();
+      if (this.useBufferPlayback) {
+        if (this.decodedBuffer) {
+          this.startBufferSource(this.bufOffsetSec);
+        } else if (this.preloadBufferPromise) {
+          this.preloadBufferPromise.then(buf => {
+            if (buf && this.mode === 'file' && !this.userPaused && !this.bufPlaying) {
+              this.startBufferSource(this.bufOffsetSec);
+            }
+          });
+        }
+        return true;
+      }
+      this.setMediaBusConnected(true);
       this.audioEl.play().catch(() => {});
       return true;
     }
@@ -942,6 +1193,20 @@
       if (this.ctx && this.ctx.state !== 'running') {
         this.ctx.resume().catch(() => {});
       }
+      if (this.useBufferPlayback) {
+        if (this.bufPlaying) {
+          this.userPaused = true;
+          this.stopBufferSource(true);
+          this.emitPlayback('pause');
+          return false;
+        }
+        this.userPaused = false;
+        if (this.decodedBuffer) {
+          this.startBufferSource(this.bufOffsetSec);
+          return true;
+        }
+        return false;
+      }
       if (this.audioEl.paused) {
         this.userPaused = false;
         this.audioEl.play().catch(() => {});
@@ -953,8 +1218,20 @@
     }
 
     seek(seconds) {
-      if (this.mode !== 'file' || !Number.isFinite(this.audioEl.duration)) return;
-      this.audioEl.currentTime = clamp(seconds, 0, this.audioEl.duration);
+      const dur = this.getDuration();
+      if (this.mode !== 'file' || !(dur > 0)) return;
+      const target = clamp(seconds, 0, Math.max(0, dur - 0.05));
+      if (this.useBufferPlayback) {
+        const wasPlaying = this.bufPlaying;
+        this.bufOffsetSec = target;
+        if (wasPlaying && this.decodedBuffer) {
+          this.startBufferSource(target);
+        } else {
+          this.emitPlayback('seeked');
+        }
+      } else {
+        this.audioEl.currentTime = target;
+      }
       this.resetAnalyzers();
     }
 
@@ -974,11 +1251,11 @@
         };
       }
 
-      const t = this.mode === 'file' ? (this.audioEl.currentTime || 0) : timestampSeconds;
+      const t = this.mode === 'file' ? this.getCurrentTime() : timestampSeconds;
 
       // Mobile / WebView watchdog: resume suspended AudioContext and fall back to decoded-PCM C++ WASM
       // if MediaElementAudioSourceNode or AudioWorklet stalls or outputs zeros while audio is playing.
-      if (this.mode === 'file' && !this.audioEl.paused) {
+      if (this.mode === 'file' && this.isPlaying()) {
         if (this.ctx && this.ctx.state !== 'running' && (timestampSeconds - this.lastCtxResumeAt) > 1.0) {
           this.lastCtxResumeAt = timestampSeconds;
           this.ctx.resume().catch(() => {});

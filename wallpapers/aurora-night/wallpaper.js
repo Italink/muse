@@ -90,7 +90,7 @@
   let videoRetryGap = 0.8;
   let videoPauseTimer = 0;
   let inOfflineMode = false;
-  let allowRealtimeVideo = false;
+  let allowRealtimeVideo = true;
   let videoError = '';
   let offlineVideo = null;
   let offlineFrameIndex = -1;

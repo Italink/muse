@@ -14,7 +14,7 @@
   const WIDGET_SETTINGS_PREFIX = 'muse-web:v5:widget-settings:';
   const WIDGET_LAYOUT_PREFIX = 'muse-web:v5:widget-layout:';
   const ACTIVE_WIDGETS_KEY = 'muse-web:v5:active-widgets';
-  const THEME_STORAGE_KEY = 'muse-web:theme';
+  const THEME_STORAGE_KEY = 'muse-web:v2:theme';
   const DRAWER_WIDTH_KEY = 'muse-web:drawer-width';
   const PROXY_STORAGE_KEY = 'muse-web:lyrics-proxy';
 
@@ -207,6 +207,7 @@
       this.loadedDuration = 0;
       this.defaultTrackInfo = null;
       this.waitingForAudioGesture = false;
+      this.unlockedAtMs = -1e9;
       this.exportController = null;
       this.rafId = 0;
       this.lastFrameTime = 0;
@@ -215,9 +216,10 @@
       this.dockHovered = false;
       this.dockSeeking = false;
       this.dockPinnedOpen = false;
-      this.lightTheme = false;
+      this.lightTheme = true;
       this.wallpaperSelectSeq = 0;
       this.wallpaperSwitchUntil = 0;
+      this.wallpaperAssetCache = new Map();
       this.pendingWidgets = new Set();
 
       this.stageIframe = document.querySelector('#wallpaper-stage');
@@ -270,18 +272,21 @@
 
     initTheme() {
       try {
-        this.lightTheme = localStorage.getItem(THEME_STORAGE_KEY) === 'light';
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        this.lightTheme = saved !== 'dark';
       } catch {
-        this.lightTheme = false;
+        this.lightTheme = true;
       }
-      this.applyTheme();
+      this.applyTheme(false);
     }
 
-    applyTheme() {
+    applyTheme(persist = true) {
       document.documentElement.dataset.theme = this.lightTheme ? 'light' : 'dark';
       const icon = document.querySelector('#hub-theme-icon');
       if (icon) icon.setAttribute('href', this.lightTheme ? '#icon-moon' : '#icon-sun');
-      try { localStorage.setItem(THEME_STORAGE_KEY, this.lightTheme ? 'light' : 'dark'); } catch {}
+      if (persist) {
+        try { localStorage.setItem(THEME_STORAGE_KEY, this.lightTheme ? 'light' : 'dark'); } catch {}
+      }
       for (const w of this.activeWidgets.values()) {
         if (w.ready) w.bridgeHandle.send({type: 'theme', light: this.lightTheme});
       }
@@ -289,7 +294,7 @@
 
     toggleTheme() {
       this.lightTheme = !this.lightTheme;
-      this.applyTheme();
+      this.applyTheme(true);
     }
 
     initDrawerWidth() {
@@ -367,20 +372,29 @@
       return physMax <= 2048;
     }
 
-    async buildInjectedHtml(slug, bridgeId, forcePreserveDrawingBuffer = false, baseRoot = null) {
-      const root = baseRoot || this.wallpapersBase;
-      const dirUrl = new URL(`${root}${slug}/`, window.location.href).href;
-      const entryUrl = `${dirUrl}index.html`;
-      const res = await fetch(entryUrl);
-      if (!res.ok) throw new Error(`Failed to fetch package entry: ${entryUrl}`);
-      let rawHtml = await res.text();
-
-      const use1080p = !forcePreserveDrawingBuffer && !baseRoot && this.shouldUse1080pVideo();
+    composeInjectedHtml(rawHtmlInput, dirUrl, bridgeId, forcePreserveDrawingBuffer = false, allow1080p = true) {
+      let rawHtml = rawHtmlInput;
+      const use1080p = !forcePreserveDrawingBuffer && allow1080p && this.shouldUse1080pVideo();
       if (use1080p) {
         rawHtml = rawHtml.replace(
           /src="(assets\/(?:summer-breeze-loop|aurora-loop|state-a-loop|state-b-awakening))\.webm"/gi,
           'src="$1-1080p.mp4" data-fallback-src="$1.webm"'
         );
+      }
+
+      // Ensure inline mobile autoplay attributes on wallpaper videos (without autoplaying secondary vid-b)
+      if (!forcePreserveDrawingBuffer && allow1080p) {
+        rawHtml = rawHtml.replace(/<video\b([^>]*)>/gi, (match, attrs) => {
+          const isSecondary = /\bid=["']vid-b["']/i.test(attrs);
+          let next = attrs;
+          if (!/\bmute/i.test(next)) next += ' muted';
+          if (!/\bplaysinline\b/i.test(next)) next += ' playsinline';
+          if (!/\bwebkit-playsinline\b/i.test(next)) next += ' webkit-playsinline';
+          if (!/\bx5-playsinline\b/i.test(next)) next += ' x5-playsinline';
+          if (!/\bdisableremoteplayback\b/i.test(next)) next += ' disableRemotePlayback';
+          if (!isSecondary && !/\bautoplay\b/i.test(next)) next += ' autoplay';
+          return `<video${next}>`;
+        });
       }
 
       const videoFallbackHook = use1080p
@@ -393,6 +407,20 @@
                el.load();
              }
            }, true);`
+        : '';
+
+      const mobileVideoHook = (!forcePreserveDrawingBuffer && allow1080p)
+        ? `var kickEl = function(v) {
+             if (!v || v.tagName !== 'VIDEO' || v.id === 'vid-b' || document.hidden) return;
+             v.muted = true;
+             v.defaultMuted = true;
+             v.playsInline = true;
+             if (v.paused && !v.error && v.readyState >= 2) {
+               try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch(e) {}
+             }
+           };
+           document.addEventListener('loadeddata', function(ev) { kickEl(ev && ev.target); }, true);
+           document.addEventListener('canplay', function(ev) { kickEl(ev && ev.target); }, true);`
         : '';
 
       const preserveHook = forcePreserveDrawingBuffer
@@ -409,6 +437,7 @@
         (function(){
           ${preserveHook}
           ${videoFallbackHook}
+          ${mobileVideoHook}
           var host = window.parent && window.parent.__museWebHost;
           if (host) {
             var b = host.createBridge('${bridgeId}');
@@ -421,6 +450,43 @@
         return rawHtml.replace(/<head([^>]*)>/i, `<head$1>\n${bootstrap}`);
       }
       return `${bootstrap}\n${rawHtml}`;
+    }
+
+    async fetchWallpaperAssets(slug) {
+      if (this.wallpaperAssetCache.has(slug)) return this.wallpaperAssetCache.get(slug);
+      const dirUrl = new URL(`${this.wallpapersBase}${slug}/`, window.location.href).href;
+      const [manifestRes, htmlRes] = await Promise.all([
+        fetch(`${dirUrl}wallpaper.json`),
+        fetch(`${dirUrl}index.html`)
+      ]);
+      if (!manifestRes.ok) throw new Error(`Failed to fetch manifest for ${slug}`);
+      if (!htmlRes.ok) throw new Error(`Failed to fetch entry for ${slug}`);
+      const [manifest, rawHtml] = await Promise.all([manifestRes.json(), htmlRes.text()]);
+      const bundle = {manifest, rawHtml, dirUrl};
+      this.wallpaperAssetCache.set(slug, bundle);
+      return bundle;
+    }
+
+    prefetchWallpaperAssets() {
+      for (const pkg of this.catalog) {
+        if (!this.wallpaperAssetCache.has(pkg.slug)) {
+          this.fetchWallpaperAssets(pkg.slug).catch(() => {});
+        }
+      }
+    }
+
+    async buildInjectedHtml(slug, bridgeId, forcePreserveDrawingBuffer = false, baseRoot = null) {
+      if (!baseRoot && this.wallpaperAssetCache.has(slug)) {
+        const cached = this.wallpaperAssetCache.get(slug);
+        return this.composeInjectedHtml(cached.rawHtml, cached.dirUrl, bridgeId, forcePreserveDrawingBuffer, true);
+      }
+      const root = baseRoot || this.wallpapersBase;
+      const dirUrl = new URL(`${root}${slug}/`, window.location.href).href;
+      const entryUrl = `${dirUrl}index.html`;
+      const res = await fetch(entryUrl);
+      if (!res.ok) throw new Error(`Failed to fetch package entry: ${entryUrl}`);
+      const rawHtml = await res.text();
+      return this.composeInjectedHtml(rawHtml, dirUrl, bridgeId, forcePreserveDrawingBuffer, !baseRoot);
     }
 
     async init() {
@@ -458,6 +524,8 @@
       // Mount active wallpaper immediately; restore widgets and default audio concurrently without blocking first paint
       if (initial) await this.selectWallpaper(initial.id);
       this.updateAudioUi();
+      // Prefetch all wallpaper manifests & HTML so subsequent switches stay synchronous inside tap gesture
+      this.prefetchWallpaperAssets();
 
       const bgTasks = [this.restoreSavedWidgets()];
       if (this.defaultTrackInfo?.url) {
@@ -581,8 +649,11 @@
         const ok = await this.audio.unlockDefaultTrack();
         if (ok) {
           this.waitingForAudioGesture = false;
+          this.unlockedAtMs = performance.now();
           this.setAutoplayPillVisible(false);
           cleanup();
+          const dur = this.audio.getDuration() || this.loadedDuration;
+          if (dur > 0) this.loadedDuration = dur;
           const lic = this.defaultTrackInfo?.license || this.defaultTrackInfo?.album || '魔王魂';
           document.querySelector('#audio-status').textContent =
             `正在播放默认曲目：${this.mediaMeta.title} — ${this.mediaMeta.artist}（${lic} · ${formatTime(this.loadedDuration)}）`;
@@ -658,9 +729,18 @@
           this.previewReady = true;
           bridgeHandle.send({type: 'settings', version: 1, values: this.activeSettings});
           this.pushMediaToPreview();
+          // Immediately arm realtime frame clock so wallpapers with allowRealtimeVideo never stall video autoplay
+          bridgeHandle.send({
+            type: 'frame',
+            version: 1,
+            mode: 'realtime',
+            timestamp: performance.now() / 1000,
+            delta: 1 / 60
+          });
           if (keepAudioPlaying) {
             this.audio.ensurePlayingIfExpected();
           }
+          this.kickWallpaperVideos();
           setTimeout(() => {
             if (seq === this.wallpaperSelectSeq) this.kickWallpaperVideos();
           }, 160);
@@ -668,60 +748,64 @@
       });
       this.previewBridge = bridgeHandle;
 
-      const [manifestRes, html] = await Promise.all([
-        fetch(`${this.wallpapersBase}${pkg.slug}/wallpaper.json`),
-        this.buildInjectedHtml(pkg.slug, bridgeHandle.id, false)
-      ]);
-      if (seq !== this.wallpaperSelectSeq) {
-        bridgeHandle.dispose();
-        return;
-      }
-      this.activeManifest = await manifestRes.json();
-      if (seq !== this.wallpaperSelectSeq) {
-        bridgeHandle.dispose();
-        return;
-      }
-      this.activeSettings = this.loadSavedSettings(this.activeManifest);
-      this.audio.configureFromWallpaperSettings(this.activeSettings);
-
-      // Explicitly release old iframe hardware video decoders and WebGL contexts before mounting new wallpaper
-      this.releaseIframeMedia(this.stageIframe);
-
-      this.stageIframe.onload = () => {
-        if (seq !== this.wallpaperSelectSeq) return;
-        try {
-          const iwin = this.stageIframe.contentWindow;
-          if (iwin) {
-            if (this._prearmFn) {
-              iwin.addEventListener('pointerdown', this._prearmFn, {once: true, capture: true});
-              iwin.addEventListener('keydown', this._prearmFn, {once: true, capture: true});
-            }
-            if (this._gestureUnlockFn && this.waitingForAudioGesture) {
-              iwin.addEventListener('pointerdown', this._gestureUnlockFn, true);
-              iwin.addEventListener('keydown', this._gestureUnlockFn, true);
-            }
-          }
-        } catch {}
-        if (keepAudioPlaying) {
-          this.audio.ensurePlayingIfExpected();
+      const mountBundle = bundle => {
+        if (seq !== this.wallpaperSelectSeq) {
+          bridgeHandle.dispose();
+          return;
         }
-        setTimeout(() => {
+        this.activeManifest = bundle.manifest;
+        this.activeSettings = this.loadSavedSettings(this.activeManifest);
+        this.audio.configureFromWallpaperSettings(this.activeSettings);
+        const html = this.composeInjectedHtml(bundle.rawHtml, bundle.dirUrl, bridgeHandle.id, false, true);
+
+        // Explicitly release old iframe hardware video decoders and WebGL contexts before mounting new wallpaper
+        this.releaseIframeMedia(this.stageIframe);
+
+        this.stageIframe.onload = () => {
           if (seq !== this.wallpaperSelectSeq) return;
-          if (keepAudioPlaying) this.audio.ensurePlayingIfExpected();
+          try {
+            const iwin = this.stageIframe.contentWindow;
+            if (iwin) {
+              if (this._prearmFn) {
+                iwin.addEventListener('pointerdown', this._prearmFn, {once: true, capture: true});
+                iwin.addEventListener('keydown', this._prearmFn, {once: true, capture: true});
+              }
+              if (this._gestureUnlockFn && this.waitingForAudioGesture) {
+                iwin.addEventListener('pointerdown', this._gestureUnlockFn, true);
+                iwin.addEventListener('keydown', this._gestureUnlockFn, true);
+              }
+            }
+          } catch {}
+          if (keepAudioPlaying) {
+            this.audio.ensurePlayingIfExpected();
+          }
           this.kickWallpaperVideos();
-        }, 220);
+          setTimeout(() => {
+            if (seq !== this.wallpaperSelectSeq) return;
+            if (keepAudioPlaying) this.audio.ensurePlayingIfExpected();
+            this.kickWallpaperVideos();
+          }, 220);
+        };
+        this.stageIframe.srcdoc = html;
+
+        document.querySelector('#current-thumb').src = `${this.wallpapersBase}${pkg.slug}/${pkg.thumbnail || 'thumbnail.png'}`;
+        document.querySelector('#current-name').textContent = pkg.name;
+        document.querySelector('#current-subtitle').textContent = pkg.subtitle || '';
+        document.querySelector('#settings-wallpaper-name').textContent = `${pkg.name} · 参数`;
+
+        this.renderWallpaperList();
+        this.renderSettingsPanel();
+        this.syncLyricsOffsetUi();
+        this.updateDockTrackLabel();
       };
-      this.stageIframe.srcdoc = html;
 
-      document.querySelector('#current-thumb').src = `${this.wallpapersBase}${pkg.slug}/${pkg.thumbnail || 'thumbnail.png'}`;
-      document.querySelector('#current-name').textContent = pkg.name;
-      document.querySelector('#current-subtitle').textContent = pkg.subtitle || '';
-      document.querySelector('#settings-wallpaper-name').textContent = `${pkg.name} · 参数`;
-
-      this.renderWallpaperList();
-      this.renderSettingsPanel();
-      this.syncLyricsOffsetUi();
-      this.updateDockTrackLabel();
+      // When prefetched, mount synchronously inside the user tap gesture so mobile autoplay never expires
+      if (this.wallpaperAssetCache.has(pkg.slug)) {
+        mountBundle(this.wallpaperAssetCache.get(pkg.slug));
+        return;
+      }
+      const bundle = await this.fetchWallpaperAssets(pkg.slug);
+      mountBundle(bundle);
     }
 
     syncLyricsOffsetUi() {
@@ -757,10 +841,10 @@
         msg = {
           type: 'mediaPosition',
           version: 1,
-          position: this.audio.audioEl.currentTime || 0,
-          duration: Number.isFinite(this.audio.audioEl.duration) ? this.audio.audioEl.duration : 0,
-          playing: !this.audio.audioEl.paused,
-          rate: this.audio.audioEl.playbackRate || 1
+          position: this.audio.getCurrentTime(),
+          duration: this.audio.getDuration(),
+          playing: this.audio.isPlaying(),
+          rate: this.audio.getPlaybackRate()
         };
       } else if (this.audio.mode === 'demo') {
         const cycle = 27.5;
@@ -847,10 +931,10 @@
           lastVideoKick = nowSec;
           this.kickWallpaperVideos();
         }
-        if (nowSec - lastUiSync >= 0.25 && this.audio.mode === 'file' && Number.isFinite(this.audio.audioEl.duration)) {
+        const dur = this.audio.getDuration();
+        if (nowSec - lastUiSync >= 0.25 && this.audio.mode === 'file' && dur > 0) {
           lastUiSync = nowSec;
-          const cur = this.audio.audioEl.currentTime || 0;
-          const dur = this.audio.audioEl.duration;
+          const cur = this.audio.getCurrentTime();
           if (document.activeElement !== seekBar) {
             seekBar.max = dur.toFixed(1);
             seekBar.value = cur.toFixed(1);
@@ -1457,7 +1541,7 @@
       document.querySelector('#dock-mode-capture').classList.toggle('is-active', this.audio.mode === 'capture');
 
       const isFile = this.audio.mode === 'file';
-      const isPlaying = isFile && !this.audio.audioEl.paused;
+      const isPlaying = this.audio.isPlaying();
       document.querySelector('#player-card').hidden = !isFile;
       document.querySelector('#dock-play-icon').setAttribute('href', isPlaying ? '#icon-pause' : '#icon-play');
       document.querySelector('#player-toggle').textContent = isPlaying ? '暂停' : '播放';
@@ -1847,8 +1931,8 @@
       progressFill.style.width = '2%';
       progressText.textContent = '准备离线导出...';
 
-      const wasPlaying = this.audio.mode === 'file' && !this.audio.audioEl.paused;
-      if (wasPlaying) this.audio.audioEl.pause();
+      const wasPlaying = this.audio.isPlaying();
+      if (wasPlaying) this.audio.pausePlayback();
 
       try {
         const vw = Math.max(320, window.innerWidth);
@@ -2033,12 +2117,6 @@
       };
       window.addEventListener('pointerup', finish);
       window.addEventListener('pointercancel', finish);
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) {
-          this.audio.armContextFromGesture();
-          this.kickWallpaperVideos();
-        }
-      });
 
       window.addEventListener('resize', () => {
         const cur = parseFloat(getComputedStyle(this.drawerEl).width);
@@ -2080,6 +2158,7 @@
         const ok = await this.audio.unlockDefaultTrack();
         if (ok) {
           this.waitingForAudioGesture = false;
+          this.unlockedAtMs = performance.now();
           this.setAutoplayPillVisible(false);
           this.pushMediaToPreview();
           this.updateAudioUi();
@@ -2088,10 +2167,14 @@
       });
 
       document.querySelector('#dock-play').addEventListener('click', async () => {
+        if (performance.now() - this.unlockedAtMs < 450) {
+          return;
+        }
         if (this.waitingForAudioGesture) {
           const ok = await this.audio.unlockDefaultTrack();
           if (ok) {
             this.waitingForAudioGesture = false;
+            this.unlockedAtMs = performance.now();
             this.setAutoplayPillVisible(false);
             this.pushMediaToPreview();
             this.updateAudioUi();
@@ -2103,9 +2186,8 @@
         if (this.audio.mode === 'file') {
           this.audio.togglePlay();
           this.updateAudioUi();
-          // Kick background video after audio focus settles so video never fights audio
           setTimeout(() => this.kickWallpaperVideos(), 140);
-        } else if (this.audio.fileBuffer || this.audio.fileUrl) {
+        } else if (this.audio.fileBuffer || this.audio.fileUrl || this.audio.decodedBuffer) {
           this.activateMode('file');
           setTimeout(() => this.kickWallpaperVideos(), 140);
         } else {
@@ -2132,7 +2214,7 @@
       dockSeek.addEventListener('change', endDockSeek);
       dockSeek.addEventListener('input', ev => {
         const t = Number(ev.target.value);
-        const dur = this.audio.audioEl.duration || 0;
+        const dur = this.audio.getDuration();
         const pct = dur > 0 ? Math.max(0, Math.min(100, (t / dur) * 100)) : 0;
         dockSeek.style.setProperty('--seek-pct', `${pct.toFixed(2)}%`);
         this.audio.seek(t);
@@ -2199,22 +2281,39 @@
       document.querySelector('#volume-bar').addEventListener('input', ev => {
         this.audio.setVolume(Number(ev.target.value));
       });
-      this.audio.audioEl.addEventListener('play', () => {
-        this.updateAudioUi();
-        this.pushMediaPositionToPreview(performance.now() / 1000, true);
-        setTimeout(() => this.kickWallpaperVideos(), 160);
-      });
-      this.audio.audioEl.addEventListener('pause', () => {
-        // Recover automatically if mobile OS paused audio due to media-focus theft during wallpaper switch
-        if (!this.audio.userPaused && this.audio.mode === 'file' && !document.hidden && performance.now() < this.wallpaperSwitchUntil) {
-          setTimeout(() => this.audio.ensurePlayingIfExpected(), 140);
+      this.audio.onPlaybackStateChange(evName => {
+        if (evName === 'duration') {
+          const dur = this.audio.getDuration();
+          if (dur > 0) {
+            this.loadedDuration = dur;
+            const defaultEnd = Math.min(dur, 15);
+            document.querySelector('#export-end').value = defaultEnd.toFixed(1);
+            this.updateAudioUi();
+            this.pushMediaPositionToPreview(performance.now() / 1000, true);
+          }
           return;
         }
-        this.updateAudioUi();
-        this.pushMediaPositionToPreview(performance.now() / 1000, true);
-      });
-      this.audio.audioEl.addEventListener('seeked', () => {
-        this.pushMediaPositionToPreview(performance.now() / 1000, true);
+        if (evName === 'play') {
+          const dur = this.audio.getDuration();
+          if (dur > 0) this.loadedDuration = dur;
+          this.updateAudioUi();
+          this.pushMediaPositionToPreview(performance.now() / 1000, true);
+          setTimeout(() => this.kickWallpaperVideos(), 160);
+          return;
+        }
+        if (evName === 'pause') {
+          // Recover automatically if mobile OS paused HTMLAudioElement due to media-focus theft during wallpaper switch
+          if (!this.audio.useBufferPlayback && !this.audio.userPaused && this.audio.mode === 'file' && !document.hidden && performance.now() < this.wallpaperSwitchUntil) {
+            setTimeout(() => this.audio.ensurePlayingIfExpected(), 140);
+            return;
+          }
+          this.updateAudioUi();
+          this.pushMediaPositionToPreview(performance.now() / 1000, true);
+          return;
+        }
+        if (evName === 'seeked') {
+          this.pushMediaPositionToPreview(performance.now() / 1000, true);
+        }
       });
 
       for (const btn of document.querySelectorAll('[data-lyric-offset]')) {
@@ -2265,6 +2364,7 @@
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
           this.audio.armContextFromGesture();
+          this.audio.ensurePlayingIfExpected();
           this.kickWallpaperVideos();
         }
       });
