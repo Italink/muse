@@ -16,6 +16,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square" alt="Platform: Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/Stack-C%2B%2B17%20%C2%B7%20Qt%206.12%20%C2%B7%20WebGL2-41CD52?style=flat-square" alt="Stack: C++17, Qt 6.12, WebGL2" />
   <img src="https://img.shields.io/badge/AI%20Native-In--Process%20MCP-0EA5E9?style=flat-square" alt="AI Native: In-Process MCP" />
+  <a href="https://italink.github.io/muse/"><img src="https://img.shields.io/badge/Live%20Demo-muse%20Web%20(WASM)-14B8A6?style=flat-square" alt="Live Demo: muse Web (WASM)" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later" /></a>
 </p>
 
@@ -55,23 +56,33 @@
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <a href="wallpapers/aurora-night/README.md"><img src="wallpapers/aurora-night/thumbnail.png" alt="Aurora Nocturne" /></a><br />
       <strong>Aurora Nocturne</strong><br />
       <sub>4K seamless loop · aurora bars, ribbon &amp; constellation spectrum · dissolving star-dust lyrics</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
+      <a href="wallpapers/summer-breeze/README.md"><img src="wallpapers/summer-breeze/thumbnail.webp" alt="Summer Breeze" /></a><br />
+      <strong>Summer Breeze</strong><br />
+      <sub>4K sunlit sky loop · WebGL2 volumetric veil ribbons &amp; solar halo · backlit lyric dissolve</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <a href="wallpapers/rain-glass/README.md"><img src="wallpapers/rain-glass/thumbnail.png" alt="Rainy Record Shop" /></a><br />
       <strong>Rainy Record Shop</strong><br />
       <sub>Rain-on-glass refraction · layered city bokeh · behind-glass &amp; surface audio spectrum</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <a href="wallpapers/spectrum-bars/README.md"><img src="wallpapers/spectrum-bars/thumbnail.png" alt="Spectrum Bars" /></a><br />
       <strong>Spectrum Bars</strong><br />
       <sub>Clean reference Wallpaper Package v1 · ready to fork and customize</sub>
     </td>
   </tr>
 </table>
+
+> **Try online**: Launch [**muse Web**](https://italink.github.io/muse/) directly in Chrome/Edge (powered by the exact same C++ core compiled to WebAssembly SIMD128).  
+> **Video Wallpaper Assets**: To keep the Git repository lightweight, all large `.webm` video loops (`aurora-night`, `summer-breeze`, `itachi-night`) and standalone wallpaper ZIP packages are distributed via [GitHub Releases](https://github.com/Italink/muse/releases) (run `.\tools\fetch-wallpapers.ps1` after cloning to fetch them locally).
 
 ### Transparent Desktop Widget
 
@@ -199,7 +210,7 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 | Path | Description |
 | --- | --- |
 | [`apps/muse/`](apps/muse/README.md) | Qt 6.12 Windows desktop host, Hub UI, Windows desktop & GSMTC adapters, MCP server, offline renderer |
-| [`apps/muse-web/`](apps/muse-web/README.md) | Pure-browser **muse Web** host for GitHub Pages (multi-wallpaper switching, local music & LRC, WebCodecs MP4 export) |
+| [`apps/muse-web/`](apps/muse-web/README.md) | Pure-browser **muse Web** host for GitHub Pages (single-source C++ Emscripten WASM SIMD128 DSP, local music & LRC, WebCodecs MP4 export) |
 | [`wallpapers/`](wallpapers/README.md) · [`widgets/`](widgets/README.md) | Open Wallpaper & Widget Package specifications and reference packages |
 | [`.agents/skills/`](.agents/skills/muse-design/SKILL.md) | Bundled agent skills for design, loop creation, implementation, MCP control, and offline rendering |
 | [`include/spectrum/`](include/spectrum/) · [`engine/muse/`](engine/muse/) | Core C++17 audio capture, playback, spectrum, and rhythm analysis SDK (`muse::muse`) |

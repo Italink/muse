@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm-and-web:
+    name: C++ WASM & Wallpaper Manifests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Build C++ core to WebAssembly (SIMD128)
+        run: bash tools/build-wasm.sh apps/muse-web/wasm
+
+      - name: Verify WASM oracle against C++ ground truth
+        run: node tests/WasmOracleTest.mjs
+
+      - name: Verify Wallpaper & Widget manifest settings tree
+        run: node apps/muse/tests/SettingsTreeTests.js
+
+  engine-windows:
+    name: C++17 Core Engine (Windows MSVC)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Core Engine + Unit Tests)
+        shell: pwsh
+        run: |
+          cmake -S . -B build/ci-core `
+            -DMUSE_BUILD_APP=OFF `
+            -DSPECTRUM_BUILD_DEMOS=OFF `
+            -DSPECTRUM_BUILD_STEMS=OFF `
+            -DBUILD_TESTING=ON
+
+      - name: Build Release
+        shell: pwsh
+        run: cmake --build build/ci-core --config Release --parallel
+
+      - name: Run Core C++ Unit Tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build/ci-core -C Release --output-on-failure `
+            -R "^(spectrum\.(analysis|analysis\.allocations|rhythm|realtime|realtime\.allocations|pcm|capture\.mixer)|muse\.stems\.bundle)$"

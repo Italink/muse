@@ -25,8 +25,13 @@
   const lyricFxCanvas = document.querySelector('#lyric-fx');
   const voidStage = document.querySelector('#void-stage');
   const idleClockEl = document.querySelector('#idle-clock');
-  const clockTimeEl = document.querySelector('#clock-time');
+  const clockHoursEl = document.querySelector('#clock-hours');
+  const clockMinutesEl = document.querySelector('#clock-minutes');
+  const clockColonTopEl = document.querySelector('#clock-colon-top');
+  const clockColonBotEl = document.querySelector('#clock-colon-bot');
   const clockDateEl = document.querySelector('#clock-date');
+  const clockSubEl = document.querySelector('#clock-sub');
+  const clockRuleEl = document.querySelector('#clock-rule');
   const spectrumZone = document.querySelector('#spectrum-zone');
   const canvas = document.querySelector('#spectrum');
   const ctx = canvas.getContext('2d');
@@ -131,7 +136,7 @@
   let offlineQueue = Promise.resolve();
   let stageRect = {left: 0, top: 0, width: 0, height: 0, mode: 'landscape'};
   let stageScale = 1;
-  let lastClockMinute = -1;
+  let lastClockKey = '';
   let highEnergyHold = 0;
   let clockOpacity = 0;
 
@@ -1178,26 +1183,53 @@
     drawInkForegroundParticles(targetCtx, alpha, inkSurge);
   }
 
-  function updateIdleClock(isSilentIdle, dtSec) {
-    const target = Boolean(settings.showIdleClock && isSilentIdle && !inOfflineMode) ? 1 : 0;
-    const stepAlpha = dtSec > 0 ? clamp(dtSec / 0.65, 0, 1) : 1;
+  function layoutClockSvg() {
+    if (!clockHoursEl || !clockMinutesEl || !clockColonTopEl || !clockColonBotEl) return;
+    const hLen = typeof clockHoursEl.getComputedTextLength === 'function' ? clockHoursEl.getComputedTextLength() : 0;
+    const mLen = typeof clockMinutesEl.getComputedTextLength === 'function' ? clockMinutesEl.getComputedTextLength() : 0;
+    if (hLen <= 10) return;
+    const colonX = Math.round(2 + hLen + 14);
+    const minX = colonX + 22;
+    clockColonTopEl.setAttribute('x', String(colonX));
+    clockColonBotEl.setAttribute('x', String(colonX));
+    clockMinutesEl.setAttribute('x', String(minX));
+    if (clockRuleEl && mLen > 10) {
+      const ruleW = Math.round(clamp(minX + mLen + 24, 300, 440));
+      clockRuleEl.setAttribute('width', String(ruleW));
+    }
+  }
+
+  function updateIdleClock(noSongPlaying, dtSec) {
+    const target = Boolean(settings.showIdleClock && noSongPlaying && !inOfflineMode) ? 1 : 0;
+    const stepAlpha = dtSec > 0 ? clamp(dtSec / 0.55, 0, 1) : 1;
     clockOpacity = target > clockOpacity ? Math.min(1, clockOpacity + stepAlpha) : Math.max(0, clockOpacity - stepAlpha);
     const visible = clockOpacity > 0.004;
     idleClockEl.classList.toggle('is-visible', visible);
     idleClockEl.classList.toggle('is-hidden', !visible);
     idleClockEl.style.opacity = clockOpacity.toFixed(4);
-    if (!visible) return;
+    if (!visible) return target !== clockOpacity;
     const now = new Date();
-    const minuteKey = now.getHours() * 60 + now.getMinutes();
-    if (minuteKey !== lastClockMinute) {
-      lastClockMinute = minuteKey;
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      clockTimeEl.textContent = `${hh}:${mm}`;
-      const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-      const days = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-      clockDateEl.textContent = `${months[now.getMonth()]} ${String(now.getDate()).padStart(2, '0')} · ${days[now.getDay()]}`;
+    const y = now.getFullYear();
+    const mo = now.getMonth() + 1;
+    const d = now.getDate();
+    const h = now.getHours();
+    const mi = now.getMinutes();
+    const clockKey = `${y}-${mo}-${d}-${h}-${mi}`;
+    if (clockKey !== lastClockKey) {
+      lastClockKey = clockKey;
+      clockHoursEl.textContent = String(h).padStart(2, '0');
+      clockMinutesEl.textContent = String(mi).padStart(2, '0');
+      const weekdaysZh = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+      const weekdaysEn = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+      const monthsEn = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+      const dateStr = `${y} . ${String(mo).padStart(2, '0')} . ${String(d).padStart(2, '0')}`;
+      clockDateEl.textContent = `${dateStr}   ·   ${weekdaysZh[now.getDay()]}`;
+      if (clockSubEl) {
+        clockSubEl.textContent = `${weekdaysEn[now.getDay()]}   //   ${monthsEn[now.getMonth()]}`;
+      }
+      layoutClockSvg();
     }
+    return Math.abs(target - clockOpacity) > 0.002;
   }
 
   function step(timestamp, delta, mode = 'realtime', warmup = false) {
@@ -1345,9 +1377,10 @@
       clearSpectrumParticles();
     }
 
+    const noSongPlaying = !mState.sessionActive && !mState.visible && mState.zoneOpacity < 0.08 && !dissolveMoving && (!settings.showSpectrum || presence < 0.04);
     const silentIdle = !mState.visible && presence < 0.02 && !dissolveMoving;
     voidStage.classList.toggle('is-idle', silentIdle);
-    updateIdleClock(silentIdle, dtSec);
+    const clockMoving = updateIdleClock(noSongPlaying, dtSec);
 
     if (!warmup) {
       ctx.clearRect(0, 0, w, h);
@@ -1401,7 +1434,7 @@
       }
     }
 
-    const stillMoving = settings.showAtmosphere || settings.videoMotion || mediaMoving || dissolveMoving || syntheticActive || presence > 0.002 || maxHeight > 0.001;
+    const stillMoving = settings.showAtmosphere || settings.videoMotion || mediaMoving || dissolveMoving || clockMoving || syntheticActive || presence > 0.002 || maxHeight > 0.001;
     if (!warmup && preview && stillMoving) {
       schedulePreview();
     }
@@ -1463,7 +1496,10 @@
   }
 
   window.addEventListener('resize', () => layoutStage());
-  document.fonts?.ready?.then(() => media.fitSingleLine());
+  document.fonts?.ready?.then(() => {
+    media.fitSingleLine();
+    layoutClockSvg();
+  });
   document.addEventListener('visibilitychange', () => {
     applyVideoState();
     if (!document.hidden && preview) {

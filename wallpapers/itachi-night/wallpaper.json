@@ -339,9 +339,9 @@
     {
       "group": "歌词与曲目",
       "key": "showIdleClock",
-      "label": "静音时显示极简时钟",
+      "label": "未播放歌曲时显示时间日期",
       "type": "boolean",
-      "default": false
+      "default": true
     },
     {
       "group": "音频",

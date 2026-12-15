@@ -9,6 +9,7 @@ on:
       - 'tools/build-wasm.sh'
       - 'apps/muse-web/**'
       - 'wallpapers/aurora-night/**'
+      - 'wallpapers/summer-breeze/**'
       - 'wallpapers/rain-glass/**'
       - 'wallpapers/spectrum-bars/**'
       - 'apps/muse/hub/settings-tree.js'
@@ -44,11 +45,25 @@ jobs:
           cp -r apps/muse-web/* _site/
           rm -rf _site/README.md _site/lyrics-worker
           cp -r wallpapers/aurora-night _site/wallpapers/aurora-night
+          cp -r wallpapers/summer-breeze _site/wallpapers/summer-breeze
           cp -r wallpapers/rain-glass _site/wallpapers/rain-glass
           cp -r wallpapers/spectrum-bars _site/wallpapers/spectrum-bars
           cp apps/muse/assets/muse-icon-source.png _site/assets/muse-icon.png
           cp apps/muse/hub/settings-tree.js _site/settings-tree.js
           touch _site/.nojekyll
+
+      - name: Fetch 4K wallpaper video loops from GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RELEASE_BASE="https://github.com/${{ github.repository }}/releases/latest/download"
+          mkdir -p _site/wallpapers/aurora-night/assets _site/wallpapers/summer-breeze/assets
+          if [ ! -f _site/wallpapers/aurora-night/assets/aurora-loop.webm ]; then
+            curl -fL "$RELEASE_BASE/aurora-loop.webm" -o _site/wallpapers/aurora-night/assets/aurora-loop.webm || echo "Warning: aurora-loop.webm not yet published in latest release; falling back to poster."
+          fi
+          if [ ! -f _site/wallpapers/summer-breeze/assets/summer-breeze-loop.webm ]; then
+            curl -fL "$RELEASE_BASE/summer-breeze-loop.webm" -o _site/wallpapers/summer-breeze/assets/summer-breeze-loop.webm || echo "Warning: summer-breeze-loop.webm not yet published in latest release; falling back to poster."
+          fi
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

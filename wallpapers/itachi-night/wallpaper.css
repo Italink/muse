@@ -1,7 +1,7 @@
 @font-face {
-  font-family: "MuseShipporiMincho";
-  src: url("assets/fonts/shippori-mincho-regular.woff2") format("woff2");
-  font-weight: 100 700;
+  font-family: "MuseBebasNeue";
+  src: url("assets/fonts/bebas-neue-regular.woff2") format("woff2");
+  font-weight: 400;
   font-style: normal;
   font-display: block;
 }
@@ -14,8 +14,8 @@
   --title-fit: 1;
   --line-fit: 1;
   --awaken: 0;
-  --font-display: "MuseShipporiMincho", "Noto Serif SC", "Songti SC", Georgia, serif;
-  --font-meta: "MuseShipporiMincho", "Noto Serif SC", "Songti SC", serif;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --font-meta: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
   --font-weight-title: 400;
   --font-weight-lyric: 400;
   --font-weight-meta: 400;
@@ -122,41 +122,56 @@ body {
 
 #idle-clock {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: calc(6px * var(--stage-scale));
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding-left: calc(18px * var(--stage-scale));
-  gap: calc(8px * var(--stage-scale));
+  align-items: flex-end;
+  justify-content: flex-start;
   opacity: 0;
+  pointer-events: none;
 }
 
 #void-stage.is-portrait #idle-clock {
-  align-items: center;
-  padding-left: 0;
+  justify-content: center;
+  bottom: calc(18px * var(--stage-scale));
 }
 
 #idle-clock.is-visible {
   opacity: 1;
 }
 
-#clock-time {
-  font-size: calc(56px * var(--stage-scale));
-  font-weight: 300;
-  letter-spacing: 0.12em;
-  line-height: 1.08;
-  color: rgba(232, 238, 248, 0.78);
-  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.92);
-  font-variant-numeric: tabular-nums;
+#clock-svg {
+  width: min(100%, calc(460px * var(--stage-scale)));
+  height: auto;
+  overflow: visible;
+  display: block;
 }
 
-#clock-date {
-  font-family: var(--font-meta);
-  font-size: calc(12.5px * var(--stage-scale));
-  font-weight: var(--font-weight-meta);
-  letter-spacing: 0.24em;
-  color: rgba(182, 194, 210, 0.52);
+.clock-svg-num {
+  font-family: "MuseBebasNeue", "Bahnschrift Condensed", "Arial Narrow", sans-serif;
+  font-size: 188px;
+  font-weight: 400;
+  letter-spacing: 10px;
+}
+
+.clock-svg-date {
+  font-family: "Bahnschrift Condensed", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  font-size: 15px;
+  letter-spacing: 6.2px;
+  fill: rgba(196, 205, 220, 0.74);
+}
+
+.clock-svg-sub {
+  font-family: "Bahnschrift Condensed", "Segoe UI", sans-serif;
+  font-size: 13px;
+  letter-spacing: 7px;
+  fill: rgba(156, 166, 184, 0.54);
+}
+
+#clock-pip,
+#clock-colon-top {
+  filter: drop-shadow(0 0 calc(8px + var(--awaken) * 8px) rgba(208, 38, 50, calc(0.42 + var(--awaken) * 0.45)));
 }
 
 #media-zone {

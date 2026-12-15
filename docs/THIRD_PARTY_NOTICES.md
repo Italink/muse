@@ -19,6 +19,9 @@
   - `muse` 桌面宿主动态链接与 Qt 6.12.1 匹配的 Qt WebEngine 6.140.0 Extension（build `202611110526`），随包部署 `QtWebEngineProcess.exe`、资源与 ICU 数据。
   - 同一构建官方文档包中的 125 项第三方归属声明与校验清单保存在 [`3rdparty/qt-release/WebEngine-Attributions/`](../3rdparty/qt-release/WebEngine-Attributions/index.html)（含内嵌的 Chromium、FFmpeg LGPL-2.1、WebKit LGPL-2.1、ICU 等许可全文）。
 
+- **Emscripten Runtime / LLVM `libc++` / `musl`**（`MIT` / `NCSA` / `Apache-2.0 WITH LLVM-exception`）
+  - `apps/muse-web/wasm/muse-dsp.wasm` 由本项目同一份 C++ 源码（`engine/muse/Analysis.cpp`、`RhythmTracker.cpp`、`ToneKernelWasmSimd.cpp` 与 `wasm/MuseWasmBridge.cpp`）通过 Emscripten（`tools/build-wasm.ps1` / `tools/build-wasm.sh`）编译生成，静态链接 Emscripten 胶水运行时、LLVM `libc++` 与 `musl` 子集。上述许可均与 `GPL-3.0-or-later` 兼容。
+
 ## 2. Windows 运行时与系统工具依赖
 
 - **Microsoft Visual C++ Runtime**（Microsoft 专有许可）
@@ -53,9 +56,11 @@
   - `widgets/now-playing/spectrum-gpu.js` 的多尺度辉光降采样 / 上采样 GLSL 滤波核修改自 `pmndrs/postprocessing`（©2015 Raoul van Rüschen，zlib）。固定 revision、改动说明与完整原文保存在 [`widgets/now-playing/THIRD_PARTY_NOTICES.md`](../widgets/now-playing/THIRD_PARTY_NOTICES.md) 并随挂件包与应用资源分发。
 - **ZCOOL XiaoWei 站酷小薇体**（`SIL OFL-1.1`）
   - `wallpapers/rain-glass/press-type.css` 内嵌了子集化（4001 字形）的 WOFF2 离线字体，完整版权与 SIL Open Font License 1.1 原文保留于 [`wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt`](../wallpapers/rain-glass/OFL-ZCOOL-XiaoWei.txt)。分发 `wallpapers/rain-glass` 时须保留该许可文件。
+- **Bebas Neue**（`SIL OFL-1.1`）
+  - `wallpapers/itachi-night/assets/fonts/bebas-neue-regular.woff2`（13.8 KB）为开源字体 Bebas Neue（©2010-2019 Dharma Type，SIL OFL-1.1）的时钟数字子集。
 - **壁纸媒体素材说明**
   - `wallpapers/spectrum-bars/` 为纯程序化绘制参考包，无外部音视频素材。
-  - `wallpapers/rain-glass/`（含内嵌背景与人流素材）与 `wallpapers/aurora-night/`（含 `assets/aurora-loop.webm`）中的生成式视频/图像素材并非纯代码产物，公开二次分发前请同时核对各壁纸包 `README.md` 中的素材来源与使用条款。
+  - `wallpapers/rain-glass/`、`wallpapers/aurora-night/`、`wallpapers/summer-breeze/` 与 `wallpapers/itachi-night/` 中的生成式视频/图像素材并非纯代码产物，公开二次分发前请同时核对各壁纸包 `README.md` 中的素材来源与使用条款。所有大型视频循环文件（`.webm`）与独立壁纸压缩包均统一通过 GitHub Releases 分发，不进入 Git 代码仓库。
 - **测试音频素材**
   - [`tests/fixtures/tone.ogg`](../tests/fixtures/README.md) 为自行合成的 440 Hz 正弦音，按 **CC0-1.0** 释放。
 

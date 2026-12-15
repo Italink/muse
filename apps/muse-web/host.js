@@ -378,7 +378,7 @@
       const html = await this.buildInjectedHtml(pkg.slug, bridgeHandle.id, false);
       this.stageIframe.srcdoc = html;
 
-      document.querySelector('#current-thumb').src = `${this.wallpapersBase}${pkg.slug}/thumbnail.png`;
+      document.querySelector('#current-thumb').src = `${this.wallpapersBase}${pkg.slug}/${pkg.thumbnail || 'thumbnail.png'}`;
       document.querySelector('#current-name').textContent = pkg.name;
       document.querySelector('#current-subtitle').textContent = pkg.subtitle || '';
       document.querySelector('#settings-wallpaper-name').textContent = `${pkg.name} · 参数`;
@@ -504,7 +504,7 @@
         const tile = document.createElement('button');
         tile.type = 'button';
         tile.className = 'wallpaper-tile' + (active ? ' is-selected' : '');
-        const thumbUrl = `${this.wallpapersBase}${pkg.slug}/thumbnail.png`;
+        const thumbUrl = `${this.wallpapersBase}${pkg.slug}/${pkg.thumbnail || 'thumbnail.png'}`;
         tile.innerHTML = `
           <img src="${thumbUrl}" alt="${pkg.name}" loading="lazy">
           <div class="wallpaper-tile-foot">

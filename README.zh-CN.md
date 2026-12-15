@@ -16,6 +16,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=flat-square" alt="Platform: Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/Stack-C%2B%2B17%20%C2%B7%20Qt%206.12%20%C2%B7%20WebGL2-41CD52?style=flat-square" alt="Stack: C++17, Qt 6.12, WebGL2" />
   <img src="https://img.shields.io/badge/AI%20Native-In--Process%20MCP-0EA5E9?style=flat-square" alt="AI Native: In-Process MCP" />
+  <a href="https://italink.github.io/muse/"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-muse%20Web%20(WASM)-14B8A6?style=flat-square" alt="在线体验: muse Web (WASM)" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square" alt="License: GPL-3.0-or-later" /></a>
 </p>
 
@@ -55,23 +56,33 @@
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <a href="wallpapers/aurora-night/README.md"><img src="wallpapers/aurora-night/thumbnail.png" alt="极光夜咏" /></a><br />
       <strong>极光夜咏 · Aurora Nocturne</strong><br />
       <sub>4K 无缝循环动景 · 极光柱/流带/星座连线频谱 · 星芒粒子消散歌词</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
+      <a href="wallpapers/summer-breeze/README.md"><img src="wallpapers/summer-breeze/thumbnail.webp" alt="盛夏晴风" /></a><br />
+      <strong>盛夏晴风 · Summer Breeze</strong><br />
+      <sub>4K 晴空循环动景 · WebGL2 体积薄纱流光与日晕 · 逆光溶散歌词</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <a href="wallpapers/rain-glass/README.md"><img src="wallpapers/rain-glass/thumbnail.png" alt="雨夜唱片店" /></a><br />
       <strong>雨夜唱片店 · Rainy Record Shop</strong><br />
       <sub>雨滴玻璃折射 · 城市远近灯火散景 · 玻璃后与表面融合频谱</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <a href="wallpapers/spectrum-bars/README.md"><img src="wallpapers/spectrum-bars/thumbnail.png" alt="壁纸示例" /></a><br />
       <strong>壁纸示例 · Spectrum Bars</strong><br />
       <sub>轻量极简 Wallpaper Package v1 参考模板，开箱即改</sub>
     </td>
   </tr>
 </table>
+
+> **在线体验**：无需安装即可直接在浏览器打开 [**muse Web**](https://italink.github.io/muse/)（与桌面端共享同一份 C++ 源码编译的 WebAssembly SIMD128 音频引擎）。  
+> **视频壁纸素材下载**：为保持 Git 仓库轻量，所有大型 `.webm` 循环视频（`aurora-night`、`summer-breeze`、`itachi-night`）及独立壁纸压缩包均统一通过 [GitHub Releases](https://github.com/Italink/muse/releases) 分发；克隆源码后可运行 `.\tools\fetch-wallpapers.ps1` 一键拉取到本地目录。
 
 ### 透明桌面挂件
 
@@ -199,7 +210,7 @@ ctest --test-dir build/windows-msvc-release --output-on-failure
 | 目录 / 文件 | 说明 |
 | --- | --- |
 | [`apps/muse/`](apps/muse/README.md) | Qt 6.12 Windows 桌面宿主、Hub 界面、Windows 桌面挂载与 GSMTC 适配、本机 MCP Server、离线渲染器 |
-| [`apps/muse-web/`](apps/muse-web/README.md) | 纯浏览器 **muse Web** 宿主（可部署至 GitHub Pages，支持多壁纸切换、本地音乐/歌词播放与 WebCodecs MP4 导出） |
+| [`apps/muse-web/`](apps/muse-web/README.md) | 纯浏览器 **muse Web** 宿主（同一份 C++ 源码编译为 WASM SIMD128，部署至 GitHub Pages，支持本地音乐/歌词与 WebCodecs MP4 导出） |
 | [`wallpapers/`](wallpapers/README.md) · [`widgets/`](widgets/README.md) | 开放壁纸包与挂件包规范及内置参考作品 |
 | [`.agents/skills/`](.agents/skills/muse-design/SKILL.md) | 内置 AI Agent 技能集（设计访谈、循环素材、壁纸/挂件实现、MCP 控制、离线渲染） |
 | [`include/spectrum/`](include/spectrum/) · [`engine/muse/`](engine/muse/) | C++17 核心音频采集、解码、频谱与节奏分析 SDK（`muse::muse`） |

@@ -135,6 +135,7 @@
     let state = {
       visible: false,
       playing: false,
+      sessionActive: false,
       hasPlaque: false,
       hasLyrics: false,
       currentLine: '',
@@ -321,6 +322,7 @@
       state = {
         visible: zoneVisible,
         playing: mediaPlaying,
+        sessionActive,
         hasPlaque: showPlaque,
         hasLyrics: hasLyricDisplay,
         currentLine: currentText,

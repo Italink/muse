@@ -19,8 +19,49 @@
 
   <main id="void-stage" class="is-idle" aria-live="polite">
     <div id="idle-clock" class="is-hidden" aria-hidden="true">
-      <div id="clock-time">00:00</div>
-      <div id="clock-date"></div>
+      <svg id="clock-svg" viewBox="0 0 460 250" role="img" aria-label="Time and date">
+        <defs>
+          <linearGradient id="clock-steel-grad" x1="0%" y1="0%" x2="88%" y2="100%">
+            <stop offset="0%" stop-color="#F6F9FE" stop-opacity="0.98"/>
+            <stop offset="28%" stop-color="#CFD7E4" stop-opacity="0.93"/>
+            <stop offset="56%" stop-color="#7B8596" stop-opacity="0.82"/>
+            <stop offset="82%" stop-color="#4A5260" stop-opacity="0.72"/>
+            <stop offset="100%" stop-color="#2A303A" stop-opacity="0.58"/>
+          </linearGradient>
+          <linearGradient id="clock-rule-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#D8E1EE" stop-opacity="0.56"/>
+            <stop offset="58%" stop-color="#9BA6B8" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#9BA6B8" stop-opacity="0"/>
+          </linearGradient>
+          <filter id="clock-metal-filter" x="-12%" y="-12%" width="124%" height="128%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.85 0.12" numOctaves="2" seed="7" result="grain"/>
+            <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.10 0" in="grain" result="grainAlpha"/>
+            <feComposite in="grainAlpha" in2="SourceAlpha" operator="in" result="grainClip"/>
+            <feBlend in="SourceGraphic" in2="grainClip" mode="overlay" result="textured"/>
+            <feOffset dx="0" dy="-1.2" in="SourceAlpha" result="upShift"/>
+            <feComposite in="SourceAlpha" in2="upShift" operator="out" result="topBevel"/>
+            <feFlood flood-color="#FFFFFF" flood-opacity="0.48" result="whiteBevel"/>
+            <feComposite in="whiteBevel" in2="topBevel" operator="in" result="crispEdge"/>
+            <feMerge>
+              <feMergeNode in="textured"/>
+              <feMergeNode in="crispEdge"/>
+            </feMerge>
+            <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000000" flood-opacity="0.92"/>
+          </filter>
+        </defs>
+        <g id="clock-content-group">
+          <rect id="clock-pip" x="6" y="12" width="5" height="5" transform="rotate(45 8.5 14.5)" fill="#D22A36"/>
+          <text id="clock-date" x="26" y="19" class="clock-svg-date"></text>
+          <g id="clock-digits" filter="url(#clock-metal-filter)">
+            <text id="clock-hours" x="2" y="182" class="clock-svg-num" fill="url(#clock-steel-grad)">00</text>
+            <rect id="clock-colon-top" x="168" y="80" width="6" height="12" fill="rgba(208,42,54,0.90)"/>
+            <rect id="clock-colon-bot" x="168" y="124" width="6" height="12" fill="rgba(202,212,226,0.52)"/>
+            <text id="clock-minutes" x="191" y="182" class="clock-svg-num" fill="url(#clock-steel-grad)">00</text>
+          </g>
+          <rect id="clock-rule" x="4" y="206" width="380" height="1" fill="url(#clock-rule-grad)"/>
+          <text id="clock-sub" x="6" y="234" class="clock-svg-sub"></text>
+        </g>
+      </svg>
     </div>
     <div id="media-zone" class="is-hidden">
       <div id="spine-rail" aria-hidden="true">

@@ -22,3 +22,9 @@ Thumbs.db
 desktop.ini
 *.log
 *.tmp
+
+# Large wallpaper video loops distributed via GitHub Releases (fetch with tools/fetch-wallpapers.ps1)
+wallpapers/aurora-night/assets/aurora-loop.webm
+wallpapers/summer-breeze/assets/summer-breeze-loop.webm
+wallpapers/itachi-night/assets/state-a-loop.webm
+wallpapers/itachi-night/assets/state-b-awakening.webm

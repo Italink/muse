@@ -6,13 +6,23 @@
       "slug": "aurora-night",
       "name": "极光夜咏",
       "subtitle": "Aurora Nocturne",
+      "thumbnail": "thumbnail.png",
       "description": "4K seamless aurora loop with aurora bars, ribbon, constellation spectrum, and star-dust lyric dissolve."
+    },
+    {
+      "id": "io.muse.summer-breeze",
+      "slug": "summer-breeze",
+      "name": "盛夏晴风",
+      "subtitle": "Summer Breeze",
+      "thumbnail": "thumbnail.webp",
+      "description": "4K sunlit summer sky loop with WebGL2 volumetric veil ribbons, solar corona halo, and backlit lyric dissolve."
     },
     {
       "id": "io.muse.rain-glass",
       "slug": "rain-glass",
       "name": "雨夜唱片店",
       "subtitle": "Rainy Record Shop",
+      "thumbnail": "thumbnail.png",
       "description": "Rain-on-glass refraction, layered city bokeh, and scene-integrated audio spectrum."
     },
     {
@@ -20,6 +30,7 @@
       "slug": "spectrum-bars",
       "name": "壁纸示例",
       "subtitle": "Spectrum Bars",
+      "thumbnail": "thumbnail.png",
       "description": "Clean Wallpaper Package v1 reference with ambient artwork palette and customizable spectrum."
     }
   ]
