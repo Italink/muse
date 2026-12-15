@@ -410,8 +410,19 @@
         : '';
 
       const mobileVideoHook = (!forcePreserveDrawingBuffer && allow1080p)
-        ? `var kickEl = function(v) {
-             if (!v || v.tagName !== 'VIDEO' || v.id === 'vid-b' || document.hidden) return;
+        ? `var isDualActive = function(v) {
+             var va = document.getElementById('vid-a');
+             var vb = document.getElementById('vid-b');
+             if (!va || !vb) return true;
+             if (vb.classList.contains('is-active')) return v === vb;
+             return v === va;
+           };
+           var kickEl = function(v) {
+             if (!v || v.tagName !== 'VIDEO' || document.hidden) return;
+             if (!isDualActive(v)) {
+               if (!v.paused) { try { v.pause(); } catch(e) {} }
+               return;
+             }
              v.muted = true;
              v.defaultMuted = true;
              v.playsInline = true;
@@ -420,7 +431,24 @@
              }
            };
            document.addEventListener('loadeddata', function(ev) { kickEl(ev && ev.target); }, true);
-           document.addEventListener('canplay', function(ev) { kickEl(ev && ev.target); }, true);`
+           document.addEventListener('canplay', function(ev) { kickEl(ev && ev.target); }, true);
+           document.addEventListener('seeked', function(ev) {
+             var v = ev && ev.target;
+             if (v && v.tagName === 'VIDEO' && (v.classList.contains('is-active') || v.classList.contains('is-ready'))) {
+               kickEl(v);
+             }
+           }, true);
+           document.addEventListener('pause', function(ev) {
+             var v = ev && ev.target;
+             if (!v || v.tagName !== 'VIDEO' || v.ended || document.hidden) return;
+             if ((v.classList.contains('is-active') || v.classList.contains('is-ready')) && isDualActive(v)) {
+               setTimeout(function() {
+                 if ((v.classList.contains('is-active') || v.classList.contains('is-ready')) && isDualActive(v)) {
+                   kickEl(v);
+                 }
+               }, 140);
+             }
+           }, true);`
         : '';
 
       const preserveHook = forcePreserveDrawingBuffer
@@ -617,14 +645,41 @@
       try {
         const doc = this.stageIframe?.contentDocument;
         if (!doc) return;
+        const vidA = doc.querySelector('#vid-a');
+        const vidB = doc.querySelector('#vid-b');
+        if (vidA && vidB) {
+          // Dual-state wallpaper (itachi-night): only keep the active clip playing so the inactive clip
+          // never steals the mobile hardware decoder or OS media focus during state transitions.
+          const active = vidB.classList.contains('is-active') ? vidB : vidA;
+          const inactive = active === vidB ? vidA : vidB;
+          if (!inactive.paused) {
+            try { inactive.pause(); } catch {}
+          }
+          if (!active.error) {
+            active.muted = true;
+            active.defaultMuted = true;
+            active.playsInline = true;
+            if (active.ended) {
+              if (active === vidA && !active.loop && vidB.readyState >= 2) {
+                active.dispatchEvent(new Event('ended'));
+              } else if (active === vidB) {
+                active.dispatchEvent(new Event('ended'));
+              } else {
+                try { active.currentTime = 0; } catch {}
+                if (active.readyState >= 2) active.play().catch(() => {});
+              }
+            } else if (active.paused && active.readyState >= 2) {
+              active.play().catch(() => {});
+            }
+          }
+          return;
+        }
         const vids = doc.querySelectorAll('video');
         for (const v of vids) {
           if (v.error) continue;
           v.muted = true;
           v.defaultMuted = true;
           v.playsInline = true;
-          // Skip dual-state secondary video (vid-b in itachi-night) unless it is currently visible
-          if (v.id === 'vid-b' && !v.classList.contains('is-active')) continue;
           if (v.ended || (Number.isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.05)) {
             if (v.loop) {
               try { v.currentTime = 0; } catch {}
