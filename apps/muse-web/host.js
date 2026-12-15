@@ -942,6 +942,7 @@
       entry.boxEl.style.top = `${y}px`;
       entry.boxEl.style.width = `${width}px`;
       entry.boxEl.style.height = `${height}px`;
+      entry.boxEl.classList.toggle('chrome-below', y < 44);
     }
 
     async setWidgetEnabled(id, enabled, persist = true) {
@@ -1021,6 +1022,27 @@
       const {boxEl} = entry;
       const dragLayer = boxEl.querySelector('.widget-host-drag-layer');
       const resizeHandle = boxEl.querySelector('.widget-host-resize');
+      const chromeEl = boxEl.querySelector('.widget-host-chrome');
+
+      let hoverLeaveTimer = 0;
+      const enterHover = () => {
+        if (hoverLeaveTimer) {
+          clearTimeout(hoverLeaveTimer);
+          hoverLeaveTimer = 0;
+        }
+        boxEl.classList.add('is-hovered');
+      };
+      const leaveHover = () => {
+        if (hoverLeaveTimer) clearTimeout(hoverLeaveTimer);
+        hoverLeaveTimer = window.setTimeout(() => {
+          hoverLeaveTimer = 0;
+          boxEl.classList.remove('is-hovered');
+        }, 220);
+      };
+      boxEl.addEventListener('pointerenter', enterHover);
+      boxEl.addEventListener('pointerleave', leaveHover);
+      chromeEl.addEventListener('pointerenter', enterHover);
+      chromeEl.addEventListener('pointerleave', leaveHover);
 
       boxEl.querySelector('[data-w-act="settings"]').addEventListener('click', ev => {
         ev.stopPropagation();
@@ -1055,6 +1077,7 @@
         const ny = Math.max(0, Math.min(vh - h * 0.5, origTop + (ev.clientY - startY)));
         boxEl.style.left = `${Math.round(nx)}px`;
         boxEl.style.top = `${Math.round(ny)}px`;
+        boxEl.classList.toggle('chrome-below', ny < 44);
       });
       const finishDrag = () => {
         if (!dragging) return;

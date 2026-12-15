@@ -75,6 +75,9 @@
       this.canvas = document.createElement('canvas');
       this.ctx = this.canvas.getContext('2d', {alpha: true});
       this.peaks = new Float64Array(256);
+      this.prevLevels = new Float64Array(256);
+      this.transients = new Float64Array(256);
+      this.smooths = new Float64Array(256);
       this.constellationNodes = [];
       this.constellationActive = [];
       this.constellationAlpha = [];
@@ -96,6 +99,9 @@
 
     reset() {
       this.peaks.fill(0);
+      this.prevLevels.fill(0);
+      this.transients.fill(0);
+      this.smooths.fill(0);
       this.halos.length = 0;
       this.haloCooldown = 0;
       this.prevEnergy = 0;
@@ -130,8 +136,15 @@
 
     stepState(dtSec, levels, beatPulse, onsetPulse, settings, active) {
       const n = levels.length;
-      if (this.peaks.length !== n) this.peaks = new Float64Array(n);
-      const peakGravity = dtSec * 1.35;
+      if (this.peaks.length !== n) {
+        this.peaks = new Float64Array(n);
+        this.prevLevels = new Float64Array(n);
+        this.transients = new Float64Array(n);
+        this.smooths = new Float64Array(n);
+      }
+      const peakGravity = dtSec * (settings.visualStyle === 'ink-mist' ? 0.62 : 1.35);
+      const transDecay = Math.exp(-dtSec * 7.5);
+      const smoothAlpha = Math.min(1, dtSec * 6.5);
       let maxVal = 0;
       let energySum = 0;
       for (let i = 0; i < n; i++) {
@@ -140,6 +153,10 @@
         energySum += v;
         if (v >= this.peaks[i]) this.peaks[i] = v;
         else this.peaks[i] = Math.max(v, this.peaks[i] - peakGravity);
+        const riseVal = Math.max(0, v - this.prevLevels[i]) * 3.8;
+        this.transients[i] = clamp(Math.max(this.transients[i] * transDecay, riseVal), 0, 1);
+        this.smooths[i] += (v - this.smooths[i]) * smoothAlpha;
+        this.prevLevels[i] = v;
       }
       const avgEnergy = n > 0 ? clamp((energySum / n) * 1.85, 0, 1) : 0;
       const rise = avgEnergy - this.prevEnergy;

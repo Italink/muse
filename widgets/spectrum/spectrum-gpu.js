@@ -337,12 +337,512 @@
       result = acc * uOpacity;
     }`;
 
+  // Frosted fluted-glass ink-mist shader adapted from itachi-night mist-veil
+  const inkMistFragment = `#version 300 es
+    precision highp float;
+    in vec2 uv;
+    out vec4 result;
+
+    uniform sampler2D uSpecTex;
+    uniform vec4 uBox;
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform float uPresence;
+    uniform float uEnergy;
+    uniform float uBeat;
+    uniform float uGlow;
+    uniform float uBarCount;
+    uniform float uOpacity;
+    uniform int uMirror;
+    uniform int uPalette;     // 0 = crimson-ink/preset, 1 = aurora, 2 = sunlit, 3 = custom
+    uniform int uParticles;
+    uniform vec3 uAccent;
+
+    const float HORIZON_Y = 0.69;
+    const float MAX_VEIL_H = 0.54;
+    const float SPAN_MIN = 0.030;
+    const float SPAN_MAX = 0.970;
+    const float PI = 3.14159265;
+    const float TAU = 6.28318530;
+
+    float hash11(float p) {
+      p = fract(p * 0.1031);
+      p *= p + 33.33;
+      p *= p + p;
+      return fract(p);
+    }
+    float hash21(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+    vec2 hash22(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.xx + p3.yz) * p3.zy);
+    }
+    float valueNoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+                 mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+    vec4 sampleSpecClean(float u, float colCount) {
+      float stepU = 0.55 / max(colCount, 1.0);
+      vec4 c = texture(uSpecTex, vec2(clamp(u, 0.0, 1.0), 0.5));
+      vec4 l = texture(uSpecTex, vec2(clamp(u - stepU, 0.0, 1.0), 0.5));
+      vec4 r = texture(uSpecTex, vec2(clamp(u + stepU, 0.0, 1.0), 0.5));
+      return c * 0.72 + (l + r) * 0.14;
+    }
+    float sampleBassEnergy() {
+      float bassU = (uMirror == 1) ? 0.50 : 0.08;
+      float b0 = texture(uSpecTex, vec2(clamp(bassU - 0.03, 0.0, 1.0), 0.5)).r;
+      float b1 = texture(uSpecTex, vec2(bassU, 0.5)).r;
+      float b2 = texture(uSpecTex, vec2(clamp(bassU + 0.03, 0.0, 1.0), 0.5)).r;
+      return b0 * 0.25 + b1 * 0.50 + b2 * 0.25;
+    }
+    float lateralAmpTaper(float u) {
+      return smoothstep(0.0, 0.085, u) * smoothstep(0.0, 0.085, 1.0 - u);
+    }
+    float voronoiEdge(vec2 x, float t) {
+      vec2 n = floor(x);
+      vec2 f = fract(x);
+      vec2 mg = vec2(0.0);
+      vec2 mr = vec2(0.0);
+      float md = 8.0;
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          vec2 g = vec2(float(i), float(j));
+          vec2 h = hash22(n + g);
+          vec2 o = 0.5 + 0.36 * sin(t + TAU * h);
+          vec2 r = g + o - f;
+          float d = dot(r, r);
+          if (d < md) { md = d; mr = r; mg = g; }
+        }
+      }
+      md = 8.0;
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          vec2 g = mg + vec2(float(i), float(j));
+          vec2 h = hash22(n + g);
+          vec2 o = 0.5 + 0.36 * sin(t + TAU * h);
+          vec2 r = g + o - f;
+          vec2 diff = r - mr;
+          float diffLen = length(diff);
+          if (diffLen > 0.0001) {
+            md = min(md, dot(0.5 * (mr + r), diff / diffLen));
+          }
+        }
+      }
+      return max(md, 0.0);
+    }
+    vec4 evalFrostedVeil(float u, float dyUp, float colCount, float extraBroaden, float silkTex, float boxPxW) {
+      float spanPx = max(boxPxW * (SPAN_MAX - SPAN_MIN), 1.0);
+      float pxCols = colCount / spanPx;
+      float sigmaBody = max(0.34 + extraBroaden, 0.90 * pxCols);
+      float sigmaCore = max(0.18 + extraBroaden * 0.55, 0.65 * pxCols);
+      float sigmaSheen = max(0.24 + extraBroaden * 0.70, 0.75 * pxCols);
+
+      float fx = u * colCount;
+      float ci = floor(fx);
+      float bodySum = 0.0;
+      float anchorSum = 0.0;
+      float coreSum = 0.0;
+      float sheenSum = 0.0;
+
+      for (int k = -1; k <= 1; k++) {
+        float cj = ci + float(k);
+        if (cj < 0.0 || cj >= colCount) continue;
+        float uc = (cj + 0.5) / colCount;
+        float edgeAmp = lateralAmpTaper(uc);
+        if (edgeAmp < 0.001) continue;
+
+        vec4 s = sampleSpecClean(uc, colCount);
+        float rawH = mix(s.r, s.a, 0.16);
+        float colHash = hash11(cj * 1.37 + 11.7);
+        float breath = 1.0 + 0.045 * sin(uTime * 0.85 + colHash * TAU);
+        float shapedH = pow(max(rawH, 0.0001), 0.88) * (rawH > 0.001 ? 1.0 : 0.0);
+        float baseFloor = 0.018 * (0.28 + 0.72 * clamp(uEnergy, 0.0, 1.0));
+        float colH = min((baseFloor + shapedH * MAX_VEIL_H) * edgeAmp * breath, MAX_VEIL_H + 0.02);
+
+        float dx = fx - (cj + 0.5);
+        float wBody = exp(-0.5 * (dx * dx) / (sigmaBody * sigmaBody));
+        float wCore = exp(-0.5 * (dx * dx) / (sigmaCore * sigmaCore));
+        float dxSheen = dx - 0.13;
+        float wSheen = exp(-0.5 * (dxSheen * dxSheen) / (sigmaSheen * sigmaSheen));
+
+        float yNorm = dyUp / max(colH, 0.006);
+        if (yNorm > 1.24) continue;
+
+        float tipFeather = 1.0 - smoothstep(0.56, 1.18, yNorm);
+        float gaussFall = exp(-pow(max(yNorm, 0.0001) * 0.92, 1.85));
+        float tipBrushMod = mix(1.0, 0.84 + 0.32 * silkTex, smoothstep(0.36, 0.98, yNorm));
+        float vertBody = gaussFall * tipFeather * tipBrushMod;
+
+        float anchor = exp(-dyUp * 9.5) * (1.0 - smoothstep(0.08, 0.96, yNorm)) * (0.42 + 0.58 * shapedH);
+
+        float coreDrive = clamp(shapedH * 0.80 + s.b * 0.65, 0.0, 1.0);
+        float coreY = max(yNorm - 0.12, 0.0) * 1.18;
+        float coreMask = smoothstep(0.0, 0.07, yNorm) * exp(-(coreY * coreY)) * (1.0 - smoothstep(0.58, 1.12, yNorm));
+        float coreEnergy = coreMask * coreDrive * (0.48 + 0.52 * shapedH) * edgeAmp;
+        float fluteRefract = vertBody * (0.30 + 0.70 * shapedH) * edgeAmp;
+
+        bodySum += wBody * vertBody * (0.44 + 0.56 * shapedH) * edgeAmp;
+        anchorSum += wBody * anchor * edgeAmp;
+        coreSum += wCore * coreEnergy;
+        sheenSum += wSheen * fluteRefract;
+      }
+      return vec4(clamp(bodySum, 0.0, 1.15), clamp(anchorSum, 0.0, 1.0), clamp(coreSum, 0.0, 1.0), clamp(sheenSum, 0.0, 1.0));
+    }
+    float evalPeakBeads(vec2 st, float u, float colCount, float aspect, float boxPxH) {
+      float peakCols = floor(colCount * 0.5);
+      float pfx = u * peakCols;
+      float pci = floor(pfx);
+      float rCore = max(0.0048, 0.95 / max(boxPxH, 1.0));
+      float rHalo = max(0.0150, 2.80 / max(boxPxH, 1.0));
+      float rGleamX = max(0.0180, 3.40 / max(boxPxH, 1.0));
+      float rGleamY = max(0.0025, 0.62 / max(boxPxH, 1.0));
+      float beadSum = 0.0;
+
+      for (int k = -1; k <= 1; k++) {
+        float pj = pci + float(k);
+        if (pj < 0.0 || pj >= peakCols) continue;
+        float puc = (pj + 0.5) / peakCols;
+        float edgeAmp = lateralAmpTaper(puc);
+        if (edgeAmp < 0.04) continue;
+
+        vec4 sp = sampleSpecClean(puc, peakCols);
+        float pVal = sp.g;
+        float hVal = sp.r;
+        if (pVal < 0.075) continue;
+
+        float hoverGap = smoothstep(0.004, 0.058, pVal - hVal * 0.94);
+        float crestVis = smoothstep(0.22, 0.70, pVal) * 0.62;
+        float vis = max(hoverGap, crestVis) * smoothstep(0.075, 0.16, pVal) * edgeAmp;
+        if (vis < 0.005) continue;
+
+        float pHash = hash11(pj * 2.13 + 5.3);
+        float breath = 1.0 + 0.035 * sin(uTime * 0.95 + pHash * TAU);
+        float pShaped = pow(max(pVal, 0.0001), 0.88);
+        float peakLift = 0.028 + 0.024 * hoverGap;
+        float beadH = min((0.018 + pShaped * MAX_VEIL_H) * edgeAmp * breath + peakLift, 0.64);
+        float beadScreenX = mix(SPAN_MIN, SPAN_MAX, puc);
+        float beadY = HORIZON_Y - beadH;
+
+        vec2 d = vec2((st.x - beadScreenX) * aspect, st.y - beadY);
+        float d2 = dot(d, d);
+        if (d2 > 0.007) continue;
+
+        float coreDot = exp(-d2 / (rCore * rCore));
+        float haloDot = exp(-d2 / (rHalo * rHalo)) * 0.28;
+        float gleam = exp(-(d.x * d.x) / (rGleamX * rGleamX) - (d.y * d.y) / (rGleamY * rGleamY)) * 0.32;
+        float twinkle = 0.84 + 0.16 * sin(uTime * 2.2 + pHash * TAU);
+        float ampBoost = 0.60 + 0.40 * clamp(pVal + sp.b * 0.35, 0.0, 1.0);
+        beadSum += (coreDot + haloDot + gleam) * vis * ampBoost * twinkle;
+      }
+      return clamp(beadSum, 0.0, 1.15);
+    }
+    vec2 evalBokehMotes(vec2 st, float aspect) {
+      float intensity = 0.0;
+      float warmMask = 0.0;
+      vec2 p = vec2(st.x * aspect, st.y);
+      for (int layer = 0; layer < 2; layer++) {
+        float fl = float(layer);
+        float cellSize = mix(0.11, 0.17, fl);
+        float riseSpeed = mix(0.055, 0.032, fl);
+        vec2 drift = vec2(sin(uTime * (0.24 + fl * 0.11) + fl * 2.1) * 0.025, uTime * riseSpeed);
+        vec2 q = (p + drift) / cellSize;
+        vec2 cid = floor(q);
+        vec2 cf = fract(q);
+        float rGate = hash21(cid + vec2(17.3 * fl, 31.7));
+        if (rGate < 0.52) continue;
+
+        vec2 h2 = hash22(cid + vec2(43.1, 19.7 * fl));
+        vec2 center = vec2(0.5 + 0.22 * sin(uTime * (0.55 + 0.35 * h2.x) + h2.y * TAU), 0.26 + 0.48 * h2.y);
+        vec2 cellWorld = (cid + center) * cellSize - drift;
+        float cellScreenX = cellWorld.x / max(aspect, 0.001);
+        float cellU = clamp((cellScreenX - SPAN_MIN) / (SPAN_MAX - SPAN_MIN), 0.0, 1.0);
+        float edgeAmp = lateralAmpTaper(cellU);
+        if (edgeAmp < 0.06) continue;
+
+        vec4 spec = texture(uSpecTex, vec2(cellU, 0.5));
+        float activity = clamp(spec.g * 0.58 + spec.b * 0.85 + spec.a * 0.32, 0.0, 1.0);
+        float actGate = smoothstep(0.12 + 0.14 * fl, 0.54, activity);
+        if (actGate < 0.005) continue;
+
+        float localPlumeH = (0.03 + pow(max(spec.g, 0.0001), 0.88) * MAX_VEIL_H) * edgeAmp;
+        float dyCell = HORIZON_Y - cellWorld.y;
+        float bandMask = smoothstep(0.03, 0.12 + localPlumeH * 0.32, dyCell)
+          * (1.0 - smoothstep(localPlumeH * 0.55 + 0.05, localPlumeH + 0.24, dyCell))
+          * smoothstep(0.05, 0.15, cellWorld.y);
+        if (bandMask < 0.005) continue;
+
+        float dist = length(cf - center);
+        float discRad = mix(0.06 + 0.05 * h2.x, 0.10 + 0.08 * h2.x, fl);
+        float bokeh = 1.0 - smoothstep(0.0, discRad, dist);
+        float softDisc = bokeh * pow(max(bokeh, 0.0001), 0.35) * (0.72 + 0.28 * smoothstep(discRad * 0.45, discRad * 0.82, dist));
+        bokeh = mix(bokeh * bokeh, softDisc, fl);
+
+        float fadePulse = 0.55 + 0.45 * sin(uTime * (1.2 + h2.x * 1.4) + h2.y * TAU);
+        float contrib = bokeh * actGate * bandMask * edgeAmp * fadePulse * mix(0.72, 0.46, fl);
+        intensity += contrib;
+        warmMask += contrib * step(0.72, rGate);
+      }
+      return vec2(clamp(intensity, 0.0, 1.0), clamp(warmMask, 0.0, 1.0));
+    }
+    vec2 evalWaterCaustics(vec2 st, float dyDown, float aspect) {
+      float wy = max(dyDown, 0.003);
+      float pz = 0.18 / (wy + 0.045);
+      float px = (st.x - 0.5) * aspect * (0.28 + 0.165 * pz);
+      vec2 planeUv = vec2(px * 2.65, pz * 2.15);
+      float tA = uTime * 0.36;
+      vec2 warpA = 0.17 * vec2(sin(planeUv.y * 1.35 + tA * 0.72 + planeUv.x * 0.35),
+                               cos(planeUv.x * 1.25 - tA * 0.58 + planeUv.y * 0.28));
+      float dA = voronoiEdge(planeUv + warpA, tA);
+      mat2 rotB = mat2(0.848, -0.530, 0.530, 0.848);
+      vec2 uvB = rotB * (planeUv * 1.42) + vec2(3.7, -2.1);
+      float tB = -uTime * 0.28 + 1.4;
+      vec2 warpB = 0.15 * vec2(cos(uvB.y * 1.20 + tB * 0.65), sin(uvB.x * 1.15 - tB * 0.52));
+      float dB = voronoiEdge(uvB + warpB, tB);
+      float horizonSoft = smoothstep(1.2, 3.8, pz);
+      float filA = exp(-dA * mix(14.0, 8.8, horizonSoft)) + 0.18 * exp(-dA * 4.2);
+      float filB = exp(-dB * mix(12.5, 8.2, horizonSoft)) + 0.16 * exp(-dB * 4.0);
+      float web = filA * 0.62 + filB * 0.38;
+      float crossRaw = clamp(exp(-dA * 9.8) * exp(-dB * 9.8) * 2.1, 0.0, 1.0);
+      float crossNode = crossRaw * pow(max(crossRaw, 0.0001), 0.35);
+      return vec2(clamp(web, 0.0, 1.0), clamp(crossNode, 0.0, 1.0));
+    }
+    float sampleFloorAudioLight(float u) {
+      float s0 = texture(uSpecTex, vec2(clamp(u - 0.09, 0.0, 1.0), 0.5)).a;
+      float s1 = texture(uSpecTex, vec2(clamp(u - 0.045, 0.0, 1.0), 0.5)).a;
+      float s2 = texture(uSpecTex, vec2(clamp(u, 0.0, 1.0), 0.5)).a;
+      float s3 = texture(uSpecTex, vec2(clamp(u + 0.045, 0.0, 1.0), 0.5)).a;
+      float s4 = texture(uSpecTex, vec2(clamp(u + 0.09, 0.0, 1.0), 0.5)).a;
+      return clamp((s0 * 0.12 + s1 * 0.22 + s2 * 0.32 + s3 * 0.22 + s4 * 0.12) * 0.92 + uEnergy * 0.26, 0.0, 1.0);
+    }
+    vec3 acesFilm(vec3 x) {
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+    vec3 linearToSrgb(vec3 lin) {
+      return pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
+    }
+
+    void main() {
+      vec2 screenUv = vec2(uv.x, 1.0 - uv.y);
+      vec2 st = (screenUv - uBox.xy) / max(uBox.zw, vec2(0.001));
+      float pres = clamp(uPresence, 0.0, 1.0);
+      if (st.x < 0.0 || st.x > 1.0 || st.y < 0.0 || st.y > 1.0 || pres < 0.001) {
+        result = vec4(0.0);
+        return;
+      }
+
+      float boxPxW = max(uBox.z * uRes.x, 1.0);
+      float boxPxH = max(uBox.w * uRes.y, 1.0);
+      float aspect = boxPxW / boxPxH;
+      float glowTrim = mix(0.84, 1.18, clamp(uGlow / 1.5, 0.0, 1.0));
+      float beat = clamp(uBeat, 0.0, 1.0);
+      float energy = clamp(uEnergy, 0.0, 1.0);
+      float awaken = clamp(beat * 0.55 + energy * 0.45, 0.0, 1.0);
+
+      float barNorm = clamp((uBarCount - 40.0) / 216.0, 0.0, 1.0);
+      float colCount = mix(64.0, 128.0, barNorm);
+
+      float u = clamp((st.x - SPAN_MIN) / (SPAN_MAX - SPAN_MIN), 0.0, 1.0);
+      float latFeather = smoothstep(0.015, 0.085, st.x) * smoothstep(0.015, 0.085, 1.0 - st.x);
+      float topFeather = smoothstep(0.025, 0.115, st.y);
+      float bottomFeather = 1.0 - smoothstep(0.840, 0.985, st.y);
+
+      vec3 monoShadow = vec3(0.115, 0.128, 0.152);
+      vec3 monoMid = vec3(0.360, 0.392, 0.448);
+      vec3 monoCore = vec3(0.960, 0.985, 1.045);
+      vec3 monoCaustic = vec3(0.840, 0.905, 0.980);
+
+      vec3 activeAccent = vec3(0.460, 0.018, 0.026);
+      vec3 highlightNeutral = vec3(0.88, 0.68, 0.70);
+      float customPresence = 0.0;
+      if (uPalette == 1) {
+        activeAccent = vec3(0.090, 0.520, 0.580);
+        highlightNeutral = vec3(0.76, 0.94, 0.98);
+        customPresence = 0.34;
+      } else if (uPalette == 2) {
+        activeAccent = vec3(0.660, 0.360, 0.080);
+        highlightNeutral = vec3(0.98, 0.88, 0.72);
+        customPresence = 0.34;
+      } else if (uPalette == 3) {
+        activeAccent = clamp(pow(max(uAccent, vec3(0.00001)), vec3(2.2)), vec3(0.0), vec3(1.0));
+        highlightNeutral = vec3(0.86, 0.88, 0.92);
+        customPresence = 0.32;
+      }
+      vec3 accentCore = mix(min(activeAccent * 1.48, vec3(1.0)), highlightNeutral, 0.32);
+
+      float cxCenter = (uMirror == 1) ? ((st.x - 0.50) * 3.4) : ((st.x - 0.18) * 2.8);
+      float centerFocus = exp(-(cxCenter * cxCenter));
+      float cxWide = (uMirror == 1) ? ((st.x - 0.50) * 1.9) : ((st.x - 0.24) * 1.8);
+      float wideCenterFocus = exp(-(cxWide * cxWide));
+
+      float bassLevel = sampleBassEnergy();
+      float bassTrigger = smoothstep(0.16, 0.62, max(bassLevel, energy * 0.85)) * (0.55 + 0.45 * clamp(beat + energy * 0.55, 0.0, 1.0));
+      float awakenGlow = awaken;
+
+      float silkFine = valueNoise(vec2(st.x * 168.0, st.y * 14.0 + uTime * 0.11));
+      float silkWide = valueNoise(vec2(st.x * 56.0 + 3.1, st.y * 5.2 + uTime * 0.05));
+      float frostGrain = valueNoise(vec2(st.x * 265.0 + 11.4, st.y * 68.0 - uTime * 0.03));
+      float silkTex = silkFine * 0.55 + silkWide * 0.45;
+      float glassMod = 0.87 + 0.19 * silkTex + 0.06 * (frostGrain - 0.5);
+
+      vec3 accumPremul = vec3(0.0);
+      float accumAlpha = 0.0;
+
+      // 1. Above-horizon frosted ink-light veils & floating moonlight beads
+      float dyUp = HORIZON_Y - st.y;
+      float aboveMask = smoothstep(-0.008, 0.006, dyUp) * latFeather * topFeather;
+      if (aboveMask > 0.001 && dyUp < 0.70) {
+        float safeDyUp = max(dyUp, 0.0);
+        vec4 veil = evalFrostedVeil(u, safeDyUp, colCount, 0.0, silkTex, boxPxW);
+        float bodyDens = veil.x * aboveMask;
+        float anchorDens = veil.y * aboveMask;
+        float coreDens = veil.z * aboveMask;
+        float sheenDens = veil.w * aboveMask;
+
+        float lowWaterCore = exp(-safeDyUp * 7.5);
+        float bassBlush = centerFocus * lowWaterCore * bassTrigger * 0.52;
+        float awakenVeilMix = awakenGlow * wideCenterFocus * (0.28 + 0.34 * lowWaterCore);
+        float veilAccentMix = clamp(bassBlush + awakenVeilMix + customPresence * (0.7 + 0.3 * wideCenterFocus), 0.0, 0.86);
+
+        vec3 baseVeilCol = mix(monoShadow, monoMid, clamp(bodyDens * 0.76 + sheenDens * 0.30, 0.0, 1.0));
+        baseVeilCol += monoMid * 0.24 * sheenDens;
+        vec3 accentedVeil = mix(activeAccent * 0.40, activeAccent * 0.80, clamp(bodyDens * 0.68 + anchorDens * 0.35, 0.0, 1.0));
+        vec3 veilColor = mix(baseVeilCol, accentedVeil, veilAccentMix) * glassMod;
+
+        float bodySolid = pow(max(clamp(bodyDens, 0.0, 1.15), 0.0001), 0.72) * (bodyDens > 0.001 ? 1.0 : 0.0);
+        float veilAlpha = clamp((bodySolid * 0.90 + anchorDens * 0.38) * (0.92 + 0.08 * silkTex), 0.0, 0.96);
+        if (veilAlpha > 0.001) {
+          accumPremul += veilColor * veilAlpha;
+          accumAlpha = veilAlpha;
+        }
+
+        if (coreDens > 0.002) {
+          float coreAccentMix = clamp(bassBlush * 0.65 + awakenVeilMix * 0.72 + customPresence * 0.75, 0.0, 0.82);
+          vec3 coreTint = mix(monoCore, accentCore, coreAccentMix);
+          float coreSolid = pow(max(clamp(coreDens, 0.0, 1.0), 0.0001), 0.74);
+          float coreLin = mix(0.60, 1.14, clamp(coreDens, 0.0, 1.0)) * glowTrim;
+          float coreA = clamp(coreSolid * 0.94, 0.0, 0.97);
+          accumPremul = accumPremul * (1.0 - coreA * 0.50) + (coreTint * coreLin) * coreA;
+          accumAlpha = clamp(accumAlpha + coreA * (1.0 - accumAlpha), 0.0, 0.98);
+        }
+
+        if (safeDyUp > 0.012 && safeDyUp < 0.66) {
+          float bead = evalPeakBeads(st, u, colCount, aspect, boxPxH) * aboveMask;
+          if (bead > 0.003) {
+            float beadAccentMix = clamp(awakenGlow * wideCenterFocus * 0.44 + customPresence * 0.55, 0.0, 0.74);
+            vec3 beadTint = mix(vec3(0.92, 0.96, 1.00), mix(accentCore, highlightNeutral, 0.42), beadAccentMix);
+            float beadSolid = pow(max(clamp(bead, 0.0, 1.0), 0.0001), 0.74);
+            float beadLin = mix(0.66, 1.24, clamp(bead, 0.0, 1.0)) * glowTrim;
+            float beadA = clamp(beadSolid * 0.96, 0.0, 0.98);
+            accumPremul = accumPremul * (1.0 - beadA * 0.60) + (beadTint * beadLin) * beadA;
+            accumAlpha = clamp(accumAlpha + beadA * (1.0 - accumAlpha), 0.0, 0.98);
+          }
+        }
+
+        if (uParticles == 1 && safeDyUp > 0.018) {
+          vec2 motes = evalBokehMotes(st, aspect);
+          float moteVal = motes.x * aboveMask;
+          if (moteVal > 0.003) {
+            float moteAccentMix = clamp(awakenGlow * motes.y * 0.78 + customPresence * 0.55, 0.0, 0.80);
+            vec3 moteCol = mix(vec3(0.84, 0.89, 0.96), accentCore, moteAccentMix) * (0.68 * glowTrim);
+            float moteA = clamp(pow(max(clamp(moteVal, 0.0, 1.0), 0.0001), 0.82) * 0.84, 0.0, 0.88);
+            accumPremul += moteCol * moteA * (1.0 - accumAlpha * 0.40);
+            accumAlpha = clamp(accumAlpha + moteA * (1.0 - accumAlpha), 0.0, 0.96);
+          }
+        }
+      }
+
+      // 2. Below-horizon obsidian water mirror reflection & cold-silver Voronoi caustics
+      float dyDown = st.y - HORIZON_Y;
+      float belowMask = smoothstep(-0.005, 0.008, dyDown) * latFeather * bottomFeather;
+      if (belowMask > 0.001 && dyDown < 0.31) {
+        float safeDyDown = max(dyDown, 0.0);
+        float waterDepth = 0.080 / (safeDyDown + 0.040);
+        float w1 = sin(waterDepth * 2.5 + st.x * 16.0 - uTime * 1.10);
+        float w2 = sin(waterDepth * 5.4 - st.x * 28.0 + uTime * 0.76);
+        float w3 = sin(waterDepth * 9.8 + st.x * 44.0 - uTime * 1.48);
+        float ripple = w1 * 0.50 + w2 * 0.32 + w3 * 0.18;
+
+        float refU = clamp(u + ripple * (0.0022 + safeDyDown * 0.028), 0.0, 1.0);
+        float refDy = safeDyDown * 1.85 + ripple * 0.005;
+        vec4 refVeil = evalFrostedVeil(refU, max(refDy, 0.0), colCount, 0.08 + safeDyDown * 0.85, silkTex, boxPxW);
+
+        float distFade = exp(-safeDyDown * 7.8) * (1.0 - smoothstep(0.025, 0.285, safeDyDown));
+        float rippleBand = 0.76 + 0.24 * (w1 * 0.62 + w2 * 0.38);
+        float refMask = belowMask * distFade * rippleBand;
+
+        float refAccentMix = clamp(centerFocus * exp(-safeDyDown * 11.0) * bassTrigger * 0.44 + awakenGlow * wideCenterFocus * 0.52 + customPresence * 0.78, 0.0, 0.84);
+        vec3 refMono = mix(vec3(0.085, 0.095, 0.118), vec3(0.300, 0.332, 0.385), clamp(refVeil.x * 0.74 + refVeil.z * 0.48, 0.0, 1.0));
+        vec3 refAccent = mix(activeAccent * 0.32, activeAccent * 0.72, clamp(refVeil.x * 0.68 + refVeil.z * 0.48, 0.0, 1.0));
+        vec3 refCol = mix(refMono, refAccent, refAccentMix) + mix(monoCore, accentCore, refAccentMix) * refVeil.z * 0.30 * glowTrim;
+
+        float refRaw = clamp(refVeil.x * 0.64 + refVeil.y * 0.28 + refVeil.z * 0.28, 0.0, 1.0);
+        float refA = clamp(pow(max(refRaw, 0.0001), 0.80) * (refRaw > 0.001 ? 1.0 : 0.0) * refMask * 1.18, 0.0, 0.84);
+        if (refA > 0.001) {
+          accumPremul += refCol * refA * (1.0 - accumAlpha * 0.50);
+          accumAlpha = clamp(accumAlpha + refA * (1.0 - accumAlpha), 0.0, 0.95);
+        }
+
+        if (uParticles == 1) {
+          float causticLat = smoothstep(0.025, 0.155, st.x) * smoothstep(0.025, 0.155, 1.0 - st.x);
+          float causticVert = smoothstep(0.0, 0.020, safeDyDown) * (1.0 - smoothstep(0.045, 0.285, safeDyDown));
+          float floorLight = sampleFloorAudioLight(u);
+          float causticGate = causticLat * causticVert * (0.26 + 0.74 * floorLight);
+          if (causticGate > 0.004) {
+            vec2 caust = evalWaterCaustics(st, safeDyDown, aspect);
+            float cWeb = caust.x * causticGate;
+            float cGlint = caust.y * causticGate;
+            float caustAccentMix = clamp(awakenGlow * wideCenterFocus * 0.52 + customPresence * 0.60, 0.0, 0.80);
+            vec3 caustTint = mix(monoCaustic, mix(min(activeAccent * 1.20, vec3(1.0)), highlightNeutral, 0.35), caustAccentMix);
+            vec3 caustNodeTint = mix(vec3(0.94, 0.97, 1.00), accentCore, caustAccentMix * 0.72);
+            vec3 caustCol = mix(caustTint * 0.48, caustNodeTint * 0.86, clamp(cGlint * 1.60, 0.0, 1.0)) * glowTrim * (1.0 + 0.16 * beat);
+            float caustA = clamp(cWeb * 0.72 + cGlint * 0.62, 0.0, 0.84);
+            if (caustA > 0.002) {
+              accumPremul += caustCol * caustA * (1.0 - accumAlpha * 0.26);
+              accumAlpha = clamp(accumAlpha + caustA * (1.0 - accumAlpha), 0.0, 0.95);
+            }
+          }
+        }
+      }
+
+      // 3. Crisp continuous moonlit water meniscus
+      float distHoriz = abs(st.y - HORIZON_Y);
+      if (distHoriz < 0.048 && latFeather > 0.001) {
+        float horizSpan = pow(max(sin(u * PI), 0.0001), 0.70) * latFeather;
+        float localSpec = sampleSpecClean(u, colCount).a;
+        float energyDrive = 0.34 + 0.66 * clamp(localSpec * 1.18 + energy * 0.35, 0.0, 1.0);
+        float meniscusMask = (exp(-distHoriz * 190.0) + exp(-distHoriz * 38.0) * 0.32) * horizSpan * energyDrive;
+        float menAccentMix = clamp(centerFocus * (bassTrigger * 0.48 + awakenGlow * 0.52) + customPresence * 0.62, 0.0, 0.82);
+        vec3 menCol = mix(vec3(0.78, 0.84, 0.92), accentCore, menAccentMix) * (0.78 + 0.20 * beat) * glowTrim;
+        float menA = clamp(meniscusMask * 0.80, 0.0, 0.90);
+        if (menA > 0.001) {
+          accumPremul = accumPremul * (1.0 - menA * 0.40) + menCol * menA;
+          accumAlpha = clamp(accumAlpha + menA * (1.0 - accumAlpha), 0.0, 0.95);
+        }
+      }
+
+      float outA = clamp(accumAlpha * pres * uOpacity, 0.0, 1.0);
+      if (outA < 0.0005) {
+        result = vec4(0.0);
+        return;
+      }
+      vec3 straightLin = max(accumPremul / max(accumAlpha, 0.0005), vec3(0.0));
+      vec3 srgb = linearToSrgb(acesFilm(straightLin * 1.12));
+      result = vec4(min(srgb * outA, vec3(outA)), outA);
+    }`;
+
   class SpectrumGpu {
     constructor(canvas, changed) {
       this.canvas=canvas; this.changed=changed;
       this.info={backend:'webgl2',ready:false,lost:false,error:'',renderer:'',hardware:false};
       this.vertices=new Float32Array(4096); this.used=0; this.targets=[];
-      this.uploadTex=null; this.specTex=null; this.specBytes=new Uint8Array(256); this.haloFlat=new Float32Array(16);
+      this.uploadTex=null; this.specTex=null; this.specBytes=new Uint8Array(256*4); this.haloFlat=new Float32Array(16);
       canvas.addEventListener('webglcontextlost',event=>{
         event.preventDefault(); this.info.ready=false; this.info.lost=true;
         canvas.dataset.renderer='lost'; changed();
@@ -371,6 +871,7 @@
         this.copy=this.program(screenVertex,copyFragment);
         this.flipCopy=this.program(screenVertex,flipCopyFragment);
         this.volumetric=this.program(screenVertex,volumetricFragment);
+        this.inkMist=this.program(screenVertex,inkMistFragment);
 
         this.uploadTex=gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D,this.uploadTex);
@@ -386,7 +887,7 @@
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,256,1,0,gl.RED,gl.UNSIGNED_BYTE,this.specBytes);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,256,1,0,gl.RGBA,gl.UNSIGNED_BYTE,this.specBytes);
 
         this.vao=gl.createVertexArray(); gl.bindVertexArray(this.vao);
         this.buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
@@ -618,22 +1119,32 @@
       this.info.vertices=3;
       return true;
     }
-    drawVolumetric(g,levels,s,extras) {
-      if (!this.info.ready) return false;
-      const gl=this.gl; this.resize(Number(s.bloomResolution),g.width,g.height);
-      const n=levels.length;
-      if (n>0 && s.showSpectrum) {
+    uploadSpecTex(levels,peaks,transients,smooths,active) {
+      const gl=this.gl, n=levels.length;
+      if (n>0 && active) {
         for (let i=0;i<256;i++) {
-          const fi=(i/255)*(n-1), lo=Math.floor(fi), hi=Math.min(n-1,lo+1);
-          const v=levels[lo]+(levels[hi]-levels[lo])*(fi-lo);
-          this.specBytes[i]=Math.max(0,Math.min(255,Math.round(v*255)));
+          const fi=(i/255)*(n-1), lo=Math.floor(fi), hi=Math.min(n-1,lo+1), t=fi-lo;
+          const v=levels[lo]+(levels[hi]-levels[lo])*t;
+          const p=peaks&&peaks.length===n ? (peaks[lo]+(peaks[hi]-peaks[lo])*t) : v;
+          const tr=transients&&transients.length===n ? (transients[lo]+(transients[hi]-transients[lo])*t) : 0;
+          const sm=smooths&&smooths.length===n ? (smooths[lo]+(smooths[hi]-smooths[lo])*t) : v;
+          const o=i*4;
+          this.specBytes[o]=Math.max(0,Math.min(255,Math.round(v*255)));
+          this.specBytes[o+1]=Math.max(0,Math.min(255,Math.round(p*255)));
+          this.specBytes[o+2]=Math.max(0,Math.min(255,Math.round(tr*255)));
+          this.specBytes[o+3]=Math.max(0,Math.min(255,Math.round(sm*255)));
         }
       } else {
         this.specBytes.fill(0);
       }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,this.specTex);
-      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,1,gl.RED,gl.UNSIGNED_BYTE,this.specBytes);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,256,1,gl.RGBA,gl.UNSIGNED_BYTE,this.specBytes);
+    }
+    drawVolumetric(g,levels,s,extras) {
+      if (!this.info.ready) return false;
+      const gl=this.gl; this.resize(Number(s.bloomResolution),g.width,g.height);
+      this.uploadSpecTex(levels,extras.peaks,extras.transients,extras.smooths,s.showSpectrum);
 
       this.use(this.volumetric,this.base);
       gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -663,6 +1174,37 @@
         this.haloFlat[i*4+3]=hl[i].seed||0;
       }
       gl.uniform4fv(u['uHalos[0]']??u.uHalos,this.haloFlat);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      this.finishBloom(g,s,s.showSpectrum && extras.presence>0.004);
+      this.info.vertices=3;
+      return true;
+    }
+    drawInkMist(g,levels,s,extras) {
+      if (!this.info.ready) return false;
+      const gl=this.gl; this.resize(Number(s.bloomResolution),g.width,g.height);
+      this.uploadSpecTex(levels,extras.peaks,extras.transients,extras.smooths,s.showSpectrum);
+
+      this.use(this.inkMist,this.base);
+      gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+      const u=this.inkMist.uniforms;
+      gl.uniform1i(u.uSpecTex,0);
+      gl.uniform4f(u.uBox,g.boxX/Math.max(1,g.width),g.boxY/Math.max(1,g.height),
+        g.boxW/Math.max(1,g.width),g.boxH/Math.max(1,g.height));
+      gl.uniform2f(u.uRes,this.canvas.width,this.canvas.height);
+      gl.uniform1f(u.uTime,extras.time||0);
+      gl.uniform1f(u.uPresence,s.showSpectrum?extras.presence:0);
+      gl.uniform1f(u.uEnergy,extras.energy||0);
+      gl.uniform1f(u.uBeat,extras.beat||0);
+      gl.uniform1f(u.uGlow,Math.max(0.4,Math.min(2.0,(s.bloomStrength/65))));
+      gl.uniform1f(u.uBarCount,Math.max(40,Math.min(256,s.barCount||120)));
+      gl.uniform1f(u.uOpacity,s.spectrumOpacity/100);
+      gl.uniform1i(u.uMirror,s.spectrumMirror?1:0);
+      const palMap={preset:0,'crimson-ink':0,aurora:1,sunlit:2,custom:3};
+      gl.uniform1i(u.uPalette,palMap[s.stylePalette]??0);
+      gl.uniform1i(u.uParticles,s.artParticles?1:0);
+      const accHex=s.styleAccentColor||'#C62A38';
+      const acc=[1,3,5].map(i=>parseInt(accHex.slice(i,i+2),16)/255);
+      gl.uniform3fv(u.uAccent,acc);
       gl.drawArrays(gl.TRIANGLES,0,3);
       this.finishBloom(g,s,s.showSpectrum && extras.presence>0.004);
       this.info.vertices=3;

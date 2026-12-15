@@ -171,13 +171,27 @@ function paint(artState = null) {
   window.museWidgetGeometry = g;
   if (settings.visualStyle === 'classic') {
     if (!gpu.draw(g, levels, settings, palette())) return;
+  } else if (settings.visualStyle === 'ink-mist') {
+    const ok = gpu.drawInkMist(g, levels, settings, {
+      time: clockTime,
+      presence: artState ? artState.presence : artistic.presence,
+      energy: artState ? artState.avgEnergy : 0,
+      beat: beatPulse,
+      peaks: artistic.peaks,
+      transients: artistic.transients,
+      smooths: artistic.smooths
+    });
+    if (!ok) return;
   } else if (settings.visualStyle === 'iridescent-veil' || settings.visualStyle === 'prism-caustics') {
     const ok = gpu.drawVolumetric(g, levels, settings, {
       time: clockTime,
       presence: artState ? artState.presence : artistic.presence,
       energy: artState ? artState.avgEnergy : 0,
       beat: beatPulse,
-      halos: artistic.halos
+      halos: artistic.halos,
+      peaks: artistic.peaks,
+      transients: artistic.transients,
+      smooths: artistic.smooths
     });
     if (!ok) return;
   } else {
