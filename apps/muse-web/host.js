@@ -770,6 +770,8 @@
           if (!this.dockSeeking && document.activeElement !== dockSeek) {
             dockSeek.max = dur.toFixed(1);
             dockSeek.value = cur.toFixed(1);
+            const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
+            dockSeek.style.setProperty('--seek-pct', `${pct.toFixed(2)}%`);
           }
           const curStr = formatTime(cur);
           const durStr = formatTime(dur);
@@ -1938,17 +1940,21 @@
     bindUi() {
       this.bindDrawerResize();
 
-      // Auto-collapsing mini player dock
-      this.dockEl.addEventListener('pointerenter', () => {
+      // Auto-collapsing mini player dock (hover only for mouse; tap orb toggles cleanly on touch)
+      this.dockEl.addEventListener('pointerenter', ev => {
+        if (ev.pointerType !== 'mouse') return;
         this.dockHovered = true;
         clearTimeout(this.dockCollapseTimer);
         this.dockEl.classList.remove('is-collapsed');
       });
-      this.dockEl.addEventListener('pointerleave', () => {
+      this.dockEl.addEventListener('pointerleave', ev => {
+        if (ev.pointerType !== 'mouse') return;
         this.dockHovered = false;
         this.scheduleDockCollapse(2400);
       });
-      document.querySelector('#dock-orb').addEventListener('click', () => {
+      document.querySelector('#dock-orb').addEventListener('click', ev => {
+        ev.stopPropagation();
+        clearTimeout(this.dockCollapseTimer);
         if (this.dockEl.classList.contains('is-collapsed')) {
           this.dockPinnedOpen = true;
           this.dockEl.classList.remove('is-collapsed');
@@ -2009,8 +2015,11 @@
       });
       dockSeek.addEventListener('input', ev => {
         const t = Number(ev.target.value);
+        const dur = this.audio.audioEl.duration || 0;
+        const pct = dur > 0 ? Math.max(0, Math.min(100, (t / dur) * 100)) : 0;
+        dockSeek.style.setProperty('--seek-pct', `${pct.toFixed(2)}%`);
         this.audio.seek(t);
-        document.querySelector('#dock-time').textContent = `${formatTime(t)} / ${formatTime(this.audio.audioEl.duration)}`;
+        document.querySelector('#dock-time').textContent = `${formatTime(t)} / ${formatTime(dur)}`;
         this.pushMediaPositionToPreview(performance.now() / 1000, true);
       });
 
