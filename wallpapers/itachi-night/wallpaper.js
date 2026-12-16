@@ -137,6 +137,7 @@
   let stageRect = {left: 0, top: 0, width: 0, height: 0, mode: 'landscape'};
   let stageScale = 1;
   let lastClockKey = '';
+  let clockVisiblePrev = false;
   let highEnergyHold = 0;
   let clockOpacity = 0;
 
@@ -1183,20 +1184,92 @@
     drawInkForegroundParticles(targetCtx, alpha, inkSurge);
   }
 
+  function quoteCssFont(name) {
+    return `"${String(name).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  }
+
   function layoutClockSvg() {
     if (!clockHoursEl || !clockMinutesEl || !clockColonTopEl || !clockColonBotEl) return;
-    const hLen = typeof clockHoursEl.getComputedTextLength === 'function' ? clockHoursEl.getComputedTextLength() : 0;
-    const mLen = typeof clockMinutesEl.getComputedTextLength === 'function' ? clockMinutesEl.getComputedTextLength() : 0;
+    const rootStyle = document.documentElement.style;
+    const customClock = Boolean(settings.clockFont);
+    if (customClock) {
+      rootStyle.setProperty('--clock-num-size', '156px');
+    } else {
+      rootStyle.removeProperty('--clock-num-size');
+    }
+
+    let hLen = typeof clockHoursEl.getComputedTextLength === 'function' ? clockHoursEl.getComputedTextLength() : 0;
+    let mLen = typeof clockMinutesEl.getComputedTextLength === 'function' ? clockMinutesEl.getComputedTextLength() : 0;
     if (hLen <= 10) return;
-    const colonX = Math.round(2 + hLen + 14);
+
+    if (customClock && mLen > 10) {
+      const totalW = 2 + hLen + 32 + mLen;
+      if (totalW > 420) {
+        const fitted = Math.max(88, Math.floor(156 * (420 / totalW)));
+        rootStyle.setProperty('--clock-num-size', `${fitted}px`);
+        hLen = clockHoursEl.getComputedTextLength();
+        mLen = clockMinutesEl.getComputedTextLength();
+      }
+    }
+
+    const colonX = Math.round(2 + hLen + 10);
     const minX = colonX + 22;
     clockColonTopEl.setAttribute('x', String(colonX));
     clockColonBotEl.setAttribute('x', String(colonX));
     clockMinutesEl.setAttribute('x', String(minX));
+    if (typeof clockHoursEl.getBBox === 'function') {
+      const bbox = clockHoursEl.getBBox();
+      if (bbox.height > 20) {
+        const midY = bbox.y + bbox.height * 0.50;
+        const spread = Math.round(bbox.height * 0.16);
+        clockColonTopEl.setAttribute('y', String(Math.round(midY - spread - 6)));
+        clockColonBotEl.setAttribute('y', String(Math.round(midY + spread - 6)));
+      }
+    }
     if (clockRuleEl && mLen > 10) {
-      const ruleW = Math.round(clamp(minX + mLen + 24, 300, 440));
+      const ruleW = Math.round(clamp(minX + mLen + 24, 300, 456));
       clockRuleEl.setAttribute('width', String(ruleW));
     }
+  }
+
+  function applyFontSettings() {
+    const rootStyle = document.documentElement.style;
+    const lyricFont = settings.lyricFont || '';
+    const clockFont = settings.clockFont || '';
+
+    if (lyricFont) {
+      const q = quoteCssFont(lyricFont);
+      rootStyle.setProperty('--font-display', `${q}, "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif`);
+      rootStyle.setProperty('--font-meta', `${q}, "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif`);
+    } else {
+      rootStyle.removeProperty('--font-display');
+      rootStyle.removeProperty('--font-meta');
+    }
+
+    if (clockFont) {
+      const q = quoteCssFont(clockFont);
+      rootStyle.setProperty('--clock-num-font', `${q}, "MuseBebasNeue", "Bahnschrift Condensed", sans-serif`);
+      rootStyle.setProperty('--clock-num-tracking', '6px');
+      rootStyle.setProperty('--clock-date-font', `${q}, "Bahnschrift Condensed", "Microsoft YaHei UI", sans-serif`);
+      rootStyle.setProperty('--clock-date-tracking', '5.2px');
+      rootStyle.setProperty('--clock-sub-font', `${q}, "Bahnschrift Condensed", "Segoe UI", sans-serif`);
+      rootStyle.setProperty('--clock-sub-tracking', '6px');
+    } else {
+      rootStyle.removeProperty('--clock-num-font');
+      rootStyle.removeProperty('--clock-num-size');
+      rootStyle.removeProperty('--clock-num-tracking');
+      rootStyle.removeProperty('--clock-date-font');
+      rootStyle.removeProperty('--clock-date-tracking');
+      rootStyle.removeProperty('--clock-sub-font');
+      rootStyle.removeProperty('--clock-sub-tracking');
+    }
+
+    media.fitSingleLine();
+    layoutClockSvg();
+    requestAnimationFrame(() => {
+      media.fitSingleLine();
+      layoutClockSvg();
+    });
   }
 
   function updateIdleClock(noSongPlaying, dtSec) {
@@ -1204,6 +1277,8 @@
     const stepAlpha = dtSec > 0 ? clamp(dtSec / 0.55, 0, 1) : 1;
     clockOpacity = target > clockOpacity ? Math.min(1, clockOpacity + stepAlpha) : Math.max(0, clockOpacity - stepAlpha);
     const visible = clockOpacity > 0.004;
+    const becameVisible = visible && !clockVisiblePrev;
+    clockVisiblePrev = visible;
     idleClockEl.classList.toggle('is-visible', visible);
     idleClockEl.classList.toggle('is-hidden', !visible);
     idleClockEl.style.opacity = clockOpacity.toFixed(4);
@@ -1215,7 +1290,7 @@
     const h = now.getHours();
     const mi = now.getMinutes();
     const clockKey = `${y}-${mo}-${d}-${h}-${mi}`;
-    if (clockKey !== lastClockKey) {
+    if (clockKey !== lastClockKey || becameVisible) {
       lastClockKey = clockKey;
       clockHoursEl.textContent = String(h).padStart(2, '0');
       clockMinutesEl.textContent = String(mi).padStart(2, '0');
@@ -1486,6 +1561,7 @@
     rootStyle.setProperty('--video-brightness', String(settings.videoBrightness));
     rootStyle.setProperty('--vignette-alpha', String(settings.vignette));
     rootStyle.setProperty('--lyric-scale', String(settings.lyricScale));
+    applyFontSettings();
     if (!settings.showAtmosphere) atmosphere.clear();
     if (!settings.lyricDissolve) dissolve.clear();
     if (!settings.spectrumParticles || !settings.showSpectrum) clearSpectrumParticles();

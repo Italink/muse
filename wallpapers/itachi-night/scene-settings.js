@@ -22,10 +22,12 @@
     {key: 'releaseMs', type: 'number', default: 20, min: 0, max: 800},
     {key: 'showLyrics', type: 'boolean', default: true},
     {key: 'lyricDissolve', type: 'boolean', default: true},
+    {key: 'lyricFont', type: 'font', default: ''},
     {key: 'lyricScale', type: 'number', default: 1, min: 0.75, max: 1.4},
     {key: 'lyricsOffsetMs', type: 'number', default: 0, min: -2000, max: 2000},
     {key: 'showNowPlaying', type: 'boolean', default: true},
     {key: 'showIdleClock', type: 'boolean', default: true},
+    {key: 'clockFont', type: 'font', default: ''},
     {key: 'audioSource', type: 'select', default: 'mix', options: ['mix', 'vocals', 'drums', 'bass', 'other', 'accompaniment']},
     {key: 'stemPerformance', type: 'select', default: 'low', options: ['low', 'balanced', 'quality']},
     {key: 'frameRate', type: 'select', default: 'native', options: ['native', '120', '60', '30']},
@@ -56,6 +58,9 @@
         target[item.key] = value;
       } else if (item.type === 'select' && typeof value === 'string' && item.options.includes(value)) {
         target[item.key] = value;
+      } else if (item.type === 'font' && typeof value === 'string') {
+        const cleanFont = value.replace(/[\u0000-\u001f;{}<>]/g, '').trim().slice(0, 160);
+        target[item.key] = cleanFont;
       }
     }
     return target;

@@ -303,6 +303,23 @@
     },
     {
       "group": "歌词与曲目",
+      "key": "lyricFont",
+      "label": "歌词字体",
+      "type": "font",
+      "default": "",
+      "options": [
+        {
+          "value": "",
+          "label": "默认（刻本宋体）"
+        }
+      ],
+      "parent": "showLyrics",
+      "visibleWhen": {
+        "showLyrics": true
+      }
+    },
+    {
+      "group": "歌词与曲目",
       "key": "lyricScale",
       "label": "歌词字号比例",
       "type": "number",
@@ -342,6 +359,23 @@
       "label": "未播放歌曲时显示时间日期",
       "type": "boolean",
       "default": true
+    },
+    {
+      "group": "歌词与曲目",
+      "key": "clockFont",
+      "label": "时间日期字体",
+      "type": "font",
+      "default": "",
+      "options": [
+        {
+          "value": "",
+          "label": "默认（电影片头冷钢）"
+        }
+      ],
+      "parent": "showIdleClock",
+      "visibleWhen": {
+        "showIdleClock": true
+      }
     },
     {
       "group": "音频",

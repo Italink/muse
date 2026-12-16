@@ -149,6 +149,36 @@ let exportJobState = { hasJob: false, busy: false, job: null };
 let exportAudioDuration = 0;
 let pendingExportPayload = null;
 let lastCompletedOutputPath = '';
+let hostSystemFonts = [];
+
+function populateFontSelect(select, setting, currentValue) {
+  const activeVal = typeof currentValue === 'string' ? currentValue : (typeof setting.default === 'string' ? setting.default : '');
+  const seen = new Set();
+  select.replaceChildren();
+  const presets = Array.isArray(setting.options) && setting.options.length
+    ? setting.options
+    : [{value: '', label: '默认字体'}];
+  for (const option of presets) {
+    const val = String(option.value ?? '');
+    if (seen.has(val)) continue;
+    seen.add(val);
+    select.add(new Option(option.label || val || '默认字体', val));
+  }
+  const sysGroupFonts = hostSystemFonts.filter(name => !seen.has(name));
+  if (sysGroupFonts.length) {
+    const group = document.createElement('optgroup');
+    group.label = `系统字体（${sysGroupFonts.length}）`;
+    for (const name of sysGroupFonts) {
+      seen.add(name);
+      group.append(new Option(name, name));
+    }
+    select.append(group);
+  }
+  if (activeVal && !seen.has(activeVal)) {
+    select.add(new Option(`${activeVal}（未安装）`, activeVal));
+  }
+  select.value = activeVal;
+}
 
 function sameSettingValue(setting, actual, expected) {
   const current = actual ?? setting.default;
@@ -1137,7 +1167,12 @@ function syncRenderedValues(viewed, values) {
     const val = values[setting.key] ?? setting.default;
     if (document.activeElement !== entry.input && document.activeElement !== entry.secondary) {
       if (setting.type === 'boolean') entry.input.checked = Boolean(val);
-      else entry.input.value = val;
+      else if (setting.type === 'font') {
+        if (!Array.from(entry.input.options).some(opt => opt.value === val)) {
+          entry.refreshFonts?.();
+        }
+        entry.input.value = val;
+      } else entry.input.value = val;
       if (entry.sync) entry.sync();
     }
   }
@@ -1336,13 +1371,15 @@ function createSetting(setting, item, values, widget) {
   const label = element('label', 'field-label', setting.label);
   const value = values[setting.key] ?? setting.default;
   const controls = element('span', setting.type === 'boolean' ? 'control control-end' : 'control');
-  const input = element(setting.type === 'select' ? 'select' : 'input');
+  const input = element(setting.type === 'select' || setting.type === 'font' ? 'select' : 'input');
   input.dataset.setting = setting.key;
   input.id = 'setting-' + setting.key;
   label.htmlFor = input.id;
 
   if (setting.type === 'select') {
     for (const option of setting.options) input.add(new Option(option.label, option.value));
+  } else if (setting.type === 'font') {
+    populateFontSelect(input, setting, value);
   } else if (setting.type === 'number') {
     input.type = 'range';
     input.min = setting.min;
@@ -1355,7 +1392,7 @@ function createSetting(setting, item, values, widget) {
     input.type = 'color';
   }
   if (setting.type === 'boolean') input.checked = Boolean(value);
-  else input.value = value;
+  else if (setting.type !== 'font') input.value = value;
 
   const singleReset = element('button', 'field-reset');
   singleReset.type = 'button';
@@ -1436,8 +1473,12 @@ function createSetting(setting, item, values, widget) {
     save(setting.default);
   });
 
+  const refreshFonts = setting.type === 'font'
+    ? () => populateFontSelect(input, setting, values[setting.key] ?? setting.default ?? '')
+    : null;
+
   field.append(label, controls);
-  return {field, input, secondary, sync};
+  return {field, input, secondary, sync, refreshFonts};
 }
 
 function goBackFromCurrentPanel() {
@@ -1752,6 +1793,12 @@ bridge.addEventListener('message', ({data}) => {
   } else if (data.type === 'audioMedia') {
     audioConsole?.handleMedia(data);
   } else if (data.type === 'hostInfo') {
+    if (Array.isArray(data.systemFonts)) {
+      hostSystemFonts = data.systemFonts.filter(name => typeof name === 'string' && name.trim());
+      for (const entry of renderedControlMap.values()) {
+        if (entry.refreshFonts) entry.refreshFonts();
+      }
+    }
     dataDirPath.textContent = data.dataDirectory || '';
     dataDirPath.hidden = !data.dataDirectory;
     if (data.mcpUrl) {

@@ -36,6 +36,16 @@ inline bool portablePath(const std::string& value)
     return std::regex_match(value, pattern);
 }
 
+inline bool validFontValue(const std::string& value)
+{
+    if (value.size() > 160) return false;
+    for (const char ch : value) {
+        const auto byte = static_cast<unsigned char>(ch);
+        if (byte < 0x20 || ch == ';' || ch == '{' || ch == '}' || ch == '<' || ch == '>') return false;
+    }
+    return true;
+}
+
 inline bool validValue(const Json& setting, const Json& value)
 {
     const auto type = setting.value("type", "");
@@ -54,6 +64,9 @@ inline bool validValue(const Json& setting, const Json& value)
         const auto& options = setting.at("options");
         return value.is_string() && std::any_of(options.begin(), options.end(),
             [&](const Json& option) { return option.at("value") == value; });
+    }
+    if (type == "font") {
+        return value.is_string() && validFontValue(value.get_ref<const std::string&>());
     }
     return false;
 }
@@ -78,6 +91,17 @@ inline bool validSettings(const Json& settings)
             for (const auto& option : options) {
                 const auto value = option.at("value").get<std::string>();
                 if (!option.at("label").is_string()
+                    || std::find(values.begin(), values.end(), value) != values.end()) return false;
+                values.push_back(value);
+            }
+        }
+        if (type == "font" && setting.contains("options")) {
+            const auto& options = setting.at("options");
+            if (!options.is_array()) return false;
+            std::vector<std::string> values;
+            for (const auto& option : options) {
+                const auto value = option.at("value").get<std::string>();
+                if (!option.at("label").is_string() || !validFontValue(value)
                     || std::find(values.begin(), values.end(), value) != values.end()) return false;
                 values.push_back(value);
             }

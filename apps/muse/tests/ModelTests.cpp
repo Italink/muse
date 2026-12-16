@@ -130,6 +130,15 @@ int main(int argc, char** argv)
     check(portablePath("assets/player.js") && !portablePath("../escape.html") && !portablePath("a/../../x.html"), "portable package paths");
     Json setting{{"key", "gain"}, {"label", "Gain"}, {"type", "number"}, {"min", 0}, {"max", 2}, {"step", 0.1}, {"default", 1}};
     check(validSettings(Json::array({setting})) && validValue(setting, 1.5) && !validValue(setting, 4), "setting validation");
+    Json fontSetting{{"key", "lyricFont"}, {"label", "Font"}, {"type", "font"}, {"default", ""},
+                     {"options", Json::array({{{"value", ""}, {"label", "Default"}}})}};
+    check(validSettings(Json::array({fontSetting})) && validValue(fontSetting, "")
+        && validValue(fontSetting, "Microsoft YaHei")
+        && validValue(fontSetting, std::string("\xE6\xA5\xB7\xE4\xBD\x93"))
+        && !validValue(fontSetting, "Bad;Font")
+        && !validValue(fontSetting, "Bad\nFont")
+        && !validValue(fontSetting, std::string(161, 'A'))
+        && !validValue(fontSetting, 42), "font setting validation");
     check(!validSettings(Json::array({setting, setting})), "duplicate setting rejected");
     auto child = setting; child["key"] = "child"; child["parent"] = "gain";
     check(validSettings(Json::array({setting,child})),"valid parameter owner accepted");

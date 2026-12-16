@@ -22,6 +22,16 @@
   --title-tracking: 0.105em;
   --lyric-tracking: 0.11em;
   --meta-tracking: 0.20em;
+  --clock-num-font: "MuseBebasNeue", "Bahnschrift Condensed", "Arial Narrow", sans-serif;
+  --clock-num-size: 188px;
+  --clock-num-weight: 400;
+  --clock-num-tracking: 10px;
+  --clock-date-font: "Bahnschrift Condensed", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  --clock-date-size: 15px;
+  --clock-date-tracking: 6.2px;
+  --clock-sub-font: "Bahnschrift Condensed", "Segoe UI", sans-serif;
+  --clock-sub-size: 13px;
+  --clock-sub-tracking: 7px;
 }
 
 * {
@@ -149,23 +159,23 @@ body {
 }
 
 .clock-svg-num {
-  font-family: "MuseBebasNeue", "Bahnschrift Condensed", "Arial Narrow", sans-serif;
-  font-size: 188px;
-  font-weight: 400;
-  letter-spacing: 10px;
+  font-family: var(--clock-num-font);
+  font-size: var(--clock-num-size);
+  font-weight: var(--clock-num-weight);
+  letter-spacing: var(--clock-num-tracking);
 }
 
 .clock-svg-date {
-  font-family: "Bahnschrift Condensed", "Microsoft YaHei UI", "Segoe UI", sans-serif;
-  font-size: 15px;
-  letter-spacing: 6.2px;
+  font-family: var(--clock-date-font);
+  font-size: var(--clock-date-size);
+  letter-spacing: var(--clock-date-tracking);
   fill: rgba(196, 205, 220, 0.74);
 }
 
 .clock-svg-sub {
-  font-family: "Bahnschrift Condensed", "Segoe UI", sans-serif;
-  font-size: 13px;
-  letter-spacing: 7px;
+  font-family: var(--clock-sub-font);
+  font-size: var(--clock-sub-size);
+  letter-spacing: var(--clock-sub-tracking);
   fill: rgba(156, 166, 184, 0.54);
 }
 

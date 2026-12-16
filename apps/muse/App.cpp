@@ -23,6 +23,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -47,6 +48,23 @@
 namespace {
 constexpr size_t widgetLimit = 4;
 std::string utf8(const wchar_t* text) { return QString::fromWCharArray(text).toStdString(); }
+
+Json systemFontFamilies()
+{
+    QStringList families = QFontDatabase::families();
+    std::sort(families.begin(), families.end(), [](const QString& a, const QString& b) {
+        return QString::localeAwareCompare(a, b) < 0;
+    });
+    families.removeDuplicates();
+    Json list = Json::array();
+    for (const QString& family : families) {
+        const QString trimmed = family.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('@'))) continue;
+        const std::string utf8Name = trimmed.toStdString();
+        if (validFontValue(utf8Name)) list.push_back(utf8Name);
+    }
+    return list;
+}
 
 int configuredFrameRate(const Json& settings)
 {
@@ -1611,7 +1629,8 @@ else{const loop=ms=>{const t=ms/1000,dt=lastTime?Math.min(.1,Math.max(0,t-lastTi
             ? diag["stems"].value("provider", std::string()) : std::string();
         hub.post({{"type", "hostInfo"}, {"dataDirectory", QDir::toNativeSeparators(options.dataDirectory).toStdString()},
                   {"stemsAvailable", hasStems}, {"stemsProvider", provider},
-                  {"mcpUrl", mcp.url().toStdString()}, {"mcpError", mcp.error().toStdString()}});
+                  {"mcpUrl", mcp.url().toStdString()}, {"mcpError", mcp.error().toStdString()},
+                  {"systemFonts", systemFontFamilies()}});
     }
     void applyPlayback()
     {

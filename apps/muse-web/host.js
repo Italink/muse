@@ -1138,6 +1138,51 @@
             onUpdate(s.key, matched ? matched.value : select.value, true);
           });
           wrap.append(head, select);
+        } else if (s.type === 'font') {
+          const head = document.createElement('div');
+          head.className = 'setting-head';
+          head.textContent = s.label || s.key;
+          const select = document.createElement('select');
+          select.className = 'select-input';
+          const current = String(values[s.key] ?? s.default ?? '');
+          const seen = new Set();
+          const presets = Array.isArray(s.options) && s.options.length ? s.options : [{value: '', label: '默认字体'}];
+          for (const opt of presets) {
+            const val = String(opt.value ?? '');
+            if (seen.has(val)) continue;
+            seen.add(val);
+            const option = document.createElement('option');
+            option.value = val;
+            option.textContent = opt.label || val || '默认字体';
+            option.selected = current === val;
+            select.appendChild(option);
+          }
+          const webFonts = [
+            'Noto Serif SC', 'Noto Sans SC', 'Source Han Serif SC', 'Microsoft YaHei',
+            'Microsoft YaHei UI Light', 'KaiTi', 'FangSong', 'SimSun', 'PingFang SC',
+            'Songti SC', 'Bahnschrift Condensed', 'Segoe UI Light', 'Georgia', 'Times New Roman', 'Consolas'
+          ];
+          const group = document.createElement('optgroup');
+          group.label = '常用系统字体';
+          for (const name of webFonts) {
+            if (seen.has(name)) continue;
+            seen.add(name);
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name;
+            option.selected = current === name;
+            group.appendChild(option);
+          }
+          select.appendChild(group);
+          if (current && !seen.has(current)) {
+            const extra = document.createElement('option');
+            extra.value = current;
+            extra.textContent = current;
+            extra.selected = true;
+            select.appendChild(extra);
+          }
+          select.addEventListener('change', () => onUpdate(s.key, select.value, false));
+          wrap.append(head, select);
         } else if (s.type === 'color') {
           const head = document.createElement('div');
           head.className = 'setting-head';
