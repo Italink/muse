@@ -2,9 +2,9 @@
   'use strict';
 
   const DEMO_TRACK = {
-    title: 'The Ocean',
-    artist: 'LiQWYD',
-    album: 'CC BY 4.0',
+    title: '花·云·风',
+    artist: 'italink',
+    album: 'Summer Breeze',
     cover: '',
     lyrics: ''
   };

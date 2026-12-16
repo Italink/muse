@@ -923,8 +923,8 @@
       this.fileName = trackMeta.title ? `${trackMeta.title}.mp3` : 'default-track.mp3';
 
       const meta = {
-        title: trackMeta.title || 'The Ocean',
-        artist: trackMeta.artist || 'LiQWYD',
+        title: trackMeta.title || '花·云·风',
+        artist: trackMeta.artist || 'italink',
         album: trackMeta.album || '',
         cover: trackMeta.cover || '',
         embeddedLyrics: ''

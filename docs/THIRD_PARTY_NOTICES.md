@@ -66,7 +66,9 @@
 - **测试音频素材**
   - [`tests/fixtures/tone.ogg`](../tests/fixtures/README.md) 为自行合成的 440 Hz 正弦音，按 **CC0-1.0** 释放。
 - **muse Web 默认演示曲目**
-  - *Sea Breeze* by **Roa Music**（<https://soundcloud.com/roa_music1031>），采用 **Creative Commons Attribution 3.0 Unported (`CC-BY-3.0`)** 许可，通过 GitHub Releases（`roa-sea-breeze.mp3`）分发供 `muse Web` 默认演示播放。
+  - 雨夜唱片店默认曲：*Roof Tops* by **HoliznaCC0**（<https://freemusicarchive.org/music/holiznacc0/summer-air-lo-fi/roof-tops/>），采用 **CC0 1.0**，经 GitHub Releases（`track-rain-glass.mp3`）分发。
+  - 壁纸示例默认曲：*Pattern Recognition* by **Punch Deck**（<https://punchdeck.bandcamp.com/track/pattern-recognition>），采用 **CC BY 4.0**（<https://creativecommons.org/licenses/by/4.0/>，经 `-14 LUFS` 响度归一与 192 kbps MP3 转码），经 GitHub Releases（`track-spectrum-bars.mp3`）分发。
+  - 盛夏晴风（*花·云·风*）、极光夜咏（*Outrun the Night*）与 itachi（*また今度*）默认曲为项目原创配乐（by **italink**），经 GitHub Releases（`track-summer-breeze.mp3`、`track-aurora-night.mp3`、`track-itachi-night.mp3`）分发。
 
 ## 5. 算法文献与开源思路致谢（未拷贝上游源码）
 
