@@ -13,6 +13,7 @@ on:
       - 'wallpapers/itachi-night/**'
       - 'wallpapers/rain-glass/**'
       - 'wallpapers/spectrum-bars/**'
+      - 'wallpapers/obsidian-cymatics/**'
       - 'widgets/spectrum/**'
       - 'widgets/clock/**'
       - 'widgets/media/**'
@@ -53,6 +54,7 @@ jobs:
           cp -r wallpapers/itachi-night _site/wallpapers/itachi-night
           cp -r wallpapers/rain-glass _site/wallpapers/rain-glass
           cp -r wallpapers/spectrum-bars _site/wallpapers/spectrum-bars
+          cp -r wallpapers/obsidian-cymatics _site/wallpapers/obsidian-cymatics
           cp -r widgets/spectrum _site/widgets/spectrum
           cp -r widgets/clock _site/widgets/clock
           cp -r widgets/media _site/widgets/media

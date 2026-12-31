@@ -10,6 +10,23 @@
   },
   "wallpapers": [
     {
+      "id": "io.muse.obsidian-cymatics",
+      "slug": "obsidian-cymatics",
+      "name": "黑曜声涟",
+      "subtitle": "Obsidian Cymatics · Deferred PBR",
+      "thumbnail": "thumbnail.png",
+      "description": "WebGL2 MRT 延迟渲染 + 184K 实例 GPGPU 刚体物理声学雕塑：静止微砂黑曜石平面、12 套精密切割晶体多面体（倒角立方体/六棱水晶/立体星芒/宝石切面，支持四档形态与黑曜/白模/封面矿脉配色切换），每颗晶体弹起瞬间独立施加自旋与翻滚冲量，4096 硬件 PCF 斜影、GTAO 与中心凹雕曲目歌词。",
+      "defaultTrack": {
+        "url": "./assets/tracks/track-aurora-night.mp3",
+        "lyricsUrl": "./assets/tracks/track-aurora-night.lrc",
+        "title": "Outrun the Night",
+        "artist": "italink",
+        "album": "Aurora Nocturne",
+        "license": "Original",
+        "credit": "Music: “Outrun the Night” — italink (muse Original)"
+      }
+    },
+    {
       "id": "io.muse.summer-breeze",
       "slug": "summer-breeze",
       "name": "盛夏晴风",
