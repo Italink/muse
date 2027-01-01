@@ -545,7 +545,14 @@
       this.renderWallpaperList();
       this.renderWidgetList();
 
-      const queryWall = new URLSearchParams(window.location.search).get('wallpaper');
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('hub') !== '0') {
+        this.setDrawerOpen(true, 'wallpapers');
+      } else {
+        this.setDrawerOpen(false);
+      }
+
+      const queryWall = params.get('wallpaper');
       const initial = this.catalog.find(w => w.id === queryWall || w.slug === queryWall)
         || this.catalog.find(w => w.id === catData.defaultWallpaper)
         || this.catalog[0];
