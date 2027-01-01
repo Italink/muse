@@ -328,7 +328,8 @@
     let artworkLook = null;
     let pendingArtwork = Promise.resolve();
 
-    let currentSurface = [...WHITE_SURFACE];
+    let currentSurface = [...OBSIDIAN_SURFACE];
+    let surfaceInitialized = false;
     let swatchSignature = '';
     let swatchDirty = true;
 
@@ -572,7 +573,8 @@
       const dt = clamp(Number(delta) || 0, 0, 0.1);
 
       const targetLook = resolveLook(settings);
-      const blend = dt <= 0 ? 1 : 1 - Math.exp(-dt / 0.45);
+      const blend = (!surfaceInitialized || dt <= 0) ? 1 : 1 - Math.exp(-dt / 0.45);
+      surfaceInitialized = true;
       for (let i = 0; i < 3; i++) {
         currentSurface[i] += (targetLook.surface[i] - currentSurface[i]) * blend;
       }
